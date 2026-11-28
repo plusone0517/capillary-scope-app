@@ -51,6 +51,15 @@ export function DensityCountField({
           </p>
         )}
       </div>
+      {value && !stale && value.loopWidth && value.loopWidth.measuredCount > 0 && (
+        <p className="text-base text-[var(--text)]">
+          ループの幅：平均 <span className="font-bold">{value.loopWidth.meanUm}</span> µm、最大{" "}
+          <span className="font-bold">{value.loopWidth.maxUm}</span> µm
+          <span className="ml-2 text-[var(--dim)]">
+            （{value.count}本のうち{value.loopWidth.measuredCount}本を測定）
+          </span>
+        </p>
+      )}
       {!imageUrl && (
         <p className="text-base text-[var(--dim)]">画像を撮影または取り込むと数えられます。</p>
       )}

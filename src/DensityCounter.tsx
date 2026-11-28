@@ -3,6 +3,7 @@
 //   ①目盛り … 画像に写った目盛りを自動で読む（scaleDetect.ts）。
 //   ②数える範囲 … 先端の列に沿って、画像の中央に 1mm の線を自動で置く。
 //   ③先端 … 候補を自動で置く（tipDetect.ts）。違う点は押して消し、足りない先端は押して足す。
+//   ④ループの幅 … 数えた先端ごとに自動で測る（loopWidth.ts）。測った位置を緑の枠で見せる。
 // 自動で読めない画像では、これまでどおり人がなぞって・押して数える。
 // 計算は densityCount.ts。人が確かめた位置と、自動の候補の両方を記録に残す。
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -38,6 +39,13 @@ import {
   toStoredQuality,
   type ImageQuality,
 } from "./imageQuality";
+import {
+  measureLoopWidths,
+  summarizeLoopWidths,
+  WIDE_LOOP_UM,
+  type StoredLoopWidth,
+} from "./loopWidth";
+import type { RgbaImage } from "./scaleDetect";
 
 type Line = { start: Point; end: Point };
 /** 「1つ戻す」で戻せるように、数え方の状態をまとめて覚える。 */
@@ -82,6 +90,10 @@ export function DensityCounter({
   const [pixelsReadable, setPixelsReadable] = useState(false);
   // 前の記録に残っていた候補（数え直しても、出し直さない限り引き継ぐ）。
   const carriedProposal = useRef<DensityMeasurement["proposal"] | null>(null);
+  // いま開いている画像の画素（ループの幅を測るのに使う。読めない画像では null）。
+  const pixelsRef = useRef<RgbaImage | null>(null);
+  // 前の記録に残っていたループの幅と、そのときの先端（画素を読めない画像で、点を変えなければ引き継ぐ）。
+  const carriedWidth = useRef<{ points: Point[]; value: StoredLoopWidth } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   // この画像から自動で読み取った目盛り（写っていなければ null）。
   const [detected, setDetected] = useState<ScaleBar | null>(null);
@@ -132,6 +144,7 @@ export function DensityCounter({
       return;
     }
     const det = pixels ? detectLoopTips(pixels) : null;
+    pixelsRef.current = pixels;
     setDetected(bar);
     setDetection(det);
     setQuality(pixels ? assessImageQuality(pixels) : null);
@@ -154,6 +167,12 @@ export function DensityCounter({
       setProposals([]);
       setOverride({});
       carriedProposal.current = initial.proposal ?? null;
+      carriedWidth.current = initial.loopWidth
+        ? {
+            points: initial.points.map((p) => ({ x: p.x * w, y: p.y * h })),
+            value: initial.loopWidth,
+          }
+        : null;
       setMode("count");
       return;
     }
@@ -339,6 +358,40 @@ export function DensityCounter({
 
   const lengthMm = line && umPerPx ? pxToMm(distancePx(line.start, line.end), umPerPx) : null;
   const density = lengthMm != null ? densityPerMm(points.length, lengthMm) : null;
+
+  // ループの幅：画素を読めて、ピント・写りの案内が出ていない画像でだけ測る
+  // （ぼけた画像では幅が広めに出るため）。
+  const widthBlocked = Boolean(
+    quality && (quality.issues.includes("soft") || quality.issues.includes("faint")),
+  );
+  const widths = useMemo(() => {
+    const pixels = pixelsRef.current;
+    if (!pixelsReadable || !pixels || !umPerPx || !quality || widthBlocked || scaleImageUrl) {
+      return null;
+    }
+    if (pixels.width !== natural?.w || pixels.height !== natural?.h) return null;
+    return measureLoopWidths(pixels, points, umPerPx);
+  }, [pixelsReadable, umPerPx, quality, widthBlocked, scaleImageUrl, natural, points]);
+  const loopWidth = useMemo<StoredLoopWidth | null>(() => {
+    if (widths) return summarizeLoopWidths(widths.map((w) => w.widthUm));
+    // 画素を読めない画像（保存済みの画像など）：先端を変えていなければ、前の記録を引き継ぐ。
+    const carried = carriedWidth.current;
+    if (
+      !pixelsReadable &&
+      carried &&
+      carried.points.length === points.length &&
+      carried.points.every((p, i) => distancePx(p, points[i]) < 0.5)
+    ) {
+      return carried.value;
+    }
+    return null;
+  }, [widths, pixelsReadable, points]);
+  const widest =
+    loopWidth && loopWidth.maxUm != null && loopWidth.maxUm >= WIDE_LOOP_UM
+      ? loopWidth.widthsUm
+          .map((w, i) => ({ w, n: i + 1 }))
+          .filter((x): x is { w: number; n: number } => x.w != null && x.w >= WIDE_LOOP_UM)
+      : [];
   const measurement = useMemo(
     () =>
       natural && line && umPerPx && !scaleImageUrl
@@ -353,9 +406,10 @@ export function DensityCounter({
               proposals.length > 0 ? { version: TIP_DETECT_VERSION, points: proposals } : null,
             proposalStored: carriedProposal.current,
             imageQuality: quality ? toStoredQuality(quality) : null,
+            loopWidth,
           })
         : null,
-    [natural, line, umPerPx, points, scaleImageUrl, source, proposals, quality],
+    [natural, line, umPerPx, points, scaleImageUrl, source, proposals, quality, loopWidth],
   );
   const canPropose = Boolean(detection && detection.row && detection.tips.length > 0);
   const advice = quality ? qualityAdvice(quality.issues) : [];
@@ -505,6 +559,23 @@ export function DensityCounter({
             この画像では先端の候補を読み取れませんでした。先端を1つずつ押して数えてください。
           </p>
         )}
+        {mode === "count" && !scaleImageUrl && points.length > 0 && loopWidth && (
+          <p className="mt-1" data-testid="loop-width-summary">
+            {loopWidth.measuredCount > 0
+              ? `ループの幅（先端のすぐ下で測った外側の幅）：平均 ${loopWidth.meanUm} µm、最大 ${loopWidth.maxUm} µm。数えた${points.length}本のうち${loopWidth.measuredCount}本を測りました${widths ? "（緑の枠が測った位置）" : ""}。`
+              : "ループの幅は、この画像では測れませんでした（となりとつながっている、反射がかかっている、などの場合は測りません）。"}
+          </p>
+        )}
+        {mode === "count" && !scaleImageUrl && widest.length > 0 && (
+          <p className="mt-1 text-[#ffcf3f]" data-testid="wide-loop-note">
+            幅が{WIDE_LOOP_UM} µm以上のループがあります（{widest.map((x) => `${x.n}番 ${Math.round(x.w)} µm`).join("、")}）。巨大な毛細血管に当たるか、画像で確かめてください。
+          </p>
+        )}
+        {mode === "count" && !scaleImageUrl && points.length > 0 && pixelsReadable && widthBlocked && (
+          <p className="mt-1 text-white/80">
+            下の案内が出ている画像では、ループの幅は測りません（ぼけた画像では幅が広めに出るため）。
+          </p>
+        )}
         {mode === "count" &&
           !scaleImageUrl &&
           advice.map((text) => (
@@ -618,6 +689,42 @@ export function DensityCounter({
                     strokeWidth={unit * 12}
                     style={{ cursor: "grab" }}
                   />
+                  {widths && (
+                    <g pointerEvents="none">
+                      {widths.map((w, i) => {
+                        if (w.widthUm == null || w.spans.length < 2) return null;
+                        const outline = [
+                          ...w.spans.map((s) => `${s.x0},${s.y}`),
+                          ...[...w.spans].reverse().map((s) => `${s.x1},${s.y}`),
+                        ].join(" ");
+                        const last = w.spans[w.spans.length - 1];
+                        return (
+                          <g key={`width-${i}`} data-testid="loop-width-mark">
+                            <polygon
+                              points={outline}
+                              fill="rgba(124,255,178,0.12)"
+                              stroke="#7CFFB2"
+                              strokeWidth={unit * 0.45}
+                              strokeLinejoin="round"
+                            />
+                            <text
+                              x={(last.x0 + last.x1) / 2}
+                              y={last.y + unit * 4.6}
+                              textAnchor="middle"
+                              fontSize={unit * 3.6}
+                              fontWeight="bold"
+                              fill="#ffffff"
+                              stroke="rgba(0,0,0,0.7)"
+                              strokeWidth={unit * 0.8}
+                              paintOrder="stroke"
+                            >
+                              {Math.round(w.widthUm)}µm
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </g>
+                  )}
                   <g pointerEvents="none">
                     {idle.map(({ p, index }) => (
                       <circle

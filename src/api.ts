@@ -203,6 +203,11 @@ export type TrialExportRow = {
   trialGroup: string | null;
   finger: string;
   densityPerMm: number | null;
+  /** ループの幅（µm）。測った記録が無ければ null。 */
+  loopWidthMeanUm: number | null;
+  loopWidthMaxUm: number | null;
+  /** 幅を測れたループの数。測った記録が無ければ null。 */
+  loopWidthMeasured: number | null;
   flowSpeedMmPerSec: number | null;
   flow: string | null;
   color: string | null;
@@ -1425,6 +1430,12 @@ export const api = {
       const patient = patients.get(obs.patientId);
       const flow = flowToCompat(obs);
       const study = studyToCompat(obs.study ?? null);
+      // 本数を手で書き換えた回は、数えた記録が今の本数のものではないので使わない。
+      const counted = normalizeMeasurement(obs.densityMeasurement);
+      const loopWidth =
+        counted && counted.densityPerMm === (obs.densityPerMm ?? null)
+          ? (counted.loopWidth ?? null)
+          : null;
       rows.push({
         id: d.id,
         observedAt: obs.recordedAt?.toDate
@@ -1435,6 +1446,9 @@ export const api = {
         trialGroup: study.trialGroup,
         finger: obs.finger,
         densityPerMm: obs.densityPerMm ?? null,
+        loopWidthMeanUm: loopWidth?.meanUm ?? null,
+        loopWidthMaxUm: loopWidth?.maxUm ?? null,
+        loopWidthMeasured: loopWidth ? loopWidth.measuredCount : null,
         flowSpeedMmPerSec: flow.flowSpeedMmPerSec,
         flow: obs.flowImpression ? obs.flowImpression : null,
         color: obs.colorImpression ? obs.colorImpression : null,

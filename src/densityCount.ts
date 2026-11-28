@@ -5,6 +5,7 @@
 // 数えた点の位置も保存する（あとで自動計測の正解データとして使えるようにする）。
 //
 // 座標はすべて「元の画像のピクセル」。保存時は画像の幅・高さで割った 0〜1 の比にする。
+import { normalizeLoopWidth, type StoredLoopWidth } from "./loopWidth";
 
 export type Point = { x: number; y: number };
 
@@ -48,6 +49,11 @@ export type DensityMeasurement = {
     brightness: number;
     glarePct: number;
   };
+  /**
+   * 数えた先端ごとの「ループの幅」（points と同じ順。測り方は loopWidth.ts）。
+   * 画素を読めなかった画像・ピントや写りの案内が出た画像では無い。
+   */
+  loopWidth?: StoredLoopWidth;
 };
 
 export type CalibrationSource = "auto_scale" | "manual" | "saved";
@@ -200,6 +206,8 @@ export function buildMeasurement(args: {
   /** 前の記録から引き継ぐ候補（すでに 0〜1 の比）。 */
   proposalStored?: DensityMeasurement["proposal"] | null;
   imageQuality?: DensityMeasurement["imageQuality"] | null;
+  /** ループの幅（points と同じ順で測ったもの）。 */
+  loopWidth?: StoredLoopWidth | null;
 }): DensityMeasurement | null {
   const { points, line, umPerPx, imageWidthPx: w, imageHeightPx: h } = args;
   const lengthMm = pxToMm(distancePx(line.start, line.end), umPerPx);
@@ -223,6 +231,9 @@ export function buildMeasurement(args: {
         ? { proposal: args.proposalStored }
         : {}),
     ...(args.imageQuality ? { imageQuality: args.imageQuality } : {}),
+    ...(args.loopWidth && args.loopWidth.widthsUm.length === points.length
+      ? { loopWidth: args.loopWidth }
+      : {}),
   };
 }
 
@@ -286,5 +297,10 @@ export function normalizeMeasurement(raw: unknown): DensityMeasurement | null {
     typeof r.count !== "number" || typeof r.densityPerMm !== "number"
   )
     return null;
-  return r as unknown as DensityMeasurement;
+  const m = { ...r } as unknown as DensityMeasurement;
+  // ループの幅は、形が正しく、数が先端と合うときだけ残す。
+  const lw = normalizeLoopWidth(r.loopWidth);
+  if (lw && lw.widthsUm.length === m.points.length) m.loopWidth = lw;
+  else delete m.loopWidth;
+  return m;
 }

@@ -185,6 +185,32 @@ describe("自動の候補を記録に残す", () => {
     expect("imageQuality" in m).toBe(false);
   });
 
+  it("ループの幅は、先端と数が合うときだけ記録に残す", () => {
+    const width = { version: "w", widthsUm: [33.5], measuredCount: 1, meanUm: 33.5, maxUm: 33.5 };
+    const m = buildMeasurement({ ...base, loopWidth: width })!;
+    expect(m.loopWidth).toEqual(width);
+    // 保存して読み直しても残る（測れなかった先端の null も保てる）。
+    const none = { version: "w", widthsUm: [null], measuredCount: 0, meanUm: null, maxUm: null };
+    const stored = JSON.parse(JSON.stringify(buildMeasurement({ ...base, loopWidth: none })));
+    expect(normalizeMeasurement(stored)?.loopWidth).toEqual(none);
+    // 先端の数と合わない幅は、別の数え方のものなので残さない。
+    const wrong = { ...width, widthsUm: [33.5, 30] };
+    expect("loopWidth" in buildMeasurement({ ...base, loopWidth: wrong })!).toBe(false);
+    expect("loopWidth" in buildMeasurement(base)!).toBe(false);
+  });
+
+  it("読み込むとき、形のおかしいループの幅は捨てる（本数の記録は残す）", () => {
+    const m = JSON.parse(JSON.stringify(buildMeasurement(base)));
+    const broken = normalizeMeasurement({ ...m, loopWidth: { version: "w", widthsUm: "x" } });
+    expect(broken?.count).toBe(1);
+    expect(broken && "loopWidth" in broken).toBe(false);
+    const mismatched = normalizeMeasurement({
+      ...m,
+      loopWidth: { version: "w", widthsUm: [30, 31], measuredCount: 2, meanUm: 30.5, maxUm: 31 },
+    });
+    expect(mismatched && "loopWidth" in mismatched).toBe(false);
+  });
+
   it("前の記録の候補は、出し直さない限り引き継ぐ", () => {
     const stored = { version: "tips-old", points: [{ x: 0.1, y: 0.2 }] };
     expect(buildMeasurement({ ...base, proposalStored: stored })!.proposal).toEqual(stored);
