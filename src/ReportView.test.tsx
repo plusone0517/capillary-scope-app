@@ -3,7 +3,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ObservationRecord } from "./api";
-import { UNCONFIRMED_CONSENT } from "./consent";
+import { normalizeConsent, UNCONFIRMED_CONSENT } from "./consent";
+import { consentReportRows } from "./consentText";
 import { CountedImage } from "./CountedImage";
 import type { DensityMeasurement } from "./densityCount";
 import { ReportBody } from "./ReportView";
@@ -66,6 +67,7 @@ function obs(over: Partial<ObservationRecord> = {}): ObservationRecord {
     trialGroup: null,
     interventions: [],
     consent: { ...UNCONFIRMED_CONSENT },
+    consentRecord: { formVersion: null, recordedAt: null },
     densityMeasurement: measurement,
     customer: null,
     ...over,
@@ -153,6 +155,59 @@ describe("レポートの標準の並び", () => {
   it("撮影の条件に、目盛りの合わせ方を出す", () => {
     render(<ReportBody obs={obs()} />);
     expect(screen.getByText("自動で読み取り（1.25 μm/px）")).toBeTruthy();
+  });
+});
+
+describe("レポートの同意の記録", () => {
+  const confirmed = normalizeConsent({
+    aiAnalysis: "granted",
+    method: "screen",
+    caseUse: "granted",
+    caseScope: "internal",
+    futureResearch: "declined",
+  });
+
+  it("同意を確かめた回は、選んだ内容・確認した日・確かめ方・文面の版が、いちばん最後の項目に出る", () => {
+    render(
+      <ReportBody
+        obs={obs({
+          consent: confirmed,
+          consentRecord: { formVersion: "draft-2026-11-29", recordedAt: "2026-11-28T20:00:00.000Z" },
+        })}
+      />,
+    );
+    const all = headings();
+    expect(all[all.length - 1]).toBe("同意の記録");
+    const section = screen.getByRole("heading", { level: 2, name: "同意の記録" }).parentElement!;
+    expect(section.textContent).toContain("AIによる解析のために、画像と所見を送ること：同意します");
+    expect(section.textContent).toContain(
+      "事例として紹介すること：施設の中だけ（スタッフの研修、来店された方へのご説明）",
+    );
+    expect(section.textContent).toContain("将来の研究に使うこと：同意しません");
+    expect(section.textContent).toMatch(/確認した日：2026年11月2[89]日/);
+    expect(section.textContent).toContain("説明を画面でご覧いただき、その場で選んでいただきました。");
+    expect(section.textContent).toContain("（文面の版：draft-2026-11-29）");
+  });
+
+  it("同意を確かめていない回は、この項目を出さない", () => {
+    render(<ReportBody obs={obs()} />);
+    expect(screen.queryByRole("heading", { level: 2, name: "同意の記録" })).toBeNull();
+  });
+
+  it("スタッフが入力した記録は、そのとおりに書く", () => {
+    render(<ReportBody obs={obs({ consent: { ...confirmed, method: "staff" } })} />);
+    const section = screen.getByRole("heading", { level: 2, name: "同意の記録" }).parentElement!;
+    expect(section.textContent).toContain("スタッフが記録しました。");
+    expect(section.textContent).not.toContain("画面でご覧いただき");
+  });
+
+  it("一部だけ確かめた回は、確かめていない項目をそのとおりに書く", () => {
+    const rows = consentReportRows(normalizeConsent({ aiAnalysis: "granted" }));
+    expect(rows.map((r) => r.value)).toEqual(["同意します", "まだ確認していません", "まだ確認していません"]);
+    expect(consentReportRows(UNCONFIRMED_CONSENT)).toEqual([]);
+    expect(
+      consentReportRows(normalizeConsent({ caseUse: "granted", caseScope: "anonymous" }))[1].value,
+    ).toBe("お名前など個人が分かる情報を外して、施設の外でも（資料、ホームページ、講座など）");
   });
 });
 

@@ -3,7 +3,7 @@
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
 import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput } from "../api";
-import { normalizeConsent, UNCONFIRMED_CONSENT } from "../consent";
+import { CONSENT_FORM_VERSION, normalizeConsent, UNCONFIRMED_CONSENT } from "../consent";
 import type { DensityMeasurement } from "../densityCount";
 import {
   findDuplicate,
@@ -142,6 +142,7 @@ function recordBase(over: Partial<ObservationRecord> & { id: string }): Observat
     trialGroup: null,
     interventions: [],
     consent: { ...UNCONFIRMED_CONSENT },
+    consentRecord: { formVersion: null, recordedAt: null },
     densityMeasurement: null,
     customer: null,
     ...over,
@@ -167,7 +168,14 @@ const store: ObservationRecord[] = [
       { id: "obs-4/img-1", url: sampleImage(3), isPrimary: true },
       { id: "obs-4/img-2", url: sampleImage(4), isPrimary: false },
     ],
-    consent: normalizeConsent({ caseUse: "granted", caseScope: "anonymous", futureResearch: "granted" }),
+    consent: normalizeConsent({
+      aiAnalysis: "granted",
+      method: "screen",
+      caseUse: "granted",
+      caseScope: "anonymous",
+      futureResearch: "granted",
+    }),
+    consentRecord: { formVersion: CONSENT_FORM_VERSION, recordedAt: daysAgo(0) },
   }),
   record({
     id: "obs-3",
@@ -184,6 +192,7 @@ const store: ObservationRecord[] = [
     finalizedAt: daysAgo(92),
     images: [{ id: "obs-3/img-1", url: sampleImage(1), isPrimary: true }],
     consent: normalizeConsent({ caseUse: "granted", caseScope: "internal", futureResearch: "unconfirmed" }),
+    consentRecord: { formVersion: "draft-2026-11-28", recordedAt: daysAgo(40) },
   }),
   record({
     id: "obs-6",
@@ -385,6 +394,9 @@ export const api: typeof RealApi = {
               }))
             : [],
         consent: normalizeConsent(args.consent),
+        consentRecord: args.consent
+          ? { formVersion: CONSENT_FORM_VERSION, recordedAt: new Date().toISOString() }
+          : { formVersion: null, recordedAt: null },
       }),
     );
     return { id };
@@ -412,7 +424,10 @@ export const api: typeof RealApi = {
       summaryNote: args.summaryNote ?? null,
       referralGiven: args.referralGiven,
     });
-    if (args.consent) o.consent = normalizeConsent(args.consent);
+    if (args.consent) {
+      o.consent = normalizeConsent(args.consent);
+      o.consentRecord = { formVersion: CONSENT_FORM_VERSION, recordedAt: new Date().toISOString() };
+    }
     if (args.densityMeasurement !== undefined) o.densityMeasurement = args.densityMeasurement;
     return { ok: true };
   },

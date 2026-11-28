@@ -12,6 +12,8 @@
 // - 法律の当てはめ（海外の事業者へ画像を送ることの扱いなど）は、
 //   専門家の確認がまだ済んでいない。
 
+import type { ConsentState } from "./consent";
+
 /** 記録を管理する事業者と問い合わせ先（未決のあいだは null）。 */
 export const CONSENT_OPERATOR: { name: string; contact: string } | null = null;
 
@@ -116,3 +118,37 @@ export const CONSENT_QUESTIONS = {
     ],
   },
 } as const;
+
+/**
+ * レポートに載せる「同意の記録」。お客様が選んだ内容を、選んだときと同じ言葉で出す。
+ * 3項目とも未確認（同意の確認をしていない回）のときは空を返し、レポートにはこの項目を出さない。
+ */
+export function consentReportRows(c: ConsentState): { label: string; value: string }[] {
+  if (
+    c.aiAnalysis === "unconfirmed" &&
+    c.caseUse === "unconfirmed" &&
+    c.futureResearch === "unconfirmed"
+  ) {
+    return [];
+  }
+  const yesNo = (a: ConsentState["aiAnalysis"]): string =>
+    a === "granted" ? "同意します" : a === "declined" ? "同意しません" : "まだ確認していません";
+  const caseValue =
+    c.caseUse === "granted"
+      ? CONSENT_QUESTIONS.caseUse.options[c.caseScope ?? "internal"]
+      : c.caseUse === "declined"
+        ? CONSENT_QUESTIONS.caseUse.options.declined
+        : "まだ確認していません";
+  return [
+    { label: "AIによる解析のために、画像と所見を送ること", value: yesNo(c.aiAnalysis) },
+    { label: "事例として紹介すること", value: caseValue },
+    { label: "将来の研究に使うこと", value: yesNo(c.futureResearch) },
+  ];
+}
+
+/** レポートに載せる、確かめ方の一文。 */
+export function consentMethodText(method: ConsentState["method"]): string {
+  return method === "screen"
+    ? "説明を画面でご覧いただき、その場で選んでいただきました。"
+    : "スタッフが記録しました。";
+}

@@ -1,7 +1,7 @@
 // レポート表示。どの回・どの人のレポートでも、項目と並びを同じにする（標準の並び）：
 //   受診案内（該当するときだけ、先頭）→ ①今回の観察画像（数えた位置つき）→ ②計測値と所見
 //   → ③本数の推移 → ④前回との比較 → ⑤一致した形 → ⑥所見のまとめ → ⑦アドバイス
-//   → ⑧次回について → ⑨撮影の条件
+//   → ⑧次回について → ⑨撮影の条件 → ⑩同意の記録
 // 記録の無い項目は、その項目だけを出さない（並びは変えない）。①②⑤⑨は必ず出す。
 // 数値の変化は事実の表示に留め、良し悪しの判定文は出さない。
 // 印刷時は #report-print だけがA4レイアウトで出る（theme.css の @media print）。
@@ -19,6 +19,7 @@ capillaryPatternByCode,
 patternNumberByCode,
 type ClinicalFlagKey,
 } from "./patterns";
+import { consentMethodText, consentReportRows } from "./consentText";
 import { CountedImage } from "./CountedImage";
 import { TrendChart } from "./TrendChart";
 import type { TrendInput } from "./trend";
@@ -228,6 +229,9 @@ export function ReportBody({
   // ③本数の推移：本数の記録が2回分以上あるときだけ出す。
   const trendRows = (history ?? []).filter((r) => r.value != null);
   const showTrend = trendRows.length >= 2;
+
+  // ⑩同意の記録：お客様が選んだ内容を、そのままの言葉で載せる（確認していない回は出さない）。
+  const consentRows = obs.consent ? consentReportRows(obs.consent) : [];
 
   // ⑨撮影の条件：比べるときの前提になる記録。
   const conditions: { label: string; value: string }[] = [
@@ -537,6 +541,26 @@ export function ReportBody({
             ))}
           </dl>
         </div>
+
+        {consentRows.length > 0 && (
+          <div className="r-keep">
+            <h2 className="r-sec">同意の記録</h2>
+            <dl className="flex flex-col gap-y-1">
+              {consentRows.map((row) => (
+                <div key={row.label} className="flex flex-wrap items-baseline gap-x-2">
+                  <dt className="r-small shrink-0 font-bold">{row.label}：</dt>
+                  <dd className="r-small">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="r-small mt-2">
+              {obs.consentRecord?.recordedAt &&
+                `確認した日：${formatDate(obs.consentRecord.recordedAt)}　`}
+              {consentMethodText(obs.consent.method)}
+              {obs.consentRecord?.formVersion && `（文面の版：${obs.consentRecord.formVersion}）`}
+            </p>
+          </div>
+        )}
 
         {trialMode && obs.interventions.length > 0 && (
           <>

@@ -164,6 +164,8 @@ export type ObservationRecord = {
   interventions: InterventionRecord[];
   /** 同意の記録（旧データは未確認）。 */
   consent: ConsentState;
+  /** 同意を確かめた日時と文面の版（レポートに記載する）。 */
+  consentRecord: ConsentRecordInfo;
   /** 密度を画像の上で数えた記録（無ければ null）。 */
   densityMeasurement: DensityMeasurement | null;
   /** この観察の顧客（会員番号・生年月日など）。顧客が読めない場合は null。 */
@@ -215,6 +217,9 @@ export type TrialExportRow = {
   /** 同意の記録（旧データは未確認）。データを使ってよい範囲の確認用。 */
   consent: ConsentState;
 };
+
+/** 同意をいつ・どの版の文面で確かめたか（レポートに記載するため）。記録が無ければ null。 */
+export type ConsentRecordInfo = { formVersion: string | null; recordedAt: string | null };
 
 /* ================= 入力の型（試用版 actions の引数と同じ形） ================= */
 
@@ -804,6 +809,12 @@ async function toRecord(
     ...study,
     ...base,
     consent: normalizeConsent(obs.consent),
+    consentRecord: {
+      formVersion: typeof obs.consent?.formVersion === "string" ? obs.consent.formVersion : null,
+      recordedAt: obs.consent?.recordedAt?.toDate
+        ? obs.consent.recordedAt.toDate().toISOString()
+        : null,
+    },
     densityMeasurement: normalizeMeasurement(obs.densityMeasurement),
     customer: patient ? toCustomer(obs.patientId, patient) : null,
   };
