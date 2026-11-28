@@ -1,4 +1,5 @@
-// 同意の記録（ケーススタディ用と、将来の研究利用の2段）。
+// 同意の記録（AIによる解析・事例としての紹介・将来の研究利用の3つ）。
+// お客様に見せる説明の文面は consentText.ts にある。
 //
 // 方針（2026-11-28 ユーザー決定）:
 // - 現在は「事例（ケーススタディ）としての紹介」で運用する。
@@ -10,7 +11,7 @@
 //   事例紹介にも研究候補にも使わない。
 
 /** 同意書の版。文面を変えたら必ず上げる（どの文面への同意かを追えるようにする）。 */
-export const CONSENT_FORM_VERSION = "draft-2026-11-28";
+export const CONSENT_FORM_VERSION = "draft-2026-11-29";
 
 export type ConsentAnswer = "granted" | "declined" | "unconfirmed";
 
@@ -21,7 +22,21 @@ export type ConsentAnswer = "granted" | "declined" | "unconfirmed";
  */
 export type CaseScope = "internal" | "anonymous";
 
+/**
+ * 同意をどう確かめたか。
+ * - screen: 説明を画面に出し、その場で選んでもらった。
+ * - staff: スタッフが記録欄に入力した（紙や口頭で確かめた内容の転記など）。
+ */
+export type ConsentMethod = "screen" | "staff";
+
 export type ConsentState = {
+  /**
+   * A. AIによる解析のために、画像と所見を外部のAIサービスへ送ることへの同意。
+   * 同意あり（granted）のときだけ、AIの機能を使う。旧データ・未確認では使わない。
+   */
+  aiAnalysis: ConsentAnswer;
+  /** 確かめた方法（記録が無い旧データでは null）。 */
+  method: ConsentMethod | null;
   /** 1. 事例（ケーススタディ）として紹介することへの同意。 */
   caseUse: ConsentAnswer;
   /** caseUse が granted のときだけ意味を持つ。それ以外は null。 */
@@ -31,6 +46,8 @@ export type ConsentState = {
 };
 
 export const UNCONFIRMED_CONSENT: ConsentState = {
+  aiAnalysis: "unconfirmed",
+  method: null,
   caseUse: "unconfirmed",
   caseScope: null,
   futureResearch: "unconfirmed",
@@ -63,14 +80,43 @@ export function normalizeConsent(raw: unknown): ConsentState {
   const caseUse = toAnswer(r.caseUse);
   const caseScope: CaseScope | null =
     caseUse !== "granted" ? null : r.caseScope === "anonymous" ? "anonymous" : "internal";
-  return { caseUse, caseScope, futureResearch: toAnswer(r.futureResearch) };
+  return {
+    aiAnalysis: toAnswer(r.aiAnalysis),
+    method: r.method === "screen" || r.method === "staff" ? r.method : null,
+    caseUse,
+    caseScope,
+    futureResearch: toAnswer(r.futureResearch),
+  };
 }
 
 export function sameConsent(a: ConsentState, b: ConsentState): boolean {
   return (
+    a.aiAnalysis === b.aiAnalysis &&
+    a.method === b.method &&
     a.caseUse === b.caseUse &&
     a.caseScope === b.caseScope &&
     a.futureResearch === b.futureResearch
+  );
+}
+
+/**
+ * AIの機能（形の候補・レポート文の下書き）を使ってよいか。
+ * 画像や所見を海外のAIサービスへ送るので、同意の記録があるときだけ使う。
+ */
+export function canUseAi(c: ConsentState): boolean {
+  return c.aiAnalysis === "granted";
+}
+
+/** AIの機能を使えないときに、画面に出す案内。 */
+export const AI_CONSENT_NEEDED =
+  "AIを使うには、「同意の記録」で「AIによる解析」への同意を記録してください。";
+
+/** 3つの項目すべてに答えがあるか（未確認が残っていないか）。 */
+export function isConsentComplete(c: ConsentState): boolean {
+  return (
+    c.aiAnalysis !== "unconfirmed" &&
+    c.caseUse !== "unconfirmed" &&
+    c.futureResearch !== "unconfirmed"
   );
 }
 
@@ -98,5 +144,5 @@ export function consentSummaryLabel(c: ConsentState): string {
     c.caseUse === "granted" && c.caseScope
       ? `事例紹介：同意あり（${caseScopeLabels[c.caseScope]}）`
       : `事例紹介：${consentAnswerLabels[c.caseUse]}`;
-  return `${caseText}／将来の研究利用：${consentAnswerLabels[c.futureResearch]}`;
+  return `AIによる解析：${consentAnswerLabels[c.aiAnalysis]}／${caseText}／将来の研究利用：${consentAnswerLabels[c.futureResearch]}`;
 }

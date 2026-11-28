@@ -126,6 +126,10 @@ export interface StudyInfo {
  * 旧データには存在しない。存在しない場合は「未確認」として扱う。
  */
 export interface ObservationConsent {
+  /** AIによる解析のために画像と所見を送ることへの同意（2026-11-29 追加。旧データには無い）。 */
+  aiAnalysis?: "granted" | "declined" | "unconfirmed";
+  /** 確かめた方法（screen = 画面で選んでもらった、staff = スタッフが入力）。 */
+  method?: "screen" | "staff" | null;
   /** 事例（ケーススタディ）として紹介することへの同意。 */
   caseUse: "granted" | "declined" | "unconfirmed";
   /** 紹介してよい範囲。caseUse が granted のときだけ値を持つ。 */

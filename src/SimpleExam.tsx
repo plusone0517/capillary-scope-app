@@ -17,7 +17,12 @@ import { useVideoStill, VideoStillNote } from "./VideoStill";
 import type { DensityMeasurement } from "./densityCount";
 import { CustomerPicker, usePreselectedCustomer } from "./CustomerPicker";
 import type { CustomerRecord } from "./customer";
-import { UNCONFIRMED_CONSENT, type ConsentState } from "./consent";
+import {
+  AI_CONSENT_NEEDED,
+  canUseAi,
+  UNCONFIRMED_CONSENT,
+  type ConsentState,
+} from "./consent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type AiPatternCandidate } from "./api";
 import {
@@ -135,6 +140,8 @@ export function SimpleNewScreen({
   };
 
   const handleAnalyze = async () => {
+    // 同意の記録が無いときは、画像を外へ送らない（ボタンも押せないが、ここでも止める）。
+    if (!canUseAi(consent)) return;
     if (aiPhase === "working") return;
     setError(null);
     setAiNote(null);
@@ -358,6 +365,7 @@ export function SimpleNewScreen({
               idPrefix="simple-consent"
               className="mt-2"
               compact
+              customerName={customer?.displayName ?? null}
             />
           </section>
           <CaptureIntro support={cap.support} className="order-2" />
@@ -370,7 +378,7 @@ export function SimpleNewScreen({
             <button
               type="button"
               disabled={
-                aiPhase === "working" || (images.length === 0 && !video)
+                aiPhase === "working" || (images.length === 0 && !video) || !canUseAi(consent)
               }
               onClick={() => void handleAnalyze()}
               className="min-h-20 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-2xl font-bold text-white shadow-[var(--shadow-card)] disabled:opacity-40"
@@ -381,6 +389,11 @@ export function SimpleNewScreen({
                   : "AIが解析しています…"
                 : "AI解析をする"}
             </button>
+            {!canUseAi(consent) && (
+              <p role="status" className="text-base text-[var(--text)]">
+                {AI_CONSENT_NEEDED}
+              </p>
+            )}
             {images.length === 0 && !video && (
               <p className="text-base text-[var(--dim)]">
                 画像も動画もまだないため使えません。撮影するか、ファイルから取り込んでください。

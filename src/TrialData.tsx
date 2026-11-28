@@ -44,6 +44,7 @@ function buildCsv(trialName: string, rows: ExportRow[]): string {
     "事例紹介への同意",
     "紹介してよい範囲",
     "将来の研究利用への同意",
+    "AIによる解析への同意",
   ];
   const lines = rows.map((row) => {
     const cells = [
@@ -68,6 +69,7 @@ function buildCsv(trialName: string, rows: ExportRow[]): string {
       consentAnswerLabels[row.consent.caseUse],
       row.consent.caseScope ? caseScopeLabels[row.consent.caseScope] : "",
       consentAnswerLabels[row.consent.futureResearch],
+      consentAnswerLabels[row.consent.aiAnalysis],
     ];
     return cells.map(csvEscape).join(",");
   });

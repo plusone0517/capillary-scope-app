@@ -7,7 +7,12 @@ import type { DensityMeasurement } from "./densityCount";
 import { CustomerPicker } from "./CustomerPicker";
 import type { CustomerRecord } from "./customer";
 import { ConsentFields } from "./ConsentFields";
-import { UNCONFIRMED_CONSENT, type ConsentState } from "./consent";
+import {
+  AI_CONSENT_NEEDED,
+  canUseAi,
+  UNCONFIRMED_CONSENT,
+  type ConsentState,
+} from "./consent";
 import {
 capillaryChangeOptions,
 capillaryClinicalFlagLabels,
@@ -273,6 +278,12 @@ export function FindingsForm({
 
   const handleAskAi = async () => {
     if (!onAskAi || aiStatus === "loading") return;
+    // 同意の記録が無いときは、画像を外へ送らない。
+    if (!canUseAi(value.consent)) {
+      setAiStatus("error");
+      setAiError(AI_CONSENT_NEEDED);
+      return;
+    }
     setAiStatus("loading");
     setAiError(null);
     try {
@@ -310,6 +321,12 @@ export function FindingsForm({
 
   const handleDraftReport = async () => {
     if (!onDraftReport || draftStatus === "loading") return;
+    // 同意の記録が無いときは、所見を外へ送らない。
+    if (!canUseAi(value.consent)) {
+      setDraftStatus("error");
+      setDraftError(AI_CONSENT_NEEDED);
+      return;
+    }
     setDraftStatus("loading");
     setDraftError(null);
     try {
@@ -487,6 +504,7 @@ export function FindingsForm({
         value={value.consent}
         onChange={(consent) => set({ consent })}
         idPrefix="findings-consent"
+        customerName={value.customer?.displayName ?? null}
       />
 
       <section aria-label="所見" className="flex flex-col gap-5">

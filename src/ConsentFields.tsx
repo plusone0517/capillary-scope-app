@@ -1,9 +1,14 @@
 // 同意の記録欄（一般検査・研究用の両方で使う）。
 // 判定ルールは consent.ts にあり、ここは入力だけを受け持つ。
+// 主な使い方は「説明を画面に出して、同意を確認する」（ConsentDialog）。
+// 下の選択肢は、記録の内容を見るため・紙や口頭で確かめた内容をスタッフが入れるためのもの。
 
+import { useState } from "react";
+import { ConsentDialog } from "./ConsentDialog";
 import {
   caseScopeLabels,
   consentAnswerLabels,
+  isConsentComplete,
   normalizeConsent,
   type CaseScope,
   type ConsentAnswer,
@@ -78,7 +83,10 @@ export function ConsentFields({
   idPrefix = "consent",
   className = "",
   compact = false,
+  customerName = null,
 }: {
+  /** 説明の画面に出すお名前。 */
+  customerName?: string | null;
   value: ConsentState;
   onChange: (next: ConsentState) => void;
   /** 同じ画面に複数置く場合に radio の name が衝突しないようにする。 */
@@ -88,8 +96,11 @@ export function ConsentFields({
   compact?: boolean;
 }) {
   // 範囲の整合（同意なしなら範囲を持たない等）は normalizeConsent に任せる。
+  // ここで直した内容は「スタッフが入力した」記録になる。
   const set = (patch: Partial<ConsentState>) =>
-    onChange(normalizeConsent({ ...value, ...patch }));
+    onChange(normalizeConsent({ ...value, ...patch, method: "staff" }));
+  const [open, setOpen] = useState(false);
+  const complete = isConsentComplete(value);
 
   return (
     <section
@@ -101,11 +112,49 @@ export function ConsentFields({
       </h2>
       {!compact && (
         <p className="text-base leading-relaxed text-[var(--dim)]">
-          同意書でご確認いただいた内容を記録します。未確認のままの記録は、事例の紹介にも研究にも使いません。
+          説明を画面に出して、お客様に選んでいただいた内容を記録します。未確認のままの記録は、AIの解析にも、事例の紹介にも、研究にも使いません。
         </p>
       )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={`min-h-12 rounded-[var(--radius)] px-4 text-base font-bold ${
+            complete
+              ? "border-2 border-[var(--accent)] bg-[var(--surface)] text-[var(--accent-strong)]"
+              : "bg-[var(--accent)] text-white"
+          }`}
+        >
+          {complete ? "説明を画面に出して、確認し直す" : "説明を画面に出して、同意を確認する"}
+        </button>
+        <span role="status" className="text-base text-[var(--dim)]">
+          {complete
+            ? value.method === "screen"
+              ? "画面で確認済み"
+              : "スタッフが入力済み"
+            : "まだ確認していません"}
+        </span>
+      </div>
+      {open && (
+        <ConsentDialog
+          customerName={customerName}
+          initial={value}
+          onRecord={(next) => {
+            onChange(next);
+            setOpen(false);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
       <AnswerGroup
-        legend="1. 事例として紹介することへの同意"
+        legend="A. AIによる解析のために、画像と所見を送ることへの同意"
+        name={`${idPrefix}-ai`}
+        value={value.aiAnalysis}
+        onChange={(aiAnalysis) => set({ aiAnalysis })}
+        compact={compact}
+      />
+      <AnswerGroup
+        legend="B. 事例として紹介することへの同意"
         name={`${idPrefix}-case`}
         value={value.caseUse}
         onChange={(caseUse) => set({ caseUse })}
@@ -134,7 +183,7 @@ export function ConsentFields({
         </fieldset>
       )}
       <AnswerGroup
-        legend="2. 将来、研究に利用することへの同意"
+        legend="C. 将来、研究に利用することへの同意"
         name={`${idPrefix}-research`}
         value={value.futureResearch}
         onChange={(futureResearch) => set({ futureResearch })}
