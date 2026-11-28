@@ -1,7 +1,8 @@
-// 観察画像の上に、本数を数えた位置（番号つきの点）と数えた範囲（線）を重ねて出す。
+// 観察画像の上に、本数を数えた位置（番号つきの点）と数えた範囲（線）、目盛りを重ねて出す。
 // レポートと印刷で使う。数えた記録が無いとき・画像の形が記録と合わないときは、画像だけを出す。
 import { useState } from "react";
 import type { DensityMeasurement } from "./densityCount";
+import { ScaleBarMark } from "./ScaleBarMark";
 
 export function CountedImage({
   src,
@@ -106,6 +107,7 @@ export function CountedImage({
               </text>
             </g>
           ))}
+          <ScaleBarMark imageWidthPx={w} imageHeightPx={h} umPerPx={measurement.umPerPx} />
         </svg>
       )}
     </figure>

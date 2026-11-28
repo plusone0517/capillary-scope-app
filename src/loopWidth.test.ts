@@ -137,6 +137,16 @@ describe("measureLoopWidths", () => {
     expect(r.widthUm).toBeNull();
   });
 
+  it("ループの2本の脚が分かれて写っているときは測らない（脚1本の太さを、ループの幅として出さない）", () => {
+    // 幅8ピクセルの脚が2本、中心どうしが20ピクセル離れて並ぶ（すき間は約16µm）。先端は2本の間。
+    const img = makeImage(300, 220, [
+      { tipX: 140, tipY: 40, width: 8 },
+      { tipX: 160, tipY: 40, width: 8 },
+    ]);
+    const [r] = measureLoopWidths(img, [{ x: 150, y: 36 }], UM_PER_PX);
+    expect(r.widthUm).toBeNull();
+  });
+
   it("帯に反射がかかっているときは測らない", () => {
     const img = makeImage(300, 220, [{ tipX: 150, tipY: 40, width: 24 }]);
     for (let y = 50; y < 90; y++) {

@@ -199,6 +199,26 @@ describe("自動の候補を記録に残す", () => {
     expect("loopWidth" in buildMeasurement(base)!).toBe(false);
   });
 
+  it("アプリで撮った画像は、撮影のときの情報と、使ったスコープの横幅を記録に残す", () => {
+    const frame = { frameWidth: 1920, frameHeight: 1080, fraction: 0.5, cameraZoom: null };
+    const m = buildMeasurement({
+      ...base,
+      calibrationSource: "scope_field",
+      frame,
+      fieldWidthMm: 2.18,
+    })!;
+    expect(m.calibrationSource).toBe("scope_field");
+    expect(m.frame).toEqual(frame);
+    expect(m.fieldWidthMm).toBe(2.18);
+    expect(normalizeMeasurement(JSON.parse(JSON.stringify(m)))?.frame).toEqual(frame);
+    // 目盛りを読んだ・なぞって合わせたときは、横幅の欄は作らない（撮影の情報は残す）。
+    const manual = buildMeasurement({ ...base, calibrationSource: "manual", frame, fieldWidthMm: 2.18 })!;
+    expect("fieldWidthMm" in manual).toBe(false);
+    expect(manual.frame).toEqual(frame);
+    // 取り込んだ画像（撮影の情報が無い）には、欄を作らない。
+    expect("frame" in buildMeasurement(base)!).toBe(false);
+  });
+
   it("読み込むとき、形のおかしいループの幅は捨てる（本数の記録は残す）", () => {
     const m = JSON.parse(JSON.stringify(buildMeasurement(base)));
     const broken = normalizeMeasurement({ ...m, loopWidth: { version: "w", widthsUm: "x" } });

@@ -864,6 +864,7 @@ function NewScreen({
               measureImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
               }
+              measureImageFrame={(images[primaryIndex] ?? images[0])?.frame ?? null}
               aiImageAvailable={images.length > 0}
               aiImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null

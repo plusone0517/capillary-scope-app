@@ -3,15 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { DensityCounter } from "./DensityCounter";
 import type { DensityMeasurement } from "./densityCount";
+import type { FrameInfo } from "./scopeField";
 
 export function DensityCountField({
   imageUrl,
+  frame = null,
   value,
   onChange,
   onClear,
 }: {
   /** 数える対象の画像（代表画像）。無ければボタンを押せない。 */
   imageUrl: string | null;
+  /** その画像を撮ったときの映像の情報（アプリで撮った画像だけ。取り込んだ画像・保存済みの画像は無し）。 */
+  frame?: FrameInfo | null;
   value: DensityMeasurement | null;
   onChange: (m: DensityMeasurement) => void;
   /** 代表画像が変わって記録が使えなくなったときに呼ぶ（記録を消す）。 */
@@ -71,6 +75,7 @@ export function DensityCountField({
       {open && imageUrl && (
         <DensityCounter
           imageUrl={imageUrl}
+          frame={frame}
           initial={stale ? null : value}
           onClose={() => setOpen(false)}
           onDone={(m) => {

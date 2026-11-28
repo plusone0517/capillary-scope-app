@@ -6,6 +6,7 @@
 //
 // 座標はすべて「元の画像のピクセル」。保存時は画像の幅・高さで割った 0〜1 の比にする。
 import { normalizeLoopWidth, type StoredLoopWidth } from "./loopWidth";
+import { isValidFrame, type FrameInfo } from "./scopeField";
 
 export type Point = { x: number; y: number };
 
@@ -23,9 +24,14 @@ export type DensityMeasurement = {
    * - auto_scale: その画像に写っている目盛りを自動で読み取った（最も確か）。
    * - manual: その画像の上で人がなぞって合わせた。
    * - saved: その画像には目盛りが無く、前に合わせた値を使った（倍率が同じという前提）。
+   * - scope_field: 登録したスコープの横幅と、撮影のときの情報から計算した（scopeField.ts）。
    * 旧い記録には無い。
    */
   calibrationSource?: CalibrationSource;
+  /** 撮影のときの映像の情報（アプリで撮った画像だけ）。 */
+  frame?: FrameInfo;
+  /** scope_field のときに使った、スコープの画面の横幅（mm）。 */
+  fieldWidthMm?: number;
   /** 計測した画像の元の大きさ（ピクセル）。 */
   imageWidthPx: number;
   imageHeightPx: number;
@@ -56,7 +62,7 @@ export type DensityMeasurement = {
   loopWidth?: StoredLoopWidth;
 };
 
-export type CalibrationSource = "auto_scale" | "manual" | "saved";
+export type CalibrationSource = "auto_scale" | "manual" | "saved" | "scope_field";
 
 export function distancePx(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
@@ -199,6 +205,10 @@ export function buildMeasurement(args: {
   line: { start: Point; end: Point };
   umPerPx: number;
   calibrationSource?: CalibrationSource;
+  /** 撮影のときの映像の情報（アプリで撮った画像だけ）。 */
+  frame?: FrameInfo | null;
+  /** scope_field のときに使った横幅（mm）。 */
+  fieldWidthMm?: number | null;
   imageWidthPx: number;
   imageHeightPx: number;
   /** 自動で出した候補（ピクセル）。出していなければ渡さない。 */
@@ -220,6 +230,19 @@ export function buildMeasurement(args: {
     line: { start: rel(line.start), end: rel(line.end) },
     umPerPx,
     ...(args.calibrationSource ? { calibrationSource: args.calibrationSource } : {}),
+    ...(args.frame && isValidFrame(args.frame)
+      ? {
+          frame: {
+            frameWidth: args.frame.frameWidth,
+            frameHeight: args.frame.frameHeight,
+            fraction: args.frame.fraction,
+            cameraZoom: args.frame.cameraZoom ?? null,
+          },
+        }
+      : {}),
+    ...(args.calibrationSource === "scope_field" && args.fieldWidthMm
+      ? { fieldWidthMm: args.fieldWidthMm }
+      : {}),
     imageWidthPx: w,
     imageHeightPx: h,
     lengthMm: Math.round(lengthMm * 1000) / 1000,

@@ -226,6 +226,18 @@ describe("数えた位置の重ね表示", () => {
     expect(overlay.getAttribute("viewBox")).toBe("0 0 1600 900");
   });
 
+  it("数えた画像には、その画像の目盛りの値から計算した目盛りを重ねる", () => {
+    render(<CountedImage src="blob:one" alt="代表の観察画像" measurement={measurement} />);
+    load(screen.getByAltText("代表の観察画像"), 800, 450);
+    const bar = screen.getByTestId("scale-bar");
+    const label = bar.querySelector("text")?.textContent ?? "";
+    expect(label).toMatch(/^(1|0\.5|0\.2|0\.1) mm$/);
+    // 線の長さ（ピクセル）× 1ピクセルの長さ ＝ 表示している長さ。
+    const first = bar.querySelector("line")!;
+    const lengthPx = Number(first.getAttribute("x2")) - Number(first.getAttribute("x1"));
+    expect((lengthPx * measurement.umPerPx) / 1000).toBeCloseTo(Number.parseFloat(label), 5);
+  });
+
   it("縦横の比が違う画像（別の画像）には重ねない", () => {
     render(<CountedImage src="blob:one" alt="代表の観察画像" measurement={measurement} />);
     load(screen.getByAltText("代表の観察画像"), 800, 600);

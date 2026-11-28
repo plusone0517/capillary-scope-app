@@ -71,6 +71,7 @@ const CALIBRATION_LABELS: Record<string, string> = {
   auto_scale: "自動で読み取り",
   manual: "画像の上で合わせた値",
   saved: "前に合わせた値",
+  scope_field: "スコープの登録値から計算",
 };
 
 export function isDummySubject(subjectName: string): boolean {

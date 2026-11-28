@@ -290,6 +290,12 @@ export function useCapturePanel({
 
   const brightnessRange = trackCaps.brightness;
   const zoomRange = trackCaps.zoom;
+  // カメラ側のズームを使っているときの値（使っていない・いちばん小さい値のときは null）。
+  // 撮影・録画のときに、その画像の長さの計算に使う情報として覚える。
+  const cameraZoomRef = useRef<number | null>(null);
+  cameraZoomRef.current =
+    zoomRange && hwZoom != null && hwZoom !== zoomRange.min ? hwZoom : null;
+  const activeCameraZoom = (): number | null => cameraZoomRef.current;
   /** 明るさ：ハードウェア制御が使えるか（使えない場合はソフトウェア補正）。 */
   const brightnessMode: "hw" | "sw" = brightnessRange ? "hw" : "sw";
   /** ズーム：ハードウェア制御が使えるか（使えない場合はデジタルズーム）。 */
@@ -476,7 +482,20 @@ export function useCapturePanel({
     try {
       const recorder = new MediaRecorder(stream, { mimeType });
       // 録画しながら、いちばん鮮明な場面を覚えておく（0.4秒ごとに測る）。
-      const tracker = videoRef.current ? createBestFrameTracker(videoRef.current) : null;
+      const cameraZoom = activeCameraZoom();
+      const tracker = videoRef.current
+        ? createBestFrameTracker(videoRef.current, cameraZoom)
+        : null;
+      // 録画は画面全体を録る（アプリのズームは動画にかからない）。切り出す静止画の長さの計算に使う。
+      const recordedFrame =
+        videoRef.current && videoRef.current.videoWidth > 0
+          ? {
+              frameWidth: videoRef.current.videoWidth,
+              frameHeight: videoRef.current.videoHeight,
+              fraction: 1,
+              cameraZoom,
+            }
+          : null;
       let ticks = 0;
       chunksRef.current = [];
       discardRecordingRef.current = false;
@@ -500,7 +519,11 @@ export function useCapturePanel({
         const picked = tracker ? tracker.finish().catch(() => null) : Promise.resolve(null);
         void Promise.all([blobToCapturedVideo(blob, elapsed), picked])
           .then(([captured, bestStill]) =>
-            onVideoChange(bestStill ? { ...captured, bestStill } : captured),
+            onVideoChange({
+              ...captured,
+              ...(bestStill ? { bestStill } : {}),
+              ...(recordedFrame ? { frame: recordedFrame } : {}),
+            }),
           )
           .catch(() =>
             setCameraError("動画の保存用データへの変換に失敗しました"),
@@ -723,6 +746,7 @@ export function useCapturePanel({
         );
         options.sourceRect = cropFromZoomRect(rect, containerW, containerH, vw, vh);
       }
+      options.cameraZoom = activeCameraZoom();
       const captured = await captureFromVideo(videoEl, options);
       const next = [...images, captured];
       onChange(next, images.length === 0 ? 0 : primaryIndex);

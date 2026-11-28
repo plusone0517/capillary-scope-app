@@ -51,7 +51,9 @@ export function useVideoStill({
     }
     const { frames, sampled } = await captureSharpestFramesFromVideoUrl(v.previewUrl, 1);
     if (!frames[0]) throw new Error("no frame");
-    return { image: frames[0].image, sampled };
+    // アプリで録画した動画なら、録画のときの映像の情報を静止画に引き継ぐ（長さの計算に使う）。
+    const image = v.frame ? { ...frames[0].image, frame: v.frame } : frames[0].image;
+    return { image, sampled };
   };
 
   const describe = (sampled: number): string =>

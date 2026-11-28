@@ -18,6 +18,9 @@
 // 測らない（null を返す）場合：
 //  - 反射が帯にかかっている、帯の外側で信号が下がりきらない（隣とつながっている）、
 //    別の先端が同じ帯の中にある、画像の端で切れている、色の差が小さすぎる。
+//  - 帯のすぐ外（25µm 以内）にもう1本の血管がある。ループの2本の脚が分かれて写っている画像で、
+//    そのまま測ると「脚1本の太さ」になってしまい、重なって写った画像の「外側の幅」と混ざるため。
+//    （脚が分かれて写る画像では、論文どおりの「血管1本の太さ」を測れる。別の測り方として今後作る。）
 //  - 使える線が半分に満たない・途切れ途切れ、幅のばらつきが大きい、下へ行くほど幅が広がる。
 // 無理に数字を出すより「測れない」とするほうを選んでいる。
 //
@@ -36,7 +39,7 @@ import type { RgbaImage } from "./scaleDetect";
 import { GLARE_LEVEL } from "./vesselSignal";
 
 /** 測り方の版。方法を変えたら上げる（記録に残し、後で比べられるようにする）。 */
-export const LOOP_WIDTH_VERSION = "loopwidth-2026-11-29a";
+export const LOOP_WIDTH_VERSION = "loopwidth-2026-11-29b";
 
 const START_UM = 12; // 先端からどれだけ下で測り始めるか
 const END_UM = 65; // どこまで測るか
@@ -48,6 +51,7 @@ const TRACK_UM = 11.5; // 次の線で、前の中心から山を探す範囲
 const SMOOTH_UM = 1.4; // 画素をならす半径
 const MIN_AMPLITUDE = 1.5; // 山の高さの下限（信号の単位）
 const EDGE_DROP = 0.3; // 帯の外側で、山の高さのこの割合まで信号が下がること
+const NEAR_UM = 25; // 帯のすぐ外（この距離まで）に別の血管があれば、脚が分かれて写っているとみて測らない
 const MIN_ROWS = 4; // 使える線の最小の数
 const MIN_ROW_RATIO = 0.5; // 使える線の最小の割合
 const MAX_SPREAD = 0.5; // 幅のばらつき（四分位範囲 ÷ 中央値）の上限
@@ -237,6 +241,14 @@ function scanRows(
       let droppedRight = false;
       for (let i = r; i <= Math.min(n - 1, r + track); i++) if (profile[i] < dropLevel) droppedRight = true;
       if (!droppedLeft || !droppedRight) break;
+
+      // 帯のすぐ外に、もう1本の血管がある（ループの2本の脚が分かれて写っている）ときは使わない。
+      // そのまま測ると「脚1本の太さ」になり、脚が重なって写った画像の「外側の幅」と混ざってしまう。
+      const near = Math.max(track, Math.round(px(NEAR_UM)));
+      let split = false;
+      for (let i = Math.max(0, l - near); i < l; i++) if (profile[i] > halfLevel) split = true;
+      for (let i = r + 1; i <= Math.min(n - 1, r + near); i++) if (profile[i] > halfLevel) split = true;
+      if (split) break;
 
       // 別の先端が同じ帯の中にあれば、2本ぶんを測っているので使わない。
       const x0 = xa + left;

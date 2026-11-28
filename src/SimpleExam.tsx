@@ -576,6 +576,7 @@ export function SimpleNewScreen({
             <h2 className="text-xl font-bold text-[var(--text)]">3. 本数を数える</h2>
             <DensityCountField
               imageUrl={images[primaryIndex]?.previewUrl ?? null}
+              frame={images[primaryIndex]?.frame ?? null}
               value={density}
               onChange={setDensity}
               onClear={() => setDensity(null)}

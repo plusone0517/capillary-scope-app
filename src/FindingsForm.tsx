@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { DensityCountField } from "./DensityCountField";
 import type { DensityMeasurement } from "./densityCount";
+import type { FrameInfo } from "./scopeField";
 import { CustomerPicker } from "./CustomerPicker";
 import type { CustomerRecord } from "./customer";
 import { ConsentFields } from "./ConsentFields";
@@ -189,6 +190,7 @@ export function FindingsForm({
   onAskAi,
   aiImageUrl = null,
   measureImageUrl = null,
+  measureImageFrame = null,
   calibrationUmPerPx = null,
   onDraftReport,
 }: {
@@ -215,6 +217,8 @@ export function FindingsForm({
   aiImageUrl?: string | null;
   /** 自動計測（試作）の対象になる代表画像のURL。画像が無い場合は null。 */
   measureImageUrl?: string | null;
+  /** 代表画像を撮ったときの映像の情報（アプリで撮った画像だけ）。本数を数える画面の目盛り合わせに使う。 */
+  measureImageFrame?: FrameInfo | null;
   /** 保存済みの較正値（μm/px）。自動計測パネルの初期値にする。 */
   calibrationUmPerPx?: number | null;
   /**
@@ -522,6 +526,7 @@ export function FindingsForm({
         </label>
         <DensityCountField
           imageUrl={measureImageUrl}
+          frame={measureImageFrame}
           value={value.densityMeasurement}
           onChange={(m) =>
             set({ densityMeasurement: m, densityPerMm: String(m.densityPerMm) })

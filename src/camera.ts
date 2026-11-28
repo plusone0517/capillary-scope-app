@@ -9,11 +9,18 @@ import {
   pickBestIndexes,
   type ImageQuality,
 } from "./imageQuality";
+import type { FrameInfo } from "./scopeField";
 
 export type CapturedImage = {
   dataBase64: string;
   mimeType: "image/jpeg" | "image/png";
   previewUrl: string;
+  /**
+   * 撮影のときの映像の情報（アプリのカメラで撮った画像・アプリで録画した動画から切り出した画像だけ）。
+   * これがあると、登録したスコープの横幅から、この画像の1ピクセルの長さを計算できる（scopeField.ts）。
+   * 取り込んだ画像ファイルには無い（どう撮ったかが分からないため）。
+   */
+  frame?: FrameInfo;
 };
 
 const MAX_DIM = 1600;
@@ -61,6 +68,8 @@ export type CaptureOptions = {
    * 見えている範囲だけを保存するために使う。
    */
   sourceRect?: { x: number; y: number; width: number; height: number };
+  /** カメラ側のズームの値（使っていない・いちばん小さい値のときは渡さない）。 */
+  cameraZoom?: number | null;
 };
 
 /** ライブプレビュー中の video から静止画を1枚撮る。 */
@@ -97,7 +106,17 @@ export async function captureFromVideo(
     canvas.width,
     canvas.height,
   );
-  return canvasToCaptured(canvas);
+  const captured = await canvasToCaptured(canvas);
+  // 映像の横幅のうち、どれだけを写した画像かを覚えておく（ズームして撮っても長さを計算できるように）。
+  return {
+    ...captured,
+    frame: {
+      frameWidth: width,
+      frameHeight: height,
+      fraction: Math.min(1, rect.width / width),
+      cameraZoom: options.cameraZoom ?? null,
+    },
+  };
 }
 
 /* ============ デジタルズームの表示ジオメトリ ============ */
@@ -193,6 +212,11 @@ export type CapturedVideo = {
    * 録画が終わった時点でもう手元にあるので、動画を見直さずにすぐ代表画像にできる。
    */
   bestStill?: { image: CapturedImage; sampled: number };
+  /**
+   * 録画したときの映像の情報（アプリで録画した動画だけ）。動画は画面全体を録るので fraction は 1。
+   * この動画から切り出した静止画に引き継ぐ。
+   */
+  frame?: FrameInfo;
 };
 
 /** MediaRecorder が使えるか（iPad Safari では使えない環境がある）。 */
@@ -513,7 +537,10 @@ export type BestFrameTracker = {
  * ブラウザで録画した動画では場面の移動に時間がかかる（4K・10秒の動画で約11秒かかった）。
  * 録画中に選んでおけば待ち時間が無く、動画の圧縮がかかる前の映像なので画もきれい。
  */
-export function createBestFrameTracker(video: HTMLVideoElement): BestFrameTracker {
+export function createBestFrameTracker(
+  video: HTMLVideoElement,
+  cameraZoom: number | null = null,
+): BestFrameTracker {
   const scan = document.createElement("canvas");
   const scanCtx = scan.getContext("2d", { willReadFrequently: true });
   const best = document.createElement("canvas");
@@ -521,6 +548,7 @@ export function createBestFrameTracker(video: HTMLVideoElement): BestFrameTracke
   let bestScore = -1;
   let sampled = 0;
   let has = false;
+  let frame: FrameInfo | null = null;
   return {
     sample() {
       const vw = video.videoWidth;
@@ -543,12 +571,14 @@ export function createBestFrameTracker(video: HTMLVideoElement): BestFrameTracke
       best.width = Math.max(1, Math.round(vw * scale));
       best.height = Math.max(1, Math.round(vh * scale));
       bestCtx.drawImage(video, 0, 0, best.width, best.height);
+      frame = { frameWidth: vw, frameHeight: vh, fraction: 1, cameraZoom };
       bestScore = score;
       has = true;
     },
     async finish() {
       if (!has) return null;
-      return { image: await canvasToCaptured(best), sampled };
+      const image = await canvasToCaptured(best);
+      return { image: frame ? { ...image, frame } : image, sampled };
     },
   };
 }

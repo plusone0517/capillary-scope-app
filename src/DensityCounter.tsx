@@ -1,6 +1,7 @@
 // 本数（密度）を画像の上で数える画面（全画面の重ね表示）。
 // 自動でできるところは自動でやり、人は確かめて直すだけにする：
-//   ①目盛り … 画像に写った目盛りを自動で読む（scaleDetect.ts）。
+//   ①目盛り … 画像に写った目盛りを自動で読む（scaleDetect.ts）。写っていなくても、
+//      アプリで撮った画像なら、登録したスコープの横幅から長さを計算する（scopeField.ts）。
 //   ②数える範囲 … 先端の列に沿って、画像の中央に 1mm の線を自動で置く。
 //   ③先端 … 候補を自動で置く（tipDetect.ts）。違う点は押して消し、足りない先端は押して足す。
 //   ④ループの幅 … 数えた先端ごとに自動で測る（loopWidth.ts）。測った位置を緑の枠で見せる。
@@ -46,6 +47,17 @@ import {
   type StoredLoopWidth,
 } from "./loopWidth";
 import type { RgbaImage } from "./scaleDetect";
+import { ScaleBarMark } from "./ScaleBarMark";
+import {
+  fieldWidthFromCalibration,
+  isValidFrame,
+  loadFieldWidthMm,
+  sameAspect,
+  sameField,
+  saveFieldWidthMm,
+  umPerPxFromField,
+  type FrameInfo,
+} from "./scopeField";
 
 type Line = { start: Point; end: Point };
 /** 「1つ戻す」で戻せるように、数え方の状態をまとめて覚える。 */
@@ -58,11 +70,14 @@ const primaryBarButton =
 
 export function DensityCounter({
   imageUrl,
+  frame = null,
   initial,
   onDone,
   onClose,
 }: {
   imageUrl: string;
+  /** この画像を撮ったときの映像の情報（アプリで撮った画像だけ）。 */
+  frame?: FrameInfo | null;
   /** 前に数えた記録（同じ画像のもの）。あれば続きから直せる。 */
   initial?: DensityMeasurement | null;
   onDone: (measurement: DensityMeasurement) => void;
@@ -98,6 +113,10 @@ export function DensityCounter({
   // この画像から自動で読み取った目盛り（写っていなければ null）。
   const [detected, setDetected] = useState<ScaleBar | null>(null);
   const [source, setSource] = useState<CalibrationSource>("manual");
+  // スコープの横幅から計算したときに使った横幅（mm）。
+  const [fieldUsed, setFieldUsed] = useState<number | null>(null);
+  // 撮影のときの情報が使える画像か（アプリで撮った画像）。
+  const usableFrame = isValidFrame(frame) ? frame : null;
   const svgRef = useRef<SVGSVGElement | null>(null);
   // 線の上を押したときは、動かしたのか（ドラッグ）、その場を押しただけか（先端の指定）を
   // 指を離すまで決めない。先端は線のすぐ近くにあるため、押しただけなら点として扱う。
@@ -158,6 +177,7 @@ export function DensityCounter({
       restored.current = true;
       setUmPerPx(initial.umPerPx);
       setSource(initial.calibrationSource ?? "manual");
+      setFieldUsed(initial.fieldWidthMm ?? null);
       setLine({
         start: { x: initial.line.start.x * w, y: initial.line.start.y * h },
         end: { x: initial.line.end.x * w, y: initial.line.end.y * h },
@@ -177,6 +197,7 @@ export function DensityCounter({
       return;
     }
     restored.current = true;
+    const field = usableFrame ? loadFieldWidthMm(usableFrame) : null;
     if (bar) {
       // この画像の目盛りから直接合わせる。倍率や解像度が変わっても合わせ直しは要らない。
       const labelMm = loadScaleLabelMm();
@@ -184,13 +205,39 @@ export function DensityCounter({
       setUmPerPx(um);
       setSource("auto_scale");
       saveCalibration(w, um);
+      let extra = "";
+      const fromBar = usableFrame ? fieldWidthFromCalibration(usableFrame, w, um) : null;
+      if (usableFrame && fromBar && !field) {
+        // スコープの横幅がまだ登録されていなければ、ここで覚える（最初の1回だけ自動）。
+        saveFieldWidthMm(usableFrame, fromBar);
+        extra = ` このスコープの画面の横幅を ${fromBar.toFixed(2)} mm として覚えました。次からは、目盛りが写っていない画像でも長さを計算します。`;
+      } else if (fromBar && field && !sameField(fromBar, field)) {
+        extra = ` 登録してあるスコープの横幅（${field.toFixed(2)} mm）と、この画像の目盛りから出した横幅（${fromBar.toFixed(2)} mm）が違います。この画像では目盛りの値を使います。スコープや倍率を変えた場合は「目盛りを合わせ直す」で登録し直してください。`;
+      }
       if (!line) placeForCounting(w, h, um, det);
       setMode("count");
-      setNote(`画像の目盛り（${labelMm} mm）を自動で読み取りました。`);
+      setNote(`画像の目盛り（${labelMm} mm）を自動で読み取りました。${extra}`);
       return;
     }
+    if (usableFrame && field) {
+      // 目盛りは写っていないが、登録したスコープの横幅と、撮影のときの情報から長さを計算できる。
+      const um = umPerPxFromField(usableFrame, w, field);
+      if (um) {
+        setUmPerPx(um);
+        setSource("scope_field");
+        setFieldUsed(field);
+        if (!line) placeForCounting(w, h, um, det);
+        setMode("count");
+        setNote(
+          `登録してあるスコープの横幅（${field.toFixed(2)} mm）から、この画像の長さを計算しました${usableFrame.fraction < 0.999 ? "（ズームして撮った分も計算に入れています）" : ""}。`,
+        );
+        return;
+      }
+    }
     const saved = loadCalibration(w);
-    if (saved) {
+    // ズームして撮った画像は、同じ幅でも倍率が違うので、幅ごとに覚えた値は使わない。
+    const zoomed = usableFrame != null && usableFrame.fraction < 0.999;
+    if (saved && !zoomed) {
       setUmPerPx(saved);
       setSource("saved");
       if (!line) placeForCounting(w, h, saved, det);
@@ -199,6 +246,11 @@ export function DensityCounter({
     } else {
       setUmPerPx(null);
       setMode("calibrate");
+      if (usableFrame) {
+        setNote(
+          "このスコープの画面の横幅が、まだ登録されていません。長さの分かるもの（目盛り）をなぞって合わせてください。1回合わせると、次からは撮影のたびに自動で計算します。",
+        );
+      }
     }
   };
 
@@ -343,11 +395,24 @@ export function DensityCounter({
     if (usedDetected || scaleImageUrl) saveScaleLabelMm(realMm);
     setCalibLine(null);
     if (scaleImageUrl) {
-      // 目盛りの画像で合わせた → 観察の画像に戻る（同じ解像度なら、その値が使われる）。
+      // 目盛りの画像で合わせた → 観察の画像に戻る。
+      // 観察の画像がアプリで撮ったもので、目盛りの画像と縦横の比が同じなら、
+      // 目盛りの画像を「ズームなしの画面全体」とみなして、スコープの横幅を登録する。
+      if (
+        usableFrame &&
+        sameAspect(natural.w, natural.h, usableFrame.frameWidth, usableFrame.frameHeight)
+      ) {
+        saveFieldWidthMm(usableFrame, (calibValue * natural.w) / 1000);
+      }
       setNote(null);
       setNatural(null);
       setScaleImageUrl(null);
       return;
+    }
+    // アプリで撮った画像の上で合わせた → スコープの横幅を登録する（登録し直す）。
+    if (usableFrame) {
+      const fromCalibration = fieldWidthFromCalibration(usableFrame, natural.w, calibValue);
+      if (fromCalibration) saveFieldWidthMm(usableFrame, fromCalibration);
     }
     setUmPerPx(calibValue);
     setSource(usedDetected ? "auto_scale" : "manual");
@@ -400,6 +465,8 @@ export function DensityCounter({
             line,
             umPerPx,
             calibrationSource: source,
+            frame: usableFrame,
+            fieldWidthMm: source === "scope_field" ? fieldUsed : null,
             imageWidthPx: natural.w,
             imageHeightPx: natural.h,
             proposal:
@@ -409,7 +476,19 @@ export function DensityCounter({
             loopWidth,
           })
         : null,
-    [natural, line, umPerPx, points, scaleImageUrl, source, proposals, quality, loopWidth],
+    [
+      natural,
+      line,
+      umPerPx,
+      points,
+      scaleImageUrl,
+      source,
+      proposals,
+      quality,
+      loopWidth,
+      usableFrame,
+      fieldUsed,
+    ],
   );
   const canPropose = Boolean(detection && detection.row && detection.tips.length > 0);
   const advice = quality ? qualityAdvice(quality.issues) : [];
@@ -424,7 +503,11 @@ export function DensityCounter({
     if (!file) return;
     setNatural(null);
     setScaleImageUrl(URL.createObjectURL(file));
-    setNote("目盛りを撮った画像を開いています。目盛りの端から端までをなぞってください。");
+    setNote(
+      usableFrame
+        ? "目盛りを撮った画像を開いています。ズームなしで撮った画像を選び、目盛りの端から端までをなぞってください（この画像を、スコープの画面全体として登録します）。"
+        : "目盛りを撮った画像を開いています。目盛りの端から端までをなぞってください。",
+    );
   };
 
   return (
@@ -644,6 +727,9 @@ export function DensityCounter({
                   strokeWidth={unit * 1.4}
                   strokeLinecap="round"
                 />
+              )}
+              {mode === "count" && umPerPx && (
+                <ScaleBarMark imageWidthPx={natural.w} imageHeightPx={natural.h} umPerPx={umPerPx} />
               )}
               {mode === "count" && line && (
                 <>
