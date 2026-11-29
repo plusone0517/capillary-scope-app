@@ -167,7 +167,7 @@ function AppNav({
   return (
     <div className="sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--surface)]/95 shadow-[0_1px_8px_rgba(11,37,69,0.08)] backdrop-blur">
       <div
-        className={`mx-auto flex h-14 w-full items-center gap-2 overflow-x-auto px-3 sm:px-6 ${
+        className={`mx-auto flex min-h-14 w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 sm:px-6 ${
           wide ? "max-w-[1680px]" : "max-w-6xl"
         }`}
       >
