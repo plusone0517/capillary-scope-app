@@ -102,7 +102,7 @@ describe("レポートの標準の並び", () => {
       />,
     );
     expect(headings()).toEqual([
-      "今回の目安",
+      "毛細血管について",
       "今回の観察画像",
       "計測値と所見",
       "本数の推移",
@@ -110,6 +110,7 @@ describe("レポートの標準の並び", () => {
       "見られた形",
       "所見のまとめ",
       "アドバイス",
+      "今回の目安",
       "撮影の条件",
     ]);
   });
@@ -117,10 +118,11 @@ describe("レポートの標準の並び", () => {
   it("記録の無い項目だけを省き、残りの順は変えない", () => {
     render(<ReportBody obs={obs({ adviceMemo: null, nextNote: null })} history={[{ id: "o-2", observedAt: "2026-11-28T01:30:00.000Z", value: 3 }]} />);
     expect(headings()).toEqual([
-      "今回の目安",
+      "毛細血管について",
       "今回の観察画像",
       "計測値と所見",
       "見られた形",
+      "今回の目安",
       "撮影の条件",
     ]);
   });
@@ -224,8 +226,10 @@ describe("レポートの標準の並び", () => {
     expect(screen.getAllByTestId("shape-tip")[1]!.textContent).toBe(
       "医療機関で確かめておきたい形です。このレポートを持って、一度医療機関に相談しましょう。",
     );
-    const [first, second] = screen.getAllByRole("heading", { level: 2 });
-    expect(first.textContent?.trim()).toBe("今回の目安");
+    // 受診をすすめる回だけは、今回の目安（受診案内）を先頭に出す。最後には重ねて出さない。
+    expect(headings().slice(0, 3)).toEqual(["今回の目安", "毛細血管について", "今回の観察画像"]);
+    expect(headings().filter((h) => h === "今回の目安")).toHaveLength(1);
+    const second = screen.getAllByRole("heading", { level: 2 })[1]!;
     expect(alert.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -236,7 +240,16 @@ describe("レポートの標準の並び", () => {
 });
 
 describe("レポートの書き方（結論から読める）", () => {
-  it("先頭の「今回の目安」に、結論の一言・見られた形・本数・次回が出る", () => {
+  it("最初に、毛細血管についての短い説明を出す（確かめた数字だけ）", () => {
+    render(<ReportBody obs={obs()} />);
+    const intro = screen.getByTestId("capillary-intro").textContent ?? "";
+    expect(intro).toContain("約9,000〜19,000km");
+    expect(intro).toContain("全身の毛細血管の様子を知る手がかりになります。");
+    // よく言われる「10万km・地球2周半」「99%」は、根拠を確かめられていないので書かない。
+    expect(intro).not.toMatch(/10万|地球|99/);
+  });
+
+  it("「今回の目安」は、形の説明のあと（撮影の条件の前）に出す。結論の一言・見られた形・本数・次回が入る", () => {
     render(<ReportBody obs={obs({ patterns: ["tortuous", "elongated", "disarray"], densityPerMm: null, densityMeasurement: null })} />);
     const guide = screen.getByTestId("report-guide");
     expect(guide.getAttribute("data-level")).toBe("watch");
@@ -245,6 +258,10 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(guide.textContent).toContain("「蛇行」「伸長型」「配列の乱れ型」に近い形が見られました。");
     expect(guide.textContent).toContain("本数は今回数えていません。");
     expect(guide.textContent).toContain("次回は3か月後を目安にします。");
+    const shapes = screen.getByRole("heading", { level: 2, name: "見られた形" });
+    const conditions = screen.getByRole("heading", { level: 2, name: "撮影の条件" });
+    expect(shapes.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(guide.compareDocumentPosition(conditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // 次回の文は目安の中に出すので、別の項目は立てない。
     expect(screen.queryByRole("heading", { level: 2, name: "次回について" })).toBeNull();
   });

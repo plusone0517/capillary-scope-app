@@ -1,10 +1,13 @@
 // レポート表示。どの回・どの人のレポートでも、項目と並びを同じにする（標準の並び）：
-//   ⓪今回の目安（結論：今の状態を保つ／継続して観察／医療機関へ相談。本数と次回もここに書く）
+//   ⓪毛細血管について（短い説明。指先だけの話に見えないように）
 //   → ①今回の観察画像（数えた位置つき）→ ②計測値と所見 → ③本数の推移 → ④前回との比較
 //   → ⑤見られた形 → ⑥所見のまとめ（スタッフが書いたときだけ）→ ⑦アドバイス
+//   → ⑧今回の目安（今の状態を保つ／継続して観察。本数・生活のヒント・次回もここに書く）
 //   → ⑨撮影の条件 → ⑩同意の記録
-// 記録の無い項目は、その項目だけを出さない（並びは変えない）。⓪①②⑤⑨は必ず出す。
-// 結論から読めるようにする（2026-11-29、ユーザーの指摘「読んでもなに？」から）。
+// 医療機関への受診をすすめる回だけは、今回の目安（受診案内）を先頭に出す。
+// 記録の無い項目は、その項目だけを出さない（並びは変えない）。⓪①②⑤⑧⑨は必ず出す。
+// 2026-11-29、ユーザーの指示：「トップから継続観察のコメントは要らない、最後で」
+// 「最初に毛細血管についてのちょっとした情報を入れてから」。
 // 形の説明は、見え方／この一覧での見方（名前どおりの読み方）／研究で分かっていること
 // （文献で確かめた形だけ）／生活のヒント（reportGuide.ts）。「原因」と言い切る文などの
 // もとの説明は、研究用の表示のときだけ出す。
@@ -30,7 +33,12 @@ import { fromStoredFields, representativeMeasurement, summarizeFields } from "./
 import { TrendChart } from "./TrendChart";
 import type { TrendInput } from "./trend";
 import { PatternDiagram } from "./PatternDiagram";
-import { buildReportGuide, FOLLOW_LEVEL_LABELS, shapeGuideByCode } from "./reportGuide";
+import {
+  buildReportGuide,
+  CAPILLARY_INTRO,
+  FOLLOW_LEVEL_LABELS,
+  shapeGuideByCode,
+} from "./reportGuide";
 import { LogoMark } from "./Logo";
 import {
 colorLabel,
@@ -285,6 +293,46 @@ export function ReportBody({
   if (trialMode && obs.trialGroup)
     conditions.push({ label: "群", value: obs.trialGroup });
 
+  // 今回の目安（結論の一言・見られた形・本数・生活のヒント・次回）。
+  // ふだんはレポートの最後のほうに出す。医療機関への受診をすすめる回だけ、先頭に出す。
+  const guideAtTop = guide.level === "consult";
+  const guideBlock = (
+    <>
+      <h2 className="r-sec" style={guideAtTop ? { marginTop: 0 } : undefined}>
+        今回の目安
+      </h2>
+        <div
+          role={guide.level === "consult" ? "alert" : undefined}
+          data-testid="report-guide"
+          data-level={guide.level}
+          className={
+            guide.level === "consult"
+              ? "r-keep r-nobreak rounded-[var(--radius)] border-2 border-[var(--alert)] bg-[var(--alert-bg)] p-4"
+              : "r-keep r-nobreak r-card"
+          }
+        >
+          {/* 色はインラインで決める（theme.css の指定は Tailwind のクラスより強い）。 */}
+          <p
+            className="r-guide"
+            style={{ color: guide.level === "consult" ? "var(--alert)" : "var(--heading)" }}
+          >
+            {guide.headline}
+          </p>
+          <p className="r-body mt-1">{guide.text}</p>
+          {obs.nextNote && <p className="r-body whitespace-pre-wrap">{obs.nextNote}</p>}
+          {flags.length > 0 && (
+            <p className="r-small mt-1">
+              今回の観察で、次の項目が確認されました：
+              {flags.map((f) => capillaryClinicalFlagLabels[f]).join("、")}。
+              {obs.referralGiven
+                ? "受診案内は行いました。"
+                : "まだ受診案内を行っていない場合は、このレポートをお渡しする際にあわせてご案内ください。"}
+            </p>
+          )}
+        </div>
+    </>
+  );
+
   return (
     <div id="report-print" className="bg-[var(--surface)]">
       <div className="bg-[var(--paper)] px-5 py-4 sm:px-7">
@@ -316,38 +364,15 @@ export function ReportBody({
       </div>
 
       <div className="px-5 py-4 sm:px-7">
-        <h2 className="r-sec" style={{ marginTop: 0 }}>
-          今回の目安
+        {guideAtTop && guideBlock}
+
+        <h2 className="r-sec" style={guideAtTop ? undefined : { marginTop: 0 }}>
+          毛細血管について
         </h2>
-        <div
-          role={guide.level === "consult" ? "alert" : undefined}
-          data-testid="report-guide"
-          data-level={guide.level}
-          className={
-            guide.level === "consult"
-              ? "r-keep r-nobreak rounded-[var(--radius)] border-2 border-[var(--alert)] bg-[var(--alert-bg)] p-4"
-              : "r-keep r-nobreak r-card"
-          }
-        >
-          {/* 色はインラインで決める（theme.css の指定は Tailwind のクラスより強い）。 */}
-          <p
-            className="r-guide"
-            style={{ color: guide.level === "consult" ? "var(--alert)" : "var(--heading)" }}
-          >
-            {guide.headline}
-          </p>
-          <p className="r-body mt-1">{guide.text}</p>
-          {obs.nextNote && <p className="r-body whitespace-pre-wrap">{obs.nextNote}</p>}
-          {flags.length > 0 && (
-            <p className="r-small mt-1">
-              今回の観察で、次の項目が確認されました：
-              {flags.map((f) => capillaryClinicalFlagLabels[f]).join("、")}。
-              {obs.referralGiven
-                ? "受診案内は行いました。"
-                : "まだ受診案内を行っていない場合は、このレポートをお渡しする際にあわせてご案内ください。"}
-            </p>
-          )}
-        </div>
+        {/* 短い説明なので、形の説明と同じ小さめの文字（印刷で18pt）。1枚目に観察画像と一緒に収める。 */}
+        <p className="r-small" data-testid="capillary-intro">
+          {CAPILLARY_INTRO}
+        </p>
 
         <h2 className="r-sec">今回の観察画像</h2>
         {primary ? (
@@ -625,6 +650,8 @@ export function ReportBody({
             <p className="r-body whitespace-pre-wrap">{obs.adviceMemo}</p>
           </>
         )}
+
+        {!guideAtTop && guideBlock}
 
         <div className="r-keep">
           <h2 className="r-sec">撮影の条件</h2>
