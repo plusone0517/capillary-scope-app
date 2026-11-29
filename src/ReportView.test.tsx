@@ -243,10 +243,11 @@ describe("レポートの書き方（結論から読める）", () => {
   it("最初に、毛細血管についての短い説明を出す（確かめた数字だけ）", () => {
     render(<ReportBody obs={obs()} />);
     const intro = screen.getByTestId("capillary-intro").textContent ?? "";
-    expect(intro).toContain("約9,000〜19,000km");
+    expect(intro).toContain("全部をつなぐと数千kmを超え");
     expect(intro).toContain("全身の毛細血管の様子を知る手がかりになります。");
-    // よく言われる「10万km・地球2周半」「99%」は、根拠を確かめられていないので書かない。
-    expect(intro).not.toMatch(/10万|地球|99/);
+    // 「10万km・地球2周半」（約100年前の試算）、「9,000〜19,000km」（元の論文に数字が無い）、
+    // 「99%」（出典を確かめられていない）は書かない。
+    expect(intro).not.toMatch(/10万|地球|99|9,000|19,000/);
   });
 
   it("「今回の目安」は、形の説明のあと（撮影の条件の前）に出す。結論の一言・見られた形・本数・次回が入る", () => {
