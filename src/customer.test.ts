@@ -23,6 +23,11 @@ function customer(over: Partial<CustomerRecord>): CustomerRecord {
     memberNumber: "RM-12345678",
     localCode: null,
     note: null,
+    phone: null,
+    email: null,
+    postalCode: null,
+    address: null,
+    memos: [],
     ...over,
   };
 }

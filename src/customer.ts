@@ -29,6 +29,25 @@ export type CustomerRecord = {
   /** 施設内の番号（カルテ番号など）。従来の「対象者ID」。未登録は null。 */
   localCode: string | null;
   note: string | null;
+  /** 連絡先・住所（2026-11-29 追加。ユーザー決定「電話とメールを持つ」「顧客個人情報を入れられる」）。未登録は null。 */
+  phone: string | null;
+  email: string | null;
+  postalCode: string | null;
+  address: string | null;
+  /** 顧客ごとのメモ（新しい順）。サロンのスタッフには、自分のサロンで書いたメモだけを渡す。 */
+  memos: CustomerMemo[];
+};
+
+/** 顧客ごとのメモ1件（施術の内容・会話など）。 */
+export type CustomerMemo = {
+  id: string;
+  /** 書いた日時（ISO）。 */
+  at: string;
+  text: string;
+  byUid: string;
+  byName: string;
+  /** 書いたスタッフのサロン（管理者が書いたときは null）。 */
+  salonId: string | null;
 };
 
 export type CustomerInput = {
@@ -39,7 +58,34 @@ export type CustomerInput = {
   memberNumber?: string;
   localCode?: string;
   note?: string;
+  phone?: string;
+  email?: string;
+  postalCode?: string;
+  address?: string;
 };
+
+/** 電話番号を、数字だけにそろえる（全角→半角、ハイフン・空白・かっこを除く）。空なら null。 */
+export function normalizePhone(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const s = raw.normalize("NFKC").replace(/[\s\-‐‑‒–—―ー－()（）+]/g, "");
+  return s ? s : null;
+}
+
+/** 電話番号の見せ方（090-1234-5678、03-1234-5678 などに区切る。区切れないものはそのまま）。 */
+export function formatPhone(digits: string | null): string {
+  if (!digits) return "";
+  if (/^0[789]0\d{8}$/.test(digits)) return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+  if (/^0[36]\d{8}$/.test(digits)) return `${digits.slice(0, 2)}-${digits.slice(2, 6)}-${digits.slice(6)}`;
+  if (/^0\d{9}$/.test(digits)) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return digits;
+}
+
+/** 郵便番号を7けたの数字にそろえる。空なら null。 */
+export function normalizePostalCode(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const s = raw.normalize("NFKC").replace(/[\s\-‐‑‒–—―ー－〒]/g, "");
+  return s ? s : null;
+}
 
 /**
  * 会員番号を照合用の形にそろえる（全角→半角、小文字→大文字、空白除去、
@@ -95,7 +141,10 @@ export function matchesCustomer(c: CustomerRecord, query: string): boolean {
   if (!q) return true;
   const member = normalizeMemberNumber(query);
   if (member && c.memberNumber && c.memberNumber.includes(member)) return true;
-  return [c.displayName, c.nameKana ?? "", c.localCode ?? "", c.memberNumber ?? ""].some((v) =>
+  // 電話番号は、ハイフンの有無にかかわらず数字の並びで探せる（4けた以上のとき）。
+  const digits = normalizePhone(query);
+  if (digits && /^\d{4,}$/.test(digits) && c.phone?.includes(digits)) return true;
+  return [c.displayName, c.nameKana ?? "", c.localCode ?? "", c.memberNumber ?? "", c.email ?? ""].some((v) =>
     searchKey(v).includes(q),
   );
 }
@@ -108,6 +157,13 @@ export function validateCustomerInput(input: CustomerInput, today: Date = new Da
     return "会員番号は半角の英大文字・数字・ハイフンで、3〜32文字で入力してください。";
   if (input.birthDate && !isValidBirthDate(input.birthDate, today))
     return "生年月日を正しく入力してください。";
+  const phone = normalizePhone(input.phone);
+  if (phone && !/^0\d{9,10}$/.test(phone))
+    return "電話番号は、0から始まる10けたか11けたの数字で入力してください（ハイフンはあってもなくてもかまいません）。";
+  const email = input.email?.normalize("NFKC").trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "メールアドレスを確かめてください。";
+  const postal = normalizePostalCode(input.postalCode);
+  if (postal && !/^\d{7}$/.test(postal)) return "郵便番号は7けたの数字で入力してください。";
   if (!member && !input.birthDate)
     return "同じお名前の方と区別するため、会員番号か生年月日のどちらかを入力してください。";
   return null;

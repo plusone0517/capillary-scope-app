@@ -3,6 +3,7 @@
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
 import { getAccess } from "../access";
+import { summarizeVisits, type VisitEvent } from "../visits";
 import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput, SalonRecord, SiteExamRecord, StaffRecord } from "../api";
 import { CONSENT_FORM_VERSION, normalizeConsent, UNCONFIRMED_CONSENT } from "../consent";
 import type { DensityMeasurement } from "../densityCount";
@@ -18,6 +19,8 @@ import {
   findDuplicate,
   matchesCustomer,
   normalizeMemberNumber,
+  normalizePhone,
+  normalizePostalCode,
   validateCustomerInput,
   type CustomerInput,
   type CustomerRecord,
@@ -56,6 +59,11 @@ const OTHER_SALON_CUSTOMER: CustomerRecord = {
   memberNumber: "RM-90000001",
   localCode: null,
   note: null,
+  phone: null,
+  email: null,
+  postalCode: null,
+  address: null,
+  memos: [],
 };
 
 export function describeFirebaseError(e: unknown): string {
@@ -128,10 +136,10 @@ const daysAgo = (d: number, h = 10) => {
 
 /** 架空の顧客。山田 花子さんは同姓同名が2人いる（区別の確認用）。 */
 const customers: CustomerRecord[] = [
-  { id: "p-1", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1975-04-12", sex: "female", memberNumber: "RM-10000001", localCode: null, note: null },
-  { id: "p-2", displayName: "佐藤 一郎", nameKana: "さとう いちろう", birthDate: "1968-09-03", sex: "male", memberNumber: null, localCode: "A-0012", note: null },
-  { id: "p-3", displayName: "鈴木 美咲", nameKana: "すずき みさき", birthDate: "1982-01-25", sex: "female", memberNumber: "RM-10000003", localCode: null, note: null },
-  { id: "p-4", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1990-07-30", sex: "female", memberNumber: "RM-10000004", localCode: null, note: null },
+  { id: "p-1", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1975-04-12", sex: "female", memberNumber: "RM-10000001", localCode: null, note: null, phone: "09012345678", email: "hanako@example.com", postalCode: "1030014", address: "東京都中央区日本橋蛎殻町1-2-3", memos: [{ id: "m-1", at: "2026-11-20T05:00:00.000Z", text: "首まわりのこりが気になるとのこと。次回は頭皮も見る。", byUid: "staff-s1", byName: "佐藤 美咲", salonId: "salon-1" }] },
+  { id: "p-2", displayName: "佐藤 一郎", nameKana: "さとう いちろう", birthDate: "1968-09-03", sex: "male", memberNumber: null, localCode: "A-0012", note: null, phone: null, email: null, postalCode: null, address: null, memos: [] },
+  { id: "p-3", displayName: "鈴木 美咲", nameKana: "すずき みさき", birthDate: "1982-01-25", sex: "female", memberNumber: "RM-10000003", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [] },
+  { id: "p-4", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1990-07-30", sex: "female", memberNumber: "RM-10000004", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [] },
 ];
 const customerOf = (patientId: string) => customers.find((c) => c.id === patientId) ?? null;
 
@@ -373,6 +381,11 @@ const fromInput = (id: string, input: CustomerInput): CustomerRecord => ({
   memberNumber: normalizeMemberNumber(input.memberNumber),
   localCode: input.localCode?.trim() || null,
   note: input.note?.trim() || null,
+  phone: normalizePhone(input.phone),
+  email: input.email?.trim().toLowerCase() || null,
+  postalCode: normalizePostalCode(input.postalCode),
+  address: input.address?.trim() || null,
+  memos: customers.find((c) => c.id === id)?.memos ?? [],
 });
 
 export const api: typeof RealApi = {
@@ -481,6 +494,27 @@ export const api: typeof RealApi = {
     const id = `p-${Date.now()}`;
     customers.push(fromInput(id, args));
     return { id };
+  },
+  async addCustomerMemo(args) {
+    await wait(200);
+    const text = args.text.trim();
+    if (!text) throw new Error("メモを入力してください。");
+    const c = customers.find((x) => x.id === args.id);
+    const memo = { id: `m-${Date.now()}`, at: new Date().toISOString(), text, byUid: "preview-staff", byName: "確認用スタッフ", salonId: getAccess().salonId };
+    if (c) customers[customers.indexOf(c)] = { ...c, memos: [memo, ...c.memos] };
+    return { memo };
+  },
+  async deleteCustomerMemo(args) {
+    await wait(200);
+    const c = customers.find((x) => x.id === args.id);
+    if (c) customers[customers.indexOf(c)] = { ...c, memos: c.memos.filter((m) => m.id !== args.memoId) };
+    return { ok: true };
+  },
+  async listCustomerVisits() {
+    await wait(300);
+    const events: VisitEvent[] = store.map((o) => ({ patientId: o.patientId, at: o.observedAt, target: "capillary" as const }));
+    for (const x of siteExams) events.push({ patientId: x.customerId, at: x.observedAt, target: x.target });
+    return { visits: summarizeVisits(events) };
   },
   async updateCustomer(args) {
     await wait(300);

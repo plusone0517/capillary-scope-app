@@ -62,7 +62,7 @@ type ClinicalFlagKey,
 
 type View =
   | { kind: "list" }
-  | { kind: "customers" }
+  | { kind: "customers"; register?: boolean }
   | { kind: "manage" }
   | { kind: "customer"; id: string }
   | { kind: "new"; customerId?: string }
@@ -1763,7 +1763,7 @@ export function CapillaryApp() {
         target={target}
         onTargetChange={changeTarget}
         wide={wideView}
-        canManage={myRole === "admin" || myRole === "manager"}
+        canManage={authNow.status === "ready"}
         userName={authNow.status === "ready" ? (authNow.staff.displayName ?? "") : ""}
         userEmail={authNow.status === "ready" ? (authNow.staff.email ?? "") : ""}
       />
@@ -1780,8 +1780,13 @@ export function CapillaryApp() {
           ) : (
             <NewScreen go={go} customerId={view.customerId} />
           ))}
-        {view.kind === "customers" && <CustomerListScreen go={go} />}
-        {view.kind === "manage" && <ManageScreen />}
+        {view.kind === "customers" && <CustomerListScreen go={go} register={view.register} />}
+        {view.kind === "manage" && (
+          <ManageScreen
+            onOpenCustomer={(id) => go({ kind: "customer", id })}
+            onRegisterCustomer={() => go({ kind: "customers", register: true })}
+          />
+        )}
         {view.kind === "customer" && <CustomerDetailScreen id={view.id} go={go} />}
         {view.kind === "report" && (
           <ReportScreen id={view.id} go={go} mode={mode} />

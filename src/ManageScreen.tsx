@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { CustomerLedger } from "./CustomerLedger";
 import { assignableRoles, getAccess, ROLE_LABEL, setAccess } from "./access";
 import {
   api,
@@ -560,9 +561,19 @@ function Unassigned({ salons }: { salons: SalonRecord[] }) {
   );
 }
 
-export function ManageScreen() {
+type ManageTab = "customers" | "staff" | "salons";
+
+export function ManageScreen({
+  onOpenCustomer,
+  onRegisterCustomer,
+}: {
+  onOpenCustomer: (customerId: string) => void;
+  onRegisterCustomer: () => void;
+}) {
   const access = getAccess();
   const admin = access.role === "admin";
+  const canStaff = access.role === "admin" || access.role === "manager";
+  const [tab, setTab] = useState<ManageTab>("customers");
   const salons = useQuery({
     queryKey: ["salons"],
     queryFn: () => api.listSalons(),
@@ -570,8 +581,14 @@ export function ManageScreen() {
   const staff = useQuery({
     queryKey: ["staff"],
     queryFn: () => api.listStaff(),
+    enabled: canStaff,
   });
   const mine = salons.data?.salons.find((s) => s.id === access.salonId);
+  const tabs: { id: ManageTab; label: string }[] = [
+    { id: "customers", label: "顧客台帳" },
+    ...(canStaff ? [{ id: "staff" as const, label: "スタッフ" }] : []),
+    ...(admin ? [{ id: "salons" as const, label: "サロン" }] : []),
+  ];
 
   return (
     <div className="flex flex-col gap-6">
@@ -586,14 +603,37 @@ export function ManageScreen() {
               : ""}
         </p>
       </div>
-      {(salons.error || staff.error) && (
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label="管理の項目" className="nav-group" style={{ flexWrap: "wrap" }}>
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              data-on={tab === t.id}
+              data-tone="navy"
+              className="nav-btn"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}
+      {(salons.error || staff.error) && tab !== "customers" && (
         <Alert>{describeFirebaseError(salons.error ?? staff.error)}</Alert>
       )}
-      {admin && salons.data && <Salons salons={salons.data.salons} />}
-      {salons.data && staff.data && (
+      {tab === "staff" && salons.data && staff.data && (
         <StaffSection salons={salons.data.salons} staff={staff.data.staff} />
       )}
-      {admin && salons.data && <Unassigned salons={salons.data.salons} />}
+      {tab === "salons" && admin && salons.data && (
+        <>
+          <Salons salons={salons.data.salons} />
+          <Unassigned salons={salons.data.salons} />
+        </>
+      )}
     </div>
   );
 }

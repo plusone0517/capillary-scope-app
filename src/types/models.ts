@@ -58,6 +58,13 @@ export interface Patient {
   /** ルーツマイル会員ID（任意。段階3の自動ひも付け用に予約）。 */
   rootsMemberId?: string | null;
   note?: string;
+  /** 連絡先・住所（2026-11-29 追加）。電話は数字だけ、郵便番号は7けたの数字で持つ。 */
+  phone?: string | null;
+  email?: string | null;
+  postalCode?: string | null;
+  address?: string | null;
+  /** 顧客ごとのメモ（古い順に足していく）。サロンのスタッフには、自分のサロンのメモだけを見せる。 */
+  memos?: { id: string; at: string; text: string; byUid: string; byName: string; salonId: string | null }[];
   createdBy: string; // staff uid
   createdAt: Timestamp;
   updatedAt: Timestamp;

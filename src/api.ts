@@ -29,10 +29,12 @@
 
 import type { PatternReview } from "./patternReview";
 import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
+import { summarizeVisits, type CustomerVisitSummary, type VisitEvent } from "./visits";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { normalizeGrades } from "./examItems";
 import {
   addDoc,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -74,8 +76,11 @@ import {
   findDuplicate,
   matchesCustomer,
   normalizeMemberNumber,
+  normalizePhone,
+  normalizePostalCode,
   validateCustomerInput,
   type CustomerInput,
+  type CustomerMemo,
   type CustomerRecord,
 } from "./customer";
 import {
@@ -747,7 +752,26 @@ function toCustomer(id: string, p: Patient): CustomerRecord {
     memberNumber: p.memberNumber ? p.memberNumber : null,
     localCode: p.patientCode ? p.patientCode : null,
     note: p.note ? p.note : null,
+    phone: p.phone ? p.phone : null,
+    email: p.email ? p.email : null,
+    postalCode: p.postalCode ? p.postalCode : null,
+    address: p.address ? p.address : null,
+    memos: visibleMemos(p.memos),
   };
+}
+
+/**
+ * 見せてよいメモ（新しい順）。管理者は全部。ほかのスタッフは、自分のサロンで書いたメモだけ。
+ * メモは顧客の文書の中にあるので、サロン間で共有した顧客では、ほかのサロンのメモも文書には入っている。
+ * ここで絞るのは画面のためで、ルールでは分けていない（CLAUDE.md の「サロンの顧客台帳」の節）。
+ */
+function visibleMemos(memos: Patient["memos"]): CustomerMemo[] {
+  const access = getAccess();
+  return (Array.isArray(memos) ? memos : [])
+    .filter((m) => m && typeof m.text === "string")
+    .filter((m) => isAdminAccess(access) || (access.salonId !== null && m.salonId === access.salonId))
+    .map((m) => ({ id: m.id, at: m.at, text: m.text, byUid: m.byUid, byName: m.byName, salonId: m.salonId ?? null }))
+    .sort((x, y) => y.at.localeCompare(x.at));
 }
 
 async function loadAllCustomers(): Promise<CustomerRecord[]> {
@@ -764,6 +788,10 @@ function customerDocFromInput(input: CustomerInput): DocumentData {
     memberNumber: normalizeMemberNumber(input.memberNumber),
     patientCode: input.localCode?.trim() ?? "",
     note: input.note?.trim() ?? "",
+    phone: normalizePhone(input.phone),
+    email: input.email?.normalize("NFKC").trim().toLowerCase() || null,
+    postalCode: normalizePostalCode(input.postalCode),
+    address: input.address?.trim() || null,
     updatedAt: serverTimestamp(),
   };
 }
@@ -1407,6 +1435,64 @@ export const api = {
     });
     patientCache.delete(ref.id);
     return { id: ref.id };
+  },
+
+  /** 顧客のメモを足す（書いたスタッフ・サロン・日時つき）。 */
+  async addCustomerMemo(args: { id: string; text: string }): Promise<{ memo: CustomerMemo }> {
+    const text = args.text.trim();
+    if (!text) throw new Error("メモを入力してください。");
+    if (text.length > 2000) throw new Error("メモは2000文字までです。");
+    const access = getAccess();
+    const memo: CustomerMemo = {
+      id: `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      at: new Date().toISOString(),
+      text,
+      byUid: currentUid(),
+      byName: auth.currentUser?.displayName || auth.currentUser?.email || "",
+      salonId: access.salonId,
+    };
+    await updateDoc(doc(db, "patients", args.id), { memos: arrayUnion(memo), updatedAt: serverTimestamp() });
+    patientCache.delete(args.id);
+    return { memo };
+  },
+
+  /** 顧客のメモを消す（書いた本人か管理者だけ）。 */
+  async deleteCustomerMemo(args: { id: string; memoId: string }): Promise<{ ok: true }> {
+    const snap = await getDoc(doc(db, "patients", args.id));
+    if (!snap.exists()) throw new Error("この顧客は見つかりませんでした。");
+    const memos = ((snap.data() as Patient).memos ?? []).slice();
+    const target = memos.find((m) => m.id === args.memoId);
+    if (!target) return { ok: true };
+    if (!isAdminAccess() && target.byUid !== currentUid()) throw new Error("メモを消せるのは、書いた本人と管理者だけです。");
+    await updateDoc(doc(db, "patients", args.id), {
+      memos: memos.filter((m) => m.id !== args.memoId),
+      updatedAt: serverTimestamp(),
+    });
+    patientCache.delete(args.id);
+    return { ok: true };
+  },
+
+  /**
+   * 顧客ごとの来店のまとめ（顧客台帳）。血管の観察と、肌・頭皮の記録を合わせて数える。
+   * 同じ日の記録は1回の来店として数える。自分のサロンの記録だけ（管理者は全部）。
+   */
+  async listCustomerVisits(): Promise<{ visits: Record<string, CustomerVisitSummary> }> {
+    const [obs, sites] = await Promise.all([
+      getDocs(query(collection(db, "observations"), ...salonScope())),
+      getDocs(query(collection(db, "reports"), where("kind", "==", SITE_EXAM_KIND), ...salonScope())),
+    ]);
+    const events: VisitEvent[] = [];
+    for (const d of obs.docs) {
+      const o = d.data() as Observation;
+      const at = o.recordedAt?.toDate ? o.recordedAt.toDate().toISOString() : null;
+      if (o.patientId && at) events.push({ patientId: o.patientId, at, target: "capillary" });
+    }
+    for (const d of sites.docs) {
+      const r = d.data() as { patientId?: string; observedAt?: string; target?: string };
+      if (r.patientId && r.observedAt && (r.target === "skin" || r.target === "scalp"))
+        events.push({ patientId: r.patientId, at: r.observedAt, target: r.target });
+    }
+    return { visits: summarizeVisits(events) };
   },
 
   async updateCustomer(args: CustomerInput & { id: string }): Promise<{ ok: true }> {

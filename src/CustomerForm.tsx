@@ -2,6 +2,7 @@
 import { useState } from "react";
 import {
   customerSexLabels,
+  formatPhone,
   validateCustomerInput,
   type CustomerInput,
   type CustomerRecord,
@@ -41,6 +42,12 @@ export function CustomerForm({
     initial?.memberNumber ?? (looksLikeNumber ? q : ""),
   );
   const [localCode, setLocalCode] = useState(initial?.localCode ?? "");
+  const [phone, setPhone] = useState(initial?.phone ? formatPhone(initial.phone) : "");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [postalCode, setPostalCode] = useState(
+    initial?.postalCode ? `${initial.postalCode.slice(0, 3)}-${initial.postalCode.slice(3)}` : "",
+  );
+  const [address, setAddress] = useState(initial?.address ?? "");
   const [localError, setLocalError] = useState<string | null>(null);
 
   const submit = () => {
@@ -52,6 +59,10 @@ export function CustomerForm({
       memberNumber: memberNumber || undefined,
       localCode: localCode || undefined,
       note: initial?.note ?? undefined,
+      phone: phone || undefined,
+      email: email || undefined,
+      postalCode: postalCode || undefined,
+      address: address || undefined,
     };
     const invalid = validateCustomerInput(input);
     setLocalError(invalid);
@@ -139,6 +150,60 @@ export function CustomerForm({
           />
         </label>
       </div>
+      <fieldset className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] p-4">
+        <legend className="px-1 text-base font-bold text-[var(--heading)]">連絡先・住所（任意）</legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className={labelClass}>
+            電話番号
+            <input
+              aria-label="電話番号"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              className={inputClass}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="例：090-1234-5678"
+            />
+          </label>
+          <label className={labelClass}>
+            メールアドレス
+            <input
+              aria-label="メールアドレス"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              className={inputClass}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="例：name@example.com"
+            />
+          </label>
+          <label className={labelClass}>
+            郵便番号
+            <input
+              aria-label="郵便番号"
+              inputMode="numeric"
+              autoComplete="off"
+              className={inputClass}
+              value={postalCode}
+              onChange={(e) => setPostalCode(e.target.value)}
+              placeholder="例：103-0014"
+            />
+          </label>
+          <label className={`${labelClass} sm:col-span-2`}>
+            住所
+            <input
+              aria-label="住所"
+              autoComplete="off"
+              className={inputClass}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="例：東京都中央区日本橋蛎殻町1-2-3"
+            />
+          </label>
+        </div>
+      </fieldset>
       <p className="text-base leading-relaxed text-[var(--dim)]">
         同じお名前の方と区別するため、会員番号か生年月日のどちらかは必ず入力してください。
       </p>

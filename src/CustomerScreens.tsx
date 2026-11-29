@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type ObservationListItem } from "./api";
 import { CustomerForm } from "./CustomerForm";
 import { isSharedElsewhere, ShareCustomerBox } from "./ShareCustomerBox";
-import { customerSexLabels, customerSubLabel, ageOn, type CustomerRecord } from "./customer";
+import { customerSexLabels, customerSubLabel, ageOn, formatPhone, type CustomerMemo, type CustomerRecord } from "./customer";
+import { daysSince, japanDate, summarizeVisits, type VisitEvent } from "./visits";
 import { capillaryFingerLabels, capillaryPatternByCode } from "./patterns";
 import { formatDateTime } from "./ReportView";
 import { LoadingState } from "./States";
@@ -37,11 +38,11 @@ const secondaryButton =
 
 /* ================= 顧客一覧 ================= */
 
-export function CustomerListScreen({ go }: { go: Go }) {
+export function CustomerListScreen({ go, register = false }: { go: Go; register?: boolean }) {
   const queryClient = useQueryClient();
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
-  const [registering, setRegistering] = useState(false);
+  const [registering, setRegistering] = useState(register);
   // 顧客の名前は、探したときだけ出す（画面をお客様と一緒に見ることがあるため、
   // 開いただけで他の方の名前が並ばないようにする）。全員を見たいときはボタンで出す。
   const [showAll, setShowAll] = useState(false);
@@ -214,6 +215,16 @@ function CustomerInfo({ customer }: { customer: CustomerRecord }) {
       />
       <InfoRow label="性別" value={customer.sex ? customerSexLabels[customer.sex] : "未登録"} />
       <InfoRow label="施設内番号" value={customer.localCode ?? "未登録"} />
+      <InfoRow label="電話番号" value={customer.phone ? formatPhone(customer.phone) : "未登録"} />
+      <InfoRow label="メールアドレス" value={customer.email ?? "未登録"} />
+      <InfoRow
+        label="住所"
+        value={
+          customer.postalCode || customer.address
+            ? `${customer.postalCode ? `〒${customer.postalCode.slice(0, 3)}-${customer.postalCode.slice(3)} ` : ""}${customer.address ?? ""}`
+            : "未登録"
+        }
+      />
     </dl>
   );
 }
@@ -373,6 +384,10 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
         )}
       </section>
 
+      <VisitSummaryCard customerId={customer.id} observations={observations} />
+
+      <CustomerMemos customerId={customer.id} memos={customer.memos} />
+
       <section aria-label="本数の推移" className={`${cardClass} flex flex-col gap-3 p-5`}>
         <h2 className="text-xl font-bold text-[var(--heading)]">本数の推移</h2>
         <TrendChart
@@ -436,5 +451,112 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
         )}
       </section>
     </div>
+  );
+}
+
+
+/* ================= 来店のまとめ・メモ（2026-11-29、サロンの顧客台帳として） ================= */
+
+function VisitSummaryCard({ customerId, observations }: { customerId: string; observations: ObservationListItem[] }) {
+  const sites = useQuery({
+    queryKey: ["siteExams", customerId],
+    queryFn: () => api.listSiteExams({ customerId }),
+  });
+  const events: VisitEvent[] = [
+    ...observations.map((o) => ({ patientId: customerId, at: o.observedAt, target: "capillary" as const })),
+    ...(sites.data?.exams ?? []).map((x) => ({ patientId: customerId, at: x.observedAt, target: x.target })),
+  ];
+  const v = summarizeVisits(events)[customerId];
+  const today = japanDate(new Date().toISOString());
+  const items: [string, string][] = v
+    ? [
+        ["来店回数", `${v.visitCount}回`],
+        ["初回", v.firstVisit.replace(/-/g, "/")],
+        ["最終来店", `${v.lastVisit.replace(/-/g, "/")}（${daysSince(v.lastVisit, today)}日前）`],
+        ["記録", `血管 ${v.counts.capillary}・肌 ${v.counts.skin}・頭皮 ${v.counts.scalp}`],
+      ]
+    : [["来店回数", "まだ記録がありません"]];
+  return (
+    <section aria-label="来店のまとめ" data-testid="visit-summary" className={`${cardClass} flex flex-col gap-3 p-5`}>
+      <h2 className="text-xl font-bold text-[var(--heading)]">来店のまとめ</h2>
+      <dl className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
+        {items.map(([label, value]) => (
+          <div key={label} className="rounded-[var(--radius)] bg-[var(--paper)] p-3">
+            <dt className="text-sm text-[var(--dim)]">{label}</dt>
+            <dd className="text-lg font-bold text-[var(--text)]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function CustomerMemos({ customerId, memos }: { customerId: string; memos: CustomerMemo[] }) {
+  const queryClient = useQueryClient();
+  const [text, setText] = useState("");
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["customer", customerId] });
+  const add = useMutation({
+    mutationFn: () => api.addCustomerMemo({ id: customerId, text }),
+    onSuccess: () => {
+      setText("");
+      refresh();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (memoId: string) => api.deleteCustomerMemo({ id: customerId, memoId }),
+    onSuccess: refresh,
+  });
+  return (
+    <section aria-label="メモ" data-testid="customer-memos" className={`${cardClass} flex flex-col gap-3 p-5`}>
+      <h2 className="text-xl font-bold text-[var(--heading)]">メモ（{memos.length}件）</h2>
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) add.mutate();
+        }}
+      >
+        <textarea
+          aria-label="新しいメモ"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          maxLength={2000}
+          placeholder="施術の内容、お話ししたこと、次回に確かめたいことなど"
+          className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-lg leading-relaxed text-[var(--text)]"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" className={primaryButton} disabled={add.isPending || !text.trim()} style={!text.trim() ? { opacity: 0.5 } : undefined}>
+            {add.isPending ? "保存しています…" : "メモを残す"}
+          </button>
+          <span className="text-sm text-[var(--dim)]">書いた日時とスタッフの名前が一緒に残ります。</span>
+        </div>
+        {(add.error || remove.error) && <ErrorState message={describeFirebaseError(add.error ?? remove.error)} />}
+      </form>
+      {memos.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {memos.map((m) => (
+            <li key={m.id} data-testid="memo-row" className="rounded-[var(--radius)] border border-[var(--border)] p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-sm text-[var(--dim)]">
+                  {formatDateTime(m.at)}　{m.byName || "スタッフ"}
+                </span>
+                <button
+                  type="button"
+                  className="min-h-9 rounded-[var(--radius)] px-2 text-sm text-[var(--dim)] underline"
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    if (window.confirm("このメモを消します。よろしいですか？")) remove.mutate(m.id);
+                  }}
+                >
+                  消す
+                </button>
+              </div>
+              <p className="mt-1 whitespace-pre-wrap text-lg leading-relaxed text-[var(--text)]">{m.text}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
