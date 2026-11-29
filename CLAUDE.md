@@ -101,6 +101,7 @@ npx -y firebase-tools deploy --only hosting --project medipro-capillary-scope --
 ```
 
 - Functions を変えたとき: `cd functions && npm ci && npm run build && cd ..` してから `--only functions`（または hosting と同時）。
+- **Cloud Shell の /home（5GB）がいっぱいで `git pull` も通らないときは、/tmp で動かす**（2026-11-30 にこれで通った）: `rm -rf ~/.npm ~/.cache ~/capillary-scope-app; cd /tmp && rm -rf cs && git clone --depth 1 https://github.com/plusone0517/capillary-scope-app.git cs && cd cs/functions && npm ci --cache /tmp/npmc && npm run build && cd .. && npm_config_cache=/tmp/npmc npx -y firebase-tools deploy --only functions,firestore --project medipro-capillary-scope --non-interactive`（`--only` は変えたものに合わせる）。/tmp は Cloud Shell を閉じると消える。
 - Cloud Shell の /home は容量不足（ENOSPC）になりやすい。デプロイが容量で落ちたら `rm -rf node_modules ~/.npm` で空け、dist（Functions のときは functions/lib）が残っていることを確認して、デプロイコマンドだけ再実行すれば通る。
 
 ## 確認用プレビュー（ログインなしで全画面を開く）
@@ -209,7 +210,7 @@ npx -y firebase-tools deploy --only hosting --project medipro-capillary-scope --
 - 残す操作: ログイン（ログインの操作をした直後だけ。`src/auth/loginFlag.ts`）、顧客の画面を開いた・血管のレポートを開いた・肌頭皮のレポートを開いた（`src/useAccessLog.ts`。画面ごとに1回）、顧客の登録・変更、メモを残す・消す、観察の保存・変更・削除、レポートの確定、肌・頭皮の記録の保存、研究用CSVの書き出し、スタッフの登録・変更、共有、サロンへの移行、受け取りQR。**新しい操作を足したら `AuditAction`（`src/types/models.ts`）と `src/auditLog.ts` の呼び方・分け方の両方に足す**（テストで一致を確かめている）。
 - `salonIds`: スタッフ・責任者が書くログは自分のサロンだけ（ルールで決まる）。管理者のログは、対象のお客様のサロンを入れる（メディプロが見たことを、そのサロンの責任者も分かるように）。Functions のログは、関わるサロン（`auditBase`）。**`salonIds` の無い旧いログは、管理者だけが見られる。**
 - 画面: 管理 › 「操作ログ」タブ（管理者・責任者）。`src/AuditLogPanel.tsx`。開いただけでは出さず「ログを表示する」で出す（お客様の名前が並ぶため）。期間（24時間／7日／30日／90日）・操作の種類・スタッフ・お客様の名前で絞れる。新しい500件まで。削除は赤い字。「CSVで保存する」（お客様の名前は入れず、顧客IDだけ）。読み出しは `api.listAuditLogs`（責任者は `salonIds` の array-contains と `at` で引く。索引を足した）。
-- **ルール・索引・Functions の手動デプロイが要る**（責任者が読むため、Functions のログに名前とサロンを入れるため）。入れるまでは、管理者だけが見られ、責任者には読み込みのエラーが出る。
+- ルール・索引・Functions は 2026-11-30 にユーザーが本番へ入れた。管理者で、新しいルールのもとログが書けて読めることを確かめた。**責任者のアカウントでの確かめはまだ**（責任者のアカウントがまだ無い）。
 
 ## サロンごとのアカウント分け（2026-11-29）
 
