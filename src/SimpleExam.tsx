@@ -10,6 +10,8 @@
 // （src/aiAnalysis.ts）。集約結果は所見のパターン選択の下書きとして入り、
 // スタッフは外す／足すことができるが、基本はAIの結果で進む。
 
+import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
+import { patternReviewOf } from "./patternReview";
 import { useEffect, useRef, useState } from "react";
 import { ConsentFields } from "./ConsentFields";
 import { DensityFieldsPanel } from "./DensityFieldsPanel";
@@ -134,6 +136,8 @@ export function SimpleNewScreen({
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [aggregated, setAggregated] = useState<AggregatedCandidate[]>([]);
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
+  // AIが初めに選んだ形（スタッフがどこを直したかを比べ、保存のときに残す）。
+  const [aiPatterns, setAiPatterns] = useState<string[] | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
 
   const togglePattern = (code: string) => {
@@ -222,10 +226,10 @@ export function SimpleNewScreen({
 
     const result = aggregateCandidates(perImage);
     setAggregated(result);
-    // 集約結果の上位を、所見のパターン選択の下書きとして入れる。
-    setSelectedPatterns(
-      result.slice(0, MAX_DRAFT_PATTERNS).map((c) => c.code),
-    );
+    // 集約結果の上位を、AIの判定として初めの選択に入れる。スタッフは違うところだけ直す。
+    const aiCodes = result.slice(0, MAX_DRAFT_PATTERNS).map((c) => c.code);
+    setSelectedPatterns(aiCodes);
+    setAiPatterns(aiCodes);
     if (failures > 0) {
       setAiNote(
         `${targets.length}枚のうち${failures}枚は解析できませんでした。残りの${perImage.length}枚の結果で集約しています。`,
@@ -262,6 +266,7 @@ export function SimpleNewScreen({
         imageCounts: images.map((img) => fieldCounts[img.previewUrl] ?? null),
         ...flagsFromPatterns(selectedPatterns),
         patterns: selectedPatterns,
+        patternReview: aiPatterns ? patternReviewOf(aiPatterns, selectedPatterns) : undefined,
         referralGiven: false,
         images: images.map((img) => ({
           dataBase64: img.dataBase64,
@@ -439,7 +444,7 @@ export function SimpleNewScreen({
                 <p className="text-base leading-relaxed text-[var(--text)]">
                   AIの所見です（{aggregated[0]?.totalFrames ?? 0}
                   枚の画像から集約）。上位{MAX_DRAFT_PATTERNS}
-                  件を下書きとして選択に入れています。外したり足したりできますが、基本はこの結果で進めます。
+                  件を、AIの判定として選んだ状態にしています。画像と見比べて、違うところだけ外したり足したりしてください。
                 </p>
                 {representativeUrl && (
                   <AnnotatedImage
@@ -501,6 +506,7 @@ export function SimpleNewScreen({
               <p className="text-lg font-bold text-[var(--text)]">
                 選択中の形：{selectedPatterns.length}件
               </p>
+              <PatternReviewNote aiCodes={aiPatterns} patterns={selectedPatterns} />
               {selectedPatterns.length > 0 && (
                 <div className="flex flex-wrap gap-2" aria-label="選択中のパターン">
                   {selectedPatterns.map((code) => {
@@ -514,6 +520,7 @@ export function SimpleNewScreen({
                         <span className="text-base font-bold text-[var(--accent-strong)]">
                           No.{patternNumberByCode[code] ?? "―"} {p.name}
                         </span>
+                        <PatternSourceMark code={code} aiCodes={aiPatterns} />
                         <button
                           type="button"
                           aria-label={`${p.name}の選択を外す`}
@@ -530,6 +537,8 @@ export function SimpleNewScreen({
               {hasClinicalSelected && (
                 <p className="rounded-[var(--radius)] bg-[var(--alert-bg)] p-3 text-base leading-relaxed text-[var(--text)]">
                   臨床フラグに当たる形が含まれています。レポートでは受診案内の対象として扱われます。
+                  {selectedPatterns.some((code) => aiPatterns?.includes(code) && capillaryPatternByCode[code]?.clinical) &&
+                    "AIが選んだ形です。受診をすすめる内容になるので、画像でよく確かめてください。"}
                 </p>
               )}
               <button

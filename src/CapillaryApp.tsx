@@ -13,6 +13,7 @@ import {
   type UpdateObservationArgs,
 } from "./api";
 import { logout, useAuth } from "./auth/AuthGate";
+import { patternReviewOf } from "./patternReview";
 import { ManageScreen, setSelfUid } from "./ManageScreen";
 import {
   CaptureControls,
@@ -447,6 +448,7 @@ function findingsToPayload(
     flagLoss: f.flags.loss,
     flagRamified: f.flags.ramified,
     patterns: f.patterns as CreateArgs["patterns"],
+    patternReview: f.aiPatterns ? patternReviewOf(f.aiPatterns, f.patterns) : undefined,
     changeVsPrev: f.changeVsPrev
       ? (f.changeVsPrev as NonNullable<CreateArgs["changeVsPrev"]>)
       : undefined,

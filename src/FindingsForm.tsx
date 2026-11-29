@@ -1,6 +1,7 @@
 // 所見入力フォーム（撮影の型どおりの項目）。
 // 新規作成と編集で共用する。値の保持は親コンポーネント側。
 
+import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
 import { useEffect, useState } from "react";
 import { DensityFieldsPanel, type FieldImage } from "./DensityFieldsPanel";
 import { summarizeFields, type FieldCounts } from "./densityFields";
@@ -50,6 +51,8 @@ export function emptyIntervention(): InterventionDraft {
 }
 
 export type FindingsState = {
+  /** AIが初めに選んだ形（このフォームで「AIに判定させる」を使ったときだけ。保存はしない、比べるためのもの）。 */
+  aiPatterns?: string[] | null;
   /** 選んだ顧客。保存時はこの顧客のIDで記録する（氏名での突き合わせはしない）。 */
   customer: CustomerRecord | null;
   subjectName: string;
@@ -272,8 +275,8 @@ export function FindingsForm({
     });
   };
 
-  // AI候補提示（試作）の状態。候補は提示するだけで、選択はスタッフが
-  // 通常のタイル／候補リストの操作で確定する（自動では選択しない）。
+  // AI解析の状態。AIの判定は初めの選択として入る（2026-11-29、ユーザーの指示）。
+  // スタッフは、タイル／候補リストの操作で違うところだけ直す。
   const [aiStatus, setAiStatus] = useState<
     "idle" | "loading" | "done" | "not-configured" | "error"
   >("idle");
@@ -299,9 +302,15 @@ export function FindingsForm({
         return;
       }
       // サーバー側で正規コードへの照合は済んでいるが、表示側でも守る。
-      setAiCandidates(
-        res.candidates.filter((c) => capillaryPatternByCode[c.code]),
-      );
+      const found = res.candidates.filter((c) => capillaryPatternByCode[c.code]);
+      setAiCandidates(found);
+      // AIの判定を初めの選択として入れる（スタッフが先に選んだ形は残す）。スタッフは違うところだけ直す。
+      const codes = found.map((c) => c.code);
+      onChange({
+        ...value,
+        patterns: [...value.patterns, ...codes.filter((c) => !value.patterns.includes(c))],
+        aiPatterns: codes,
+      });
       setAiStatus("done");
     } catch (e) {
       setAiStatus("error");
@@ -636,7 +645,7 @@ export function FindingsForm({
               >
                 {aiStatus === "loading"
                   ? "AIに聞いています…"
-                  : "AIに候補を聞く（試作）"}
+                  : "AIに判定させる（試作）"}
               </button>
               {!aiImageAvailable && (
                 <p className="text-base text-[var(--dim)]">
@@ -645,7 +654,7 @@ export function FindingsForm({
               )}
             </div>
             <p className="text-sm leading-relaxed text-[var(--dim)]">
-              候補はAIの提示です。最終的な選択はスタッフが行います。送信するのは画像のみです。
+              AIの判定を、初めの選択として入れます。画像と見比べて、違うところだけ直してください。送信するのは画像のみです。
             </p>
             {aiStatus === "not-configured" && (
               <p className="text-base text-[var(--text)]">
@@ -724,6 +733,7 @@ export function FindingsForm({
           </div>
         )}
 
+        <PatternReviewNote aiCodes={value.aiPatterns} patterns={value.patterns} />
         {value.patterns.length > 0 && (
           <div className="flex flex-wrap gap-2" aria-label="選択中のパターン">
             {value.patterns.map((code) => {
@@ -741,6 +751,7 @@ export function FindingsForm({
                   >
                     {p.name}
                   </button>
+                  <PatternSourceMark code={code} aiCodes={value.aiPatterns} />
                   <button
                     type="button"
                     aria-label={`${p.name}の選択を外す`}

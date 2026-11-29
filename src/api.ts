@@ -27,6 +27,7 @@
 // - 受け取りトークンはサーバーにハッシュしか残らないため、発行した
 //   その端末の sessionStorage にだけ保持し、QR の再表示に使う。
 
+import type { PatternReview } from "./patternReview";
 import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { normalizeGrades } from "./examItems";
@@ -368,6 +369,8 @@ export type InterventionInput = {
 };
 
 export type ObservationInput = {
+  /** 28種の形を、AIの判定からスタッフがどう直したか（AIを使ったときだけ。patternReview.ts）。 */
+  patternReview?: PatternReview | null;
   /**
    * 顧客ID。指定があれば、この顧客の観察として保存する（氏名での突き合わせはしない）。
    * 同姓同名の別人が1人に混ざらないよう、画面からは必ずこれを渡す。
@@ -985,6 +988,8 @@ function observationDataFromInput(
     flowImpression: input.flow ?? "",
     colorImpression: input.color ?? "",
     patterns: input.patterns,
+    // AIを使った回だけ残す（渡されないときは、保存済みの値を消さない）。
+    ...(input.patternReview !== undefined ? { patternReview: input.patternReview } : {}),
     clinicalFlags: {
       giant: input.flagGiant,
       hemorrhage: input.flagHemorrhage,
