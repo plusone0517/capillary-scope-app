@@ -222,3 +222,18 @@
   html[data-print="compact"] #report-print .r-pattern-fig { width: 40mm; height: 23mm; }
   html[data-print="compact"] #report-print .r-issuer { flex-basis: auto; }
 }
+
+/* ---------- レポートのスマホ表示（2026-11-29、ユーザーの指示「レポートだけスマホ仕様も」） ----------
+   アプリの操作はパソコン・iPad で行う。お客様がスマホでレポートを見るときに読みやすくする。
+   印刷には効かない（screen のときだけ）。 */
+.r-narrow-only { display: none; }
+@media screen and (max-width: 600px) {
+  #report-print .r-head { flex-wrap: wrap; }
+  #report-print .r-head > svg { width: 36px; height: 36px; }
+  #report-print .r-title { font-size: 23px; }
+  #report-print .r-meta { font-size: 15px; }
+  #report-print .r-issuer { flex-basis: 100%; text-align: right; padding-top: 0; }
+  #report-print .r-wide-only { display: none; }
+  #report-print .r-narrow-only { display: block; }
+  #report-print .r-stack { grid-template-columns: minmax(0, 1fr) !important; }
+}

@@ -149,7 +149,28 @@ export function ReportStep({
           )}
 
           <h2 className="r-sec">場所ごとの結果</h2>
-          <table data-testid="site-report-table" className="r-small r-nobreak w-full" style={{ borderCollapse: "collapse" }}>
+          <div data-testid="site-report-cards" className="r-narrow-only">
+            {shown.map((site) => (
+              <div key={site.id} className="mb-3 rounded-[var(--radius)] border border-[var(--border)] p-3">
+                <p className="mb-1 text-base font-bold text-[var(--heading)]">
+                  {site.number}　{site.name}
+                </p>
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-baseline justify-between gap-3 border-t border-[var(--border)] py-1.5 text-base"
+                  >
+                    <span className="shrink-0 text-[var(--dim)]">{item.label}</span>
+                    <span className="text-right">
+                      <GradeCell item={item} gradeId={grades[site.id]?.[item.id]} />
+                      {gradeScore(item, grades[site.id]?.[item.id]) === null && gradeLabel(item, grades[site.id]?.[item.id])}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          <table data-testid="site-report-table" className="r-small r-nobreak r-wide-only w-full" style={{ borderCollapse: "collapse" }}>
             <thead>
               <tr>
                 <th style={{ ...cell, borderBottom: "2px solid var(--border-strong)" }}> </th>
@@ -181,7 +202,7 @@ export function ReportStep({
               <p className="r-small">前回：{formatDate(previous.observedAt)}</p>
               <div data-testid="site-report-compare" className="mt-2 flex flex-col gap-3">
                 {comparison.map(({ site, changes, sameCount }) => (
-                  <div key={site.id} className="r-nobreak" style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)", gap: 12, alignItems: "start" }}>
+                  <div key={site.id} className="r-nobreak r-stack" style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)", gap: 12, alignItems: "start" }}>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                       {([["前回", previous.images[site.id]], ["今回", images[site.id]]] as const).map(([when, url]) => (
                         <figure key={when} className="m-0">

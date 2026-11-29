@@ -75,7 +75,7 @@ export function SiteGradeChart({
 
   return (
     <div data-testid="site-grade-chart" className="r-small">
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", gap: 16, alignItems: "center" }}>
         <svg viewBox="-104 -24 428 268" role="img" aria-label={`評価のレーダーチャート。${summary}`} style={{ width: "100%", height: "auto", maxWidth: 440, justifySelf: "center", breakInside: "avoid" }}>
           <Radar now={now.map((a) => a.score)} before={hasBefore ? before : null} />
           {now.map((a, i) => {
