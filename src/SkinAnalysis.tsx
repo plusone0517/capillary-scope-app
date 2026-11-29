@@ -288,9 +288,15 @@ export function AnalysisStep({
 
           {items.map((item) => {
             const value = siteGrades[item.id];
+            // AIが読んだのに判定できなかった項目（na・答えなし）は、選ぶまで赤い文字で知らせる（ユーザーの指示）。
+            const aiMissed =
+              aiItems !== undefined && aiItems !== null && !value && !item.grades.some((g) => g.id === aiByItem[item.id]?.grade);
             return (
-              <div key={item.id} data-testid="analysis-item" data-item={item.id} className="flex flex-col gap-2">
-                <p className="text-lg font-bold text-[var(--heading)]">{item.label}</p>
+              <div key={item.id} data-testid="analysis-item" data-item={item.id} data-ai-missed={aiMissed ? "yes" : undefined} className="flex flex-col gap-2">
+                <p className="text-lg font-bold" style={{ color: aiMissed ? "#C1272D" : "var(--heading)" }}>
+                  {item.label}
+                  {aiMissed && <span style={{ marginLeft: 8, fontSize: 14 }}>AIは判定できませんでした</span>}
+                </p>
                 <div className="flex flex-wrap gap-2" role="group" aria-label={item.label}>
                   {item.grades.map((g) => {
                     const on = value === g.id;
@@ -332,7 +338,11 @@ export function AnalysisStep({
                   </button>
                 </div>
                 {aiByItem[item.id] && (
-                  <p data-testid="ai-reason" className="text-base leading-relaxed text-[var(--dim)]">
+                  <p
+                    data-testid="ai-reason"
+                    className="text-base leading-relaxed"
+                    style={{ color: aiMissed ? "#C1272D" : "var(--dim)" }}
+                  >
                     AI：{aiByItem[item.id]!.grade === NOT_EVALUABLE ? "画像から判断できません。" : ""}
                     {aiByItem[item.id]!.reason}
                   </p>
