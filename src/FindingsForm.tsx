@@ -187,7 +187,6 @@ const patternNumberByCode: Record<string, number> = Object.fromEntries(
 export function FindingsForm({
   value,
   onChange,
-  autoSummary,
   trialMode = false,
   aiImageAvailable = false,
   onAskAi,
@@ -199,7 +198,6 @@ export function FindingsForm({
 }: {
   value: FindingsState;
   onChange: (next: FindingsState) => void;
-  autoSummary: string;
   /** 研究用モードのときだけ、試験情報（試験名・群・実施内容）の入力欄を出す。 */
   trialMode?: boolean;
   /**
@@ -825,10 +823,10 @@ export function FindingsForm({
         className="flex scroll-mt-32 flex-col gap-4 lg:scroll-mt-4"
       >
         <h2 className="text-xl font-bold text-[var(--text)]">5. まとめとアドバイス</h2>
-        {/* 所見のまとめは、表示時に所見から組み立てるのが原則。スタッフが
-            下の欄に文を書いた場合（AIの下書きを手直しした場合を含む）は、
-            その文を summaryNote として保存し、レポートではそちらを優先する。
-            「次回について」はレポート側で標準文を表示する。 */}
+        {/* レポートの結論（今回の目安）は、表示時に所見から組み立てる（reportGuide.ts）。
+            スタッフが下の欄に文を書いた場合（AIの下書きを手直しした場合を含む）は、
+            その文を summaryNote として保存し、レポートの「所見のまとめ」に出す。
+            次回の標準文は、レポート側で「今回の目安」の中に出す。 */}
         {onDraftReport && (
           <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] p-3">
             <div className="flex flex-wrap items-center gap-3">
@@ -863,28 +861,18 @@ export function FindingsForm({
             )}
           </div>
         )}
-        {value.summary.trim() === "" && (
-          <div className="flex flex-col gap-1">
-            <p className="text-base font-medium text-[var(--text)]">
-              所見のまとめ（自動で組み立てた文）
-            </p>
-            <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-3 py-3 text-lg leading-relaxed text-[var(--text)]">
-              {autoSummary}
-            </p>
-            <p className="text-base text-[var(--dim)]">
-              下の欄が空のまま保存すると、この文がレポートに表示されます。
-            </p>
-          </div>
-        )}
+        <p className="text-base leading-relaxed text-[var(--dim)]">
+          レポートの先頭には「今回の目安」（見られた形・本数・次回をまとめた文）が自動で出ます。下の欄は、スタッフから書き添えたいことがあるときに使います。
+        </p>
         <label className={labelClass}>
-          所見のまとめ（手直し用・任意）
+          所見のまとめ（任意）
           <textarea
             aria-label="所見のまとめ"
             className={`${inputClass} min-h-28 py-3`}
             rows={4}
             value={value.summary}
             onChange={(e) => set({ summary: e.target.value })}
-            placeholder="ここに書くと、この文がレポートの「所見のまとめ」に表示されます。空にすると自動で組み立てた文に戻ります。"
+            placeholder="ここに書くと、この文がレポートの「所見のまとめ」に表示されます。空のままなら、この項目はレポートに出ません。"
           />
         </label>
         <label className={labelClass}>

@@ -1,8 +1,12 @@
 // レポート表示。どの回・どの人のレポートでも、項目と並びを同じにする（標準の並び）：
-//   受診案内（該当するときだけ、先頭）→ ①今回の観察画像（数えた位置つき）→ ②計測値と所見
-//   → ③本数の推移 → ④前回との比較 → ⑤一致した形 → ⑥所見のまとめ → ⑦アドバイス
-//   → ⑧次回について → ⑨撮影の条件 → ⑩同意の記録
-// 記録の無い項目は、その項目だけを出さない（並びは変えない）。①②⑤⑨は必ず出す。
+//   ⓪今回の目安（結論：今の状態を保つ／継続して観察／医療機関へ相談。本数と次回もここに書く）
+//   → ①今回の観察画像（数えた位置つき）→ ②計測値と所見 → ③本数の推移 → ④前回との比較
+//   → ⑤見られた形 → ⑥所見のまとめ（スタッフが書いたときだけ）→ ⑦アドバイス
+//   → ⑨撮影の条件 → ⑩同意の記録
+// 記録の無い項目は、その項目だけを出さない（並びは変えない）。⓪①②⑤⑨は必ず出す。
+// 結論から読めるようにする（2026-11-29、ユーザーの指摘「読んでもなに？」から）。
+// 形の説明は「見え方」と「分かっていること」だけ（reportGuide.ts）。臓器や体質と結びつける文・
+// 「原因」と言い切る文は、研究用の表示のときだけ出す。
 // 数値の変化は事実の表示に留め、良し悪しの判定文は出さない。
 // 印刷時は #report-print だけがA4レイアウトで出る（theme.css の @media print）。
 
@@ -25,6 +29,7 @@ import { fromStoredFields, representativeMeasurement, summarizeFields } from "./
 import { TrendChart } from "./TrendChart";
 import type { TrendInput } from "./trend";
 import { PatternDiagram } from "./PatternDiagram";
+import { buildReportGuide, FOLLOW_LEVEL_LABELS, shapeGuideByCode } from "./reportGuide";
 import { LogoMark } from "./Logo";
 import {
 colorLabel,
@@ -247,6 +252,15 @@ export function ReportBody({
   // ⑩同意の記録：お客様が選んだ内容を、そのままの言葉で載せる（確認していない回は出さない）。
   const consentRows = obs.consent ? consentReportRows(obs.consent) : [];
 
+  // ⓪今回の目安：選ばれた形と臨床フラグから、結論を先に書く。
+  const guide = buildReportGuide({
+    patterns: obs.patterns,
+    flagLabels: flags.map((f) => capillaryClinicalFlagLabels[f]),
+    density: obs.densityPerMm,
+    prevDensity: prev?.densityPerMm ?? null,
+    comparable: prevWarnings.length === 0,
+  });
+
   // ⑨撮影の条件：比べるときの前提になる記録。
   const conditions: { label: string; value: string }[] = [
     { label: "撮影した指", value: capillaryFingerLabels[obs.finger] ?? obs.finger },
@@ -301,14 +315,29 @@ export function ReportBody({
       </div>
 
       <div className="px-5 py-4 sm:px-7">
-        {flags.length > 0 && (
-          <div
-            role="alert"
-            className="mb-5 rounded-[var(--radius)] border-2 border-[var(--alert)] bg-[var(--alert-bg)] p-4"
+        <h2 className="r-sec" style={{ marginTop: 0 }}>
+          今回の目安
+        </h2>
+        <div
+          role={guide.level === "consult" ? "alert" : undefined}
+          data-testid="report-guide"
+          data-level={guide.level}
+          className={
+            guide.level === "consult"
+              ? "r-keep r-nobreak rounded-[var(--radius)] border-2 border-[var(--alert)] bg-[var(--alert-bg)] p-4"
+              : "r-keep r-nobreak r-card"
+          }
+        >
+          {/* 色はインラインで決める（theme.css の指定は Tailwind のクラスより強い）。 */}
+          <p
+            className="r-guide"
+            style={{ color: guide.level === "consult" ? "var(--alert)" : "var(--heading)" }}
           >
-            <p className="text-xl font-bold text-[var(--alert)]">
-              医療機関への受診をおすすめします
-            </p>
+            {guide.headline}
+          </p>
+          <p className="r-body mt-1">{guide.text}</p>
+          {obs.nextNote && <p className="r-body whitespace-pre-wrap">{obs.nextNote}</p>}
+          {flags.length > 0 && (
             <p className="r-small mt-1">
               今回の観察で、次の項目が確認されました：
               {flags.map((f) => capillaryClinicalFlagLabels[f]).join("、")}。
@@ -316,12 +345,10 @@ export function ReportBody({
                 ? "受診案内は行いました。"
                 : "まだ受診案内を行っていない場合は、このレポートをお渡しする際にあわせてご案内ください。"}
             </p>
-          </div>
-        )}
+          )}
+        </div>
 
-        <h2 className="r-sec" style={{ marginTop: 0 }}>
-          今回の観察画像
-        </h2>
+        <h2 className="r-sec">今回の観察画像</h2>
         {primary ? (
           <div className="flex flex-col gap-3">
             <CountedImage src={primary.url} alt="代表の観察画像" measurement={measurement} />
@@ -494,20 +521,33 @@ export function ReportBody({
           </>
         )}
 
-        <h2 className="r-sec">一致した形</h2>
+        <h2 className="r-sec">見られた形</h2>
         {obs.patterns.length > 0 ? (
           <div className="flex flex-col gap-3">
             {obs.patterns.map((code) => {
               const pattern = capillaryPatternByCode[code];
               if (!pattern) return null;
+              const shape = shapeGuideByCode[code];
               return (
                 <article
                   key={code}
-                  className="r-keep rounded-[var(--radius)] border border-[var(--border)]"
+                  // 短い説明（一般向け）は、印刷でページをまたがせない。研究用の長い説明はまたいでよい。
+                  className={`r-keep ${trialMode ? "" : "r-nobreak "}rounded-[var(--radius)] border border-[var(--border)]`}
                 >
-                  <h3 className="r-pattern bg-[var(--accent)] px-4 py-2 text-lg font-bold text-white">
-                    No.{patternNumberByCode[code] ?? "―"} {pattern.name}
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[var(--accent)] px-4 py-2">
+                    <h3 className="r-pattern text-lg font-bold text-white">
+                      No.{patternNumberByCode[code] ?? "―"} {pattern.name}
+                    </h3>
+                    {shape && (
+                      <span
+                        data-testid="shape-level"
+                        className="r-level"
+                        style={{ color: shape.level === "consult" ? "var(--alert)" : "var(--heading)" }}
+                      >
+                        {FOLLOW_LEVEL_LABELS[shape.level]}
+                      </span>
+                    )}
+                  </div>
                   <div className="r-pattern-body flex flex-col gap-3 px-4 py-3 sm:flex-row">
                     <PatternDiagram
                       code={code}
@@ -515,10 +555,23 @@ export function ReportBody({
                       className="r-pattern-fig h-28 w-full shrink-0 rounded border border-[var(--border)] sm:w-52"
                     />
                     <div className="r-pattern-text flex flex-col gap-1">
-                      <p className="r-small">{pattern.feature}</p>
-                      <p className="r-why">原因：{pattern.why}</p>
-                      <p className="r-small">重なりやすい症状：{pattern.symptoms}</p>
-                      <p className="r-small">未病の見方：{pattern.mibyo}</p>
+                      {shape ? (
+                        <>
+                          <p className="r-body">{shape.seen}</p>
+                          <p className="r-body">{shape.known}</p>
+                        </>
+                      ) : (
+                        <p className="r-body">{pattern.feature}</p>
+                      )}
+                      {/* 研究用の表示のときだけ、もとの説明（特徴・原因・症状・未病の見方）も出す。 */}
+                      {trialMode && (
+                        <div data-testid="shape-detail" className="mt-1 border-t border-[var(--border)] pt-1">
+                          <p className="r-small">{pattern.feature}</p>
+                          <p className="r-why">原因：{pattern.why}</p>
+                          <p className="r-small">重なりやすい症状：{pattern.symptoms}</p>
+                          <p className="r-small">未病の見方：{pattern.mibyo}</p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -526,13 +579,14 @@ export function ReportBody({
             })}
           </div>
         ) : (
-          <p className="r-body">選択されたパターンはありません。</p>
+          <p className="r-body">今回は、形の記録がありません。</p>
         )}
 
-        {obs.summary && (
+        {/* 自動で組み立てた文は「今回の目安」に置き換えた。ここはスタッフが書いた文だけを出す。 */}
+        {obs.summaryNote?.trim() && (
           <>
             <h2 className="r-sec">所見のまとめ</h2>
-            <p className="r-body whitespace-pre-wrap">{obs.summary}</p>
+            <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>
           </>
         )}
 
@@ -540,13 +594,6 @@ export function ReportBody({
           <>
             <h2 className="r-sec">アドバイス</h2>
             <p className="r-body whitespace-pre-wrap">{obs.adviceMemo}</p>
-          </>
-        )}
-
-        {obs.nextNote && (
-          <>
-            <h2 className="r-sec">次回について</h2>
-            <p className="r-body whitespace-pre-wrap">{obs.nextNote}</p>
           </>
         )}
 

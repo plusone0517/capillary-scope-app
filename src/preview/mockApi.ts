@@ -242,6 +242,14 @@ const store: ObservationRecord[] = [
     finalizedAt: daysAgo(280),
     images: [{ id: "obs-5/img-1", url: sampleImage(7), isPrimary: true }],
   }),
+  // 形だけを記録した回（本数は数えていない）。レポートの「継続して観察」の確認用。
+  record({
+    id: "obs-7",
+    patientId: "p-4",
+    observedAt: daysAgo(1),
+    patterns: ["tortuous", "elongated", "disarray"],
+    images: [{ id: "obs-7/img-1", url: sampleImage(8), isPrimary: true }],
+  }),
   record({
     id: "obs-2",
     patientId: "p-2",

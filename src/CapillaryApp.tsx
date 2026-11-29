@@ -316,35 +316,6 @@ function isoToLocalInput(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function buildAutoSummary(f: FindingsState): string {
-  const parts: string[] = [];
-  parts.push(
-    `今回の観察では、${capillaryFingerLabels[f.finger] ?? "指"}の毛細血管を確認しました。`,
-  );
-  if (f.densityPerMm.trim())
-    parts.push(`密度は1mmあたり${f.densityPerMm.trim()}本でした。`);
-  if (f.flow) parts.push(`流れの印象は「${capillaryFlowLabels[f.flow] ?? f.flow}」でした。`);
-  if (f.color)
-    parts.push(`色の印象は「${capillaryColorLabels[f.color] ?? f.color}」でした。`);
-  const names = f.patterns
-    .map((code) => capillaryPatternByCode[code]?.name)
-    .filter((n): n is string => Boolean(n));
-  if (names.length > 0)
-    parts.push(`形は「${names.join("」「")}」に近いものが見られました。`);
-  if (f.changeVsPrev)
-    parts.push(
-      `前回との比較では「${capillaryChangeLabels[f.changeVsPrev] ?? f.changeVsPrev}」です。`,
-    );
-  const flagNames = (Object.keys(f.flags) as ClinicalFlagKey[])
-    .filter((k) => f.flags[k])
-    .map((k) => capillaryClinicalFlagLabels[k]);
-  if (flagNames.length > 0)
-    parts.push(
-      `${flagNames.join("、")}が確認されたため、医療機関への受診をおすすめします。`,
-    );
-  return parts.join("");
-}
-
 function findingsToPayload(
   f: FindingsState,
   /** この観察の画像の鍵（並び順）と、代表画像の鍵。 */
@@ -877,7 +848,6 @@ function NewScreen({
             <FindingsForm
               value={form}
               onChange={setForm}
-              autoSummary={buildAutoSummary(form)}
               trialMode={true}
               measureImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
@@ -1483,7 +1453,6 @@ function EditScreen({
             <FindingsForm
               value={form}
               onChange={setForm}
-              autoSummary={buildAutoSummary(form)}
               trialMode={mode === "research"}
               measureImageUrl={
                 (obs.images.find((img) => img.isPrimary) ?? obs.images[0])

@@ -93,7 +93,7 @@ describe("レポートの標準の並び", () => {
     const prev = obs({ id: "o-1", observedAt: "2026-08-28T01:30:00.000Z", densityPerMm: 4, densityMeasurement: null });
     render(
       <ReportBody
-        obs={obs()}
+        obs={obs({ summaryNote: "スタッフが書いたまとめです。" })}
         prev={prev}
         history={[
           { id: "o-1", observedAt: prev.observedAt, value: 4 },
@@ -102,14 +102,14 @@ describe("レポートの標準の並び", () => {
       />,
     );
     expect(headings()).toEqual([
+      "今回の目安",
       "今回の観察画像",
       "計測値と所見",
       "本数の推移",
       "前回との比較（ビフォアアフター）",
-      "一致した形",
+      "見られた形",
       "所見のまとめ",
       "アドバイス",
-      "次回について",
       "撮影の条件",
     ]);
   });
@@ -117,10 +117,10 @@ describe("レポートの標準の並び", () => {
   it("記録の無い項目だけを省き、残りの順は変えない", () => {
     render(<ReportBody obs={obs({ adviceMemo: null, nextNote: null })} history={[{ id: "o-2", observedAt: "2026-11-28T01:30:00.000Z", value: 3 }]} />);
     expect(headings()).toEqual([
+      "今回の目安",
       "今回の観察画像",
       "計測値と所見",
-      "一致した形",
-      "所見のまとめ",
+      "見られた形",
       "撮影の条件",
     ]);
   });
@@ -213,17 +213,83 @@ describe("レポートの標準の並び", () => {
     expect(names[1]).toMatch(/^No\.\d+ 蛇行$/);
   });
 
-  it("臨床フラグがあるときは、受診案内が先頭に出る", () => {
-    render(<ReportBody obs={obs({ flagHemorrhage: true })} />);
+  it("臨床フラグがあるときは、受診案内が先頭の「今回の目安」に出る", () => {
+    render(<ReportBody obs={obs({ patterns: ["tortuous", "hemorrhage"], flagHemorrhage: true })} />);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("医療機関への受診をおすすめします");
-    const first = screen.getAllByRole("heading", { level: 2 })[0];
-    expect(alert.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.textContent).toContain("このうち「微小出血」は、医療機関で確かめておきたい形です。");
+    expect(alert.textContent).toContain("微小出血あり");
+    const [first, second] = screen.getAllByRole("heading", { level: 2 });
+    expect(first.textContent?.trim()).toBe("今回の目安");
+    expect(alert.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("撮影の条件に、目盛りの合わせ方を出す", () => {
     render(<ReportBody obs={obs()} />);
     expect(screen.getByText("自動で読み取り（1.25 μm/px）")).toBeTruthy();
+  });
+});
+
+describe("レポートの書き方（結論から読める）", () => {
+  it("先頭の「今回の目安」に、結論の一言・見られた形・本数・次回が出る", () => {
+    render(<ReportBody obs={obs({ patterns: ["tortuous", "elongated", "disarray"], densityPerMm: null, densityMeasurement: null })} />);
+    const guide = screen.getByTestId("report-guide");
+    expect(guide.getAttribute("data-level")).toBe("watch");
+    expect(guide.getAttribute("role")).toBeNull();
+    expect(guide.textContent).toContain("継続して観察しましょう");
+    expect(guide.textContent).toContain("「蛇行」「伸長型」「配列の乱れ型」に近い形が見られました。");
+    expect(guide.textContent).toContain("本数は今回数えていません。");
+    expect(guide.textContent).toContain("次回は3か月後を目安にします。");
+    // 次回の文は目安の中に出すので、別の項目は立てない。
+    expect(screen.queryByRole("heading", { level: 2, name: "次回について" })).toBeNull();
+  });
+
+  it("前回があるときは、本数の差を事実として書く", () => {
+    const prev = obs({ id: "o-1", observedAt: "2026-08-28T01:30:00.000Z", densityPerMm: 4, densityMeasurement: null });
+    render(<ReportBody obs={obs()} prev={prev} />);
+    expect(screen.getByTestId("report-guide").textContent).toContain(
+      "本数は1mmあたり3本で、前回の4本から1本減りました。",
+    );
+  });
+
+  it("形の説明は「見え方」と「分かっていること」だけで、原因・症状・未病の文は出さない", () => {
+    render(<ReportBody obs={obs({ patterns: ["tortuous", "disarray"] })} />);
+    const text = document.getElementById("report-print")!.textContent ?? "";
+    expect(text).toContain("ゆるやかにうねるループが見られます。");
+    expect(text).toContain("健康な方にもよく見られ、年齢とともに増える形です。");
+    expect(text).toContain("研究でまだ確かめられていません。");
+    expect(text).not.toContain("原因：");
+    expect(text).not.toContain("重なりやすい症状");
+    expect(text).not.toContain("未病の見方");
+    expect(text).not.toMatch(/糖尿病|高血圧/);
+    expect(screen.getAllByTestId("shape-level").map((el) => el.textContent)).toEqual([
+      "継続して観察",
+      "継続して観察",
+    ]);
+    expect(screen.queryByTestId("shape-detail")).toBeNull();
+  });
+
+  it("研究用の表示のときだけ、もとの説明（原因など）も出す", () => {
+    render(<ReportBody obs={obs({ patterns: ["tortuous"] })} trialMode />);
+    const detail = screen.getByTestId("shape-detail");
+    expect(detail.textContent).toContain("原因：");
+    expect(detail.textContent).toContain("未病の見方：");
+  });
+
+  it("自動で組み立てたまとめは出さず、スタッフが書いたまとめだけを出す", () => {
+    const { unmount } = render(<ReportBody obs={obs()} />);
+    expect(screen.queryByRole("heading", { level: 2, name: "所見のまとめ" })).toBeNull();
+    expect(screen.queryByText("今回の観察のまとめです。")).toBeNull();
+    unmount();
+    render(<ReportBody obs={obs({ summaryNote: "スタッフが書いたまとめです。" })} />);
+    expect(screen.getByRole("heading", { level: 2, name: "所見のまとめ" })).toBeTruthy();
+    expect(screen.getByText("スタッフが書いたまとめです。")).toBeTruthy();
+  });
+
+  it("形の記録が無い回は、そのとおりに書く", () => {
+    render(<ReportBody obs={obs({ patterns: [] })} />);
+    expect(screen.getByText("今回は、形の記録がありません。")).toBeTruthy();
+    expect(screen.getByTestId("report-guide").getAttribute("data-level")).toBe("watch");
   });
 });
 
