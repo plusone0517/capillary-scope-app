@@ -29,6 +29,18 @@ const measurement: DensityMeasurement = {
 };
 
 function obs(over: Partial<ObservationRecord> = {}): ObservationRecord {
+  const record = obsBase(over);
+  // 本番のデータ層と同じく、1枚だけ数えた記録は、代表画像の視野として持たせる。
+  if (!("densityFields" in over)) {
+    record.densityFields =
+      record.densityMeasurement && record.images[0]
+        ? [{ imageKey: record.images[0].id, status: "counted", measurement: record.densityMeasurement }]
+        : [];
+  }
+  return record;
+}
+
+function obsBase(over: Partial<ObservationRecord> = {}): ObservationRecord {
   return {
     id: "o-2",
     patientId: "p-1",
@@ -122,6 +134,63 @@ describe("レポートの標準の並び", () => {
     expect(card.textContent).toContain("前回 4 本/mm（−1 本）");
     // 良し悪しを言う言葉は出さない。
     expect(document.body.textContent).not.toMatch(/改善|悪化|良くな|悪くな/);
+  });
+
+  it("2か所で数えた回は、平均を本数にして、それぞれの値を添える", () => {
+    const second: DensityMeasurement = { ...measurement, count: 4, densityPerMm: 4 };
+    const two = obs({
+      densityPerMm: 3.5,
+      images: [
+        { id: "img-1", url: "blob:one", isPrimary: true },
+        { id: "img-2", url: "blob:two", isPrimary: false },
+      ],
+      densityFields: [
+        { imageKey: "img-1", status: "counted", measurement },
+        { imageKey: "img-2", status: "counted", measurement: second },
+      ],
+    });
+    render(<ReportBody obs={two} />);
+    const card = screen.getByText("本数（1mmあたり）").closest("div")!;
+    expect(card.textContent).toContain("3.5 本/mm");
+    expect(card.textContent).toContain("2か所で数えた平均（3、4 本/mm）");
+    expect(card.textContent).not.toContain("数えた本数");
+    // 観察画像（代表画像）には、その画像で数えた位置を重ねる。
+    expect(screen.getByText(/番号の点/)).toBeTruthy();
+  });
+
+  it("評価できないとした画像は平均に入れない。代表画像で数えていなければ、位置は重ねない", () => {
+    const o = obs({
+      densityPerMm: 3,
+      images: [
+        { id: "img-1", url: "blob:one", isPrimary: true },
+        { id: "img-2", url: "blob:two", isPrimary: false },
+      ],
+      densityFields: [
+        { imageKey: "img-1", status: "not_evaluable" },
+        { imageKey: "img-2", status: "counted", measurement },
+      ],
+    });
+    render(<ReportBody obs={o} />);
+    const card = screen.getByText("本数（1mmあたり）").closest("div")!;
+    expect(card.textContent).toContain("3 本/mm");
+    expect(card.textContent).toContain("数えた本数 3本／範囲 1.00 mm");
+    expect(screen.queryByText(/番号の点/)).toBeNull();
+    // 目盛りの合わせ方は、数えた視野の記録から出す。
+    expect(screen.getByText("自動で読み取り（1.25 μm/px）")).toBeTruthy();
+  });
+
+  it("消した画像の記録が残っていても、いまある画像のぶんだけで判断する", () => {
+    const second: DensityMeasurement = { ...measurement, count: 5, densityPerMm: 5 };
+    const o = obs({
+      densityPerMm: 3,
+      densityFields: [
+        { imageKey: "img-1", status: "counted", measurement },
+        { imageKey: "img-gone", status: "counted", measurement: second },
+      ],
+    });
+    render(<ReportBody obs={o} />);
+    const card = screen.getByText("本数（1mmあたり）").closest("div")!;
+    expect(card.textContent).toContain("数えた本数 3本／範囲 1.00 mm");
   });
 
   it("本数の記録が無い回は「記録なし」と出し、数えた位置の説明は出さない", () => {

@@ -26,6 +26,11 @@ import { TrialDataScreen } from "./TrialData";
 import { useVideoStill, VideoStillNote } from "./VideoStill";
 import { FindingsForm, emptyFindings, type FindingsState } from "./FindingsForm";
 import {
+  fromStoredFields,
+  representativeMeasurement,
+  toStoredFields,
+} from "./densityFields";
+import {
 ReceiveQr,
 ReportBody,
 printReport,
@@ -340,7 +345,12 @@ function buildAutoSummary(f: FindingsState): string {
   return parts.join("");
 }
 
-function findingsToPayload(f: FindingsState) {
+function findingsToPayload(
+  f: FindingsState,
+  /** この観察の画像の鍵（並び順）と、代表画像の鍵。 */
+  imageKeys: string[],
+  primaryKey: string | null,
+) {
   const num = (s: string) => {
     const t = s.trim();
     if (!t) return undefined;
@@ -358,7 +368,8 @@ function findingsToPayload(f: FindingsState) {
     restrictionsOk: f.restrictionsOk,
     consent: f.consent,
     densityPerMm: num(f.densityPerMm),
-    densityMeasurement: f.densityMeasurement,
+    // 旧い形の記録（代表の1視野）も残す。数えた視野が無ければ消す。
+    densityMeasurement: representativeMeasurement(imageKeys, primaryKey, f.densityFields),
     flow: f.flow ? (f.flow as NonNullable<CreateArgs["flow"]>) : undefined,
     color: f.color ? (f.color as NonNullable<CreateArgs["color"]>) : undefined,
     flagGiant: f.flags.giant,
@@ -790,9 +801,16 @@ function NewScreen({
 
   const create = useMutation({
     mutationFn: async () => {
-      const payload = findingsToPayload(form);
+      const keys = images.map((img) => img.previewUrl);
+      const payload = findingsToPayload(
+        form,
+        keys,
+        (images[primaryIndex] ?? images[0])?.previewUrl ?? null,
+      );
       return api.createObservation({
         ...payload,
+        // 画像ごとの視野の記録（画像の並び順）。
+        imageCounts: keys.map((key) => form.densityFields[key] ?? null),
         images: images.map((img) => ({
           dataBase64: img.dataBase64,
           mimeType: img.mimeType,
@@ -864,7 +882,12 @@ function NewScreen({
               measureImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
               }
-              measureImageFrame={(images[primaryIndex] ?? images[0])?.frame ?? null}
+              measureImages={images.map((img, i) => ({
+                key: img.previewUrl,
+                url: img.previewUrl,
+                frame: img.frame ?? null,
+                isPrimary: i === (images[primaryIndex] ? primaryIndex : 0),
+              }))}
               aiImageAvailable={images.length > 0}
               aiImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
@@ -1203,7 +1226,7 @@ function EditScreen({
         restrictionsOk: obs.restrictionsOk,
         consent: obs.consent,
         densityPerMm: obs.densityPerMm != null ? String(obs.densityPerMm) : "",
-        densityMeasurement: obs.densityMeasurement,
+        densityFields: fromStoredFields(obs.densityFields),
         flow: obs.flow ?? "",
         color: obs.color ?? "",
         flags: {
@@ -1239,10 +1262,18 @@ function EditScreen({
 
   const update = useMutation({
     mutationFn: async (f: FindingsState) => {
-      const payload = findingsToPayload(f);
+      const stored = detail.data?.observation?.images ?? [];
+      const keys = stored.map((img) => img.id);
+      const payload = findingsToPayload(
+        f,
+        keys,
+        (stored.find((img) => img.isPrimary) ?? stored[0])?.id ?? null,
+      );
       const args: UpdateArgs = {
         id,
         ...payload,
+        // 画像ごとの視野の記録（いまある画像のぶんだけ）。
+        densityFields: toStoredFields(keys, f.densityFields),
         // 校正値は計測画面で管理するため、編集では既存値をそのまま保持する。
         calibrationUmPerPx:
           detail.data?.observation?.calibrationUmPerPx ?? undefined,
@@ -1458,6 +1489,11 @@ function EditScreen({
                 (obs.images.find((img) => img.isPrimary) ?? obs.images[0])
                   ?.url ?? null
               }
+              measureImages={obs.images.map((img) => ({
+                key: img.id,
+                url: img.url,
+                isPrimary: img.isPrimary,
+              }))}
               calibrationUmPerPx={obs.calibrationUmPerPx}
               aiImageAvailable={obs.images.length > 0}
               aiImageUrl={

@@ -12,9 +12,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConsentFields } from "./ConsentFields";
-import { DensityCountField } from "./DensityCountField";
+import { DensityFieldsPanel } from "./DensityFieldsPanel";
+import {
+  representativeMeasurement,
+  summarizeFields,
+  type FieldCounts,
+} from "./densityFields";
 import { useVideoStill, VideoStillNote } from "./VideoStill";
-import type { DensityMeasurement } from "./densityCount";
 import { CustomerPicker, usePreselectedCustomer } from "./CustomerPicker";
 import type { CustomerRecord } from "./customer";
 import {
@@ -92,7 +96,8 @@ export function SimpleNewScreen({
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
   usePreselectedCustomer(customerId, setCustomer);
   const [consent, setConsent] = useState<ConsentState>(UNCONFIRMED_CONSENT);
-  const [density, setDensity] = useState<DensityMeasurement | null>(null);
+  // 画像（視野）ごとの、本数を数えた記録・評価できないとした記録（鍵は画像のプレビューURL）。
+  const [fieldCounts, setFieldCounts] = useState<FieldCounts>({});
   const [images, setImages] = useState<CapturedImage[]>([]);
   const [primaryIndex, setPrimaryIndex] = useState(0);
   const [video, setVideo] = useState<CapturedVideo | null>(null);
@@ -242,8 +247,19 @@ export function SimpleNewScreen({
         finger: "left_ring",
         restrictionsOk: false,
         consent,
-        densityPerMm: density?.densityPerMm,
-        densityMeasurement: density ?? undefined,
+        // 数えた視野の平均を、今回の本数にする。
+        densityPerMm:
+          summarizeFields(
+            images.map((img) => img.previewUrl),
+            fieldCounts,
+          ).meanDensity ?? undefined,
+        densityMeasurement:
+          representativeMeasurement(
+            images.map((img) => img.previewUrl),
+            images[primaryIndex]?.previewUrl ?? null,
+            fieldCounts,
+          ) ?? undefined,
+        imageCounts: images.map((img) => fieldCounts[img.previewUrl] ?? null),
         ...flagsFromPatterns(selectedPatterns),
         patterns: selectedPatterns,
         referralGiven: false,
@@ -574,12 +590,15 @@ export function SimpleNewScreen({
           </section>
           <section aria-label="本数" className="order-5 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">3. 本数を数える</h2>
-            <DensityCountField
-              imageUrl={images[primaryIndex]?.previewUrl ?? null}
-              frame={images[primaryIndex]?.frame ?? null}
-              value={density}
-              onChange={setDensity}
-              onClear={() => setDensity(null)}
+            <DensityFieldsPanel
+              images={images.map((img, i) => ({
+                key: img.previewUrl,
+                url: img.previewUrl,
+                frame: img.frame ?? null,
+                isPrimary: i === primaryIndex,
+              }))}
+              value={fieldCounts}
+              onChange={setFieldCounts}
             />
           </section>
           {error && (

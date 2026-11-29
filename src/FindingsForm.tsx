@@ -2,9 +2,8 @@
 // 新規作成と編集で共用する。値の保持は親コンポーネント側。
 
 import { useEffect, useState } from "react";
-import { DensityCountField } from "./DensityCountField";
-import type { DensityMeasurement } from "./densityCount";
-import type { FrameInfo } from "./scopeField";
+import { DensityFieldsPanel, type FieldImage } from "./DensityFieldsPanel";
+import { summarizeFields, type FieldCounts } from "./densityFields";
 import { CustomerPicker } from "./CustomerPicker";
 import type { CustomerRecord } from "./customer";
 import { ConsentFields } from "./ConsentFields";
@@ -63,7 +62,11 @@ export type FindingsState = {
   consent: ConsentState;
   densityPerMm: string;
   /** 密度を画像の上で数えた記録。手入力で密度を書き換えたら null にする。 */
-  densityMeasurement: DensityMeasurement | null;
+  /**
+   * 画像（視野）ごとの、本数を数えた記録・評価できないとした記録。
+   * 鍵は画像の鍵（新規作成ではプレビューURL、編集では保存先のパス）。
+   */
+  densityFields: FieldCounts;
   flow: string;
   color: string;
   flags: Record<ClinicalFlagKey, boolean>;
@@ -91,7 +94,7 @@ export function emptyFindings(observedAtLocal: string): FindingsState {
     restrictionsOk: false,
     consent: { ...UNCONFIRMED_CONSENT },
     densityPerMm: "",
-    densityMeasurement: null,
+    densityFields: {},
     flow: "",
     color: "",
     flags: { giant: false, hemorrhage: false, loss: false, ramified: false },
@@ -190,7 +193,7 @@ export function FindingsForm({
   onAskAi,
   aiImageUrl = null,
   measureImageUrl = null,
-  measureImageFrame = null,
+  measureImages = [],
   calibrationUmPerPx = null,
   onDraftReport,
 }: {
@@ -217,8 +220,8 @@ export function FindingsForm({
   aiImageUrl?: string | null;
   /** 自動計測（試作）の対象になる代表画像のURL。画像が無い場合は null。 */
   measureImageUrl?: string | null;
-  /** 代表画像を撮ったときの映像の情報（アプリで撮った画像だけ）。本数を数える画面の目盛り合わせに使う。 */
-  measureImageFrame?: FrameInfo | null;
+  /** 本数を数える対象の画像（この観察の画像すべて、並び順）。 */
+  measureImages?: FieldImage[];
   /** 保存済みの較正値（μm/px）。自動計測パネルの初期値にする。 */
   calibrationUmPerPx?: number | null;
   /**
@@ -520,18 +523,41 @@ export function FindingsForm({
             inputMode="decimal"
             className={inputClass}
             value={value.densityPerMm}
-            onChange={(e) => set({ densityPerMm: e.target.value, densityMeasurement: null })}
+            onChange={(e) =>
+              // 手で書き換えた本数は、数えた記録のものではなくなるので、数えた記録を外す
+              // （「評価できない」の記録は残す）。
+              set({
+                densityPerMm: e.target.value,
+                densityFields: Object.fromEntries(
+                  Object.entries(value.densityFields).filter(([, c]) => c.status !== "counted"),
+                ),
+              })
+            }
             placeholder="例：8.5"
           />
         </label>
-        <DensityCountField
-          imageUrl={measureImageUrl}
-          frame={measureImageFrame}
-          value={value.densityMeasurement}
-          onChange={(m) =>
-            set({ densityMeasurement: m, densityPerMm: String(m.densityPerMm) })
-          }
-          onClear={() => set({ densityMeasurement: null, densityPerMm: "" })}
+        <DensityFieldsPanel
+          images={measureImages}
+          value={value.densityFields}
+          onChange={(next) => {
+            const keys = measureImages.map((img) => img.key);
+            // 消した画像の記録も含めて、数えた視野があったかを見る
+            // （数えた画像を消して1つも残らなくなったとき、本数の欄を空に戻すため）。
+            const hadCounted = Object.values(value.densityFields).some(
+              (c) => c.status === "counted",
+            );
+            const after = summarizeFields(keys, next);
+            // 数えた視野があるとき（あったとき）は、平均を本数の欄に入れる。
+            // 数えた視野が前後とも無いとき（「評価できない」の記録だけ）は、手で入れた本数に触らない。
+            set(
+              hadCounted || after.countedCount > 0
+                ? {
+                    densityFields: next,
+                    densityPerMm: after.meanDensity != null ? String(after.meanDensity) : "",
+                  }
+                : { densityFields: next },
+            );
+          }}
         />
         <AutoMeasurePanel
           imageUrl={measureImageUrl}

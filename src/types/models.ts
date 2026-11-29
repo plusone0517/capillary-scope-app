@@ -159,6 +159,11 @@ export interface Observation {
    * 形は src/densityCount.ts の DensityMeasurement。手入力の密度や旧データでは無い。
    */
   densityMeasurement?: unknown;
+  /**
+   * 視野（画像）ごとの、本数を数えた記録・評価できないとした記録。
+   * 形は src/densityFields.ts の StoredDensityField[]。旧データには無い。
+   */
+  densityFields?: unknown;
   /** 流れの印象コード（good / slow / stagnant）。 */
   flowImpression: string;
   /** 色の印象コード（bright_red / dark_red / pale）。 */

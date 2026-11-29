@@ -55,6 +55,17 @@ import { httpsCallable } from "firebase/functions";
 import { auth, db, functions, storage } from "./firebase";
 import { normalizeMeasurement, type DensityMeasurement } from "./densityCount";
 import {
+  countsByKey,
+  fieldsOfObservation,
+  fromStoredFields,
+  loopWidthAcrossFields,
+  representativeMeasurement,
+  summarizeFields,
+  toStoredFields,
+  type FieldCount,
+  type StoredDensityField,
+} from "./densityFields";
+import {
   findDuplicate,
   matchesCustomer,
   normalizeMemberNumber,
@@ -166,8 +177,13 @@ export type ObservationRecord = {
   consent: ConsentState;
   /** 同意を確かめた日時と文面の版（レポートに記載する）。 */
   consentRecord: ConsentRecordInfo;
-  /** 密度を画像の上で数えた記録（無ければ null）。 */
+  /** 密度を画像の上で数えた記録（無ければ null）。複数の視野で数えたときは、代表の1視野。 */
   densityMeasurement: DensityMeasurement | null;
+  /**
+   * 視野（画像）ごとの記録。数えた視野と、評価できないとした視野。画像の並び順。
+   * 1枚だけ数えていた旧い観察は、その1枚を代表画像の視野として入れてある。
+   */
+  densityFields: StoredDensityField[];
   /** この観察の顧客（会員番号・生年月日など）。顧客が読めない場合は null。 */
   customer: CustomerRecord | null;
 };
@@ -208,6 +224,10 @@ export type TrialExportRow = {
   loopWidthMaxUm: number | null;
   /** 幅を測れたループの数。測った記録が無ければ null。 */
   loopWidthMeasured: number | null;
+  /** 本数を数えた視野（画像）の数。数えた記録が無ければ null。 */
+  countedFields: number | null;
+  /** 評価できないと記録した視野の数。 */
+  notEvaluableFields: number;
   flowSpeedMmPerSec: number | null;
   flow: string | null;
   color: string | null;
@@ -302,6 +322,11 @@ export type ObservationInput = {
    * null を渡すと記録を消す（密度を手入力に直したとき）。
    */
   densityMeasurement?: DensityMeasurement | null;
+  /**
+   * 視野（画像）ごとの記録（保存済みの画像のパスが鍵）。省略した更新では触らない。
+   * null または空を渡すと消す。新規作成では imageCounts（画像の並び順）のほうを使う。
+   */
+  densityFields?: StoredDensityField[] | null;
   flow?: string;
   color?: string;
   flagGiant: boolean;
@@ -326,6 +351,8 @@ export type ObservationInput = {
 
 export type CreateObservationArgs = ObservationInput & {
   images: ImageInput[];
+  /** 画像ごとの視野の記録（images と同じ並び。数えていない画像は null）。 */
+  imageCounts?: (FieldCount | null)[];
   primaryIndex?: number;
   video?: VideoInput;
   calibrationUmPerPx?: number;
@@ -821,6 +848,7 @@ async function toRecord(
         : null,
     },
     densityMeasurement: normalizeMeasurement(obs.densityMeasurement),
+    densityFields: storedFieldsOf(obs),
     customer: patient ? toCustomer(obs.patientId, patient) : null,
   };
 }
@@ -835,6 +863,20 @@ function consentDocFromState(state: ConsentState): DocumentData {
     recordedAt: serverTimestamp(),
     recordedBy: currentUid(),
   };
+}
+
+/** 観察の文書から、視野の記録を取り出す（旧い観察は、数えた1枚を代表画像の視野として扱う）。 */
+function storedFieldsOf(obs: Observation): StoredDensityField[] {
+  const images = obs.images ?? [];
+  const primary = images.find((m) => m.isPrimary) ?? images[0];
+  const legacy = normalizeMeasurement(obs.densityMeasurement);
+  return fieldsOfObservation({
+    storedFields: obs.densityFields,
+    // 本数を手で書き換えた回は、数えた記録が今の本数のものではないので使わない。
+    legacyMeasurement:
+      legacy && legacy.densityPerMm === (obs.densityPerMm ?? null) ? legacy : null,
+    primaryImageKey: primary?.storagePath ?? null,
+  });
 }
 
 function observationDataFromInput(
@@ -855,6 +897,7 @@ function observationDataFromInput(
     ...(input.densityMeasurement !== undefined
       ? { densityMeasurement: input.densityMeasurement }
       : {}),
+    ...(input.densityFields !== undefined ? { densityFields: input.densityFields ?? [] } : {}),
     flowImpression: input.flow ?? "",
     colorImpression: input.color ?? "",
     patterns: input.patterns,
@@ -1124,8 +1167,12 @@ export const api = {
       if (args.video) {
         videos.push(await uploadVideo(patientId, obsRef.id, args.video));
       }
+      // 画像ごとの視野の記録を、保存先のパスを鍵にして保存する形にする。
+      const imageKeys = images.map((m) => m.storagePath);
+      const counts = countsByKey(imageKeys, args.imageCounts);
       await setDoc(obsRef, {
         ...observationDataFromInput(args, patientId),
+        densityFields: toStoredFields(imageKeys, counts),
         consent: consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT),
         images,
         videos,
@@ -1225,9 +1272,26 @@ export const api = {
     if (target.isPrimary && next.length > 0) {
       next = next.map((m, i) => ({ ...m, isPrimary: i === 0 }));
     }
+    // 消す画像で本数を数えていたら、その視野を外して、平均を出し直す。
+    const fields = storedFieldsOf(data);
+    const countUpdate: DocumentData = {};
+    if (fields.some((f) => f.imageKey === args.imageId)) {
+      const beforeKeys = (data.images ?? []).map((m) => m.storagePath);
+      const before = summarizeFields(beforeKeys, fromStoredFields(fields));
+      const nextKeys = next.map((m) => m.storagePath);
+      const nextCounts = fromStoredFields(fields.filter((f) => f.imageKey !== args.imageId));
+      countUpdate.densityFields = toStoredFields(nextKeys, nextCounts);
+      // 保存してある本数が、視野の平均そのものだったときだけ、本数も出し直す
+      // （手で書き換えた本数は、そのまま残す）。
+      if (before.meanDensity != null && before.meanDensity === (data.densityPerMm ?? null)) {
+        const primaryKey = next.find((m) => m.isPrimary)?.storagePath ?? nextKeys[0] ?? null;
+        countUpdate.densityPerMm = summarizeFields(nextKeys, nextCounts).meanDensity;
+        countUpdate.densityMeasurement = representativeMeasurement(nextKeys, primaryKey, nextCounts);
+      }
+    }
     // 先にドキュメントを更新してから実体を消す（更新が失敗したときに、
     // ドキュメントが消えたファイルを指したままになるのを避ける）。
-    await updateDoc(ref, { images: next, updatedAt: serverTimestamp() });
+    await updateDoc(ref, { images: next, ...countUpdate, updatedAt: serverTimestamp() });
     await deleteStorageQuietly(target.storagePath);
     imageOwnerCache.delete(args.imageId);
     return { ok: true };
@@ -1430,12 +1494,20 @@ export const api = {
       const patient = patients.get(obs.patientId);
       const flow = flowToCompat(obs);
       const study = studyToCompat(obs.study ?? null);
-      // 本数を手で書き換えた回は、数えた記録が今の本数のものではないので使わない。
-      const counted = normalizeMeasurement(obs.densityMeasurement);
-      const loopWidth =
-        counted && counted.densityPerMm === (obs.densityPerMm ?? null)
-          ? (counted.loopWidth ?? null)
-          : null;
+      // 視野の平均が今の本数と合うときだけ、視野の記録を使う
+      // （本数を手で書き換えた回は、数えた記録が今の本数のものではない）。
+      const fields = storedFieldsOf(obs);
+      const imageKeys = (obs.images ?? []).map((m) => m.storagePath);
+      const fieldSummary = summarizeFields(imageKeys, fromStoredFields(fields));
+      const fieldsValid =
+        fieldSummary.meanDensity != null && fieldSummary.meanDensity === (obs.densityPerMm ?? null);
+      const loopWidth = fieldsValid
+        ? loopWidthAcrossFields(
+            fields.flatMap((f) =>
+              f.measurement && imageKeys.includes(f.imageKey) ? [f.measurement] : [],
+            ),
+          )
+        : null;
       rows.push({
         id: d.id,
         observedAt: obs.recordedAt?.toDate
@@ -1449,6 +1521,8 @@ export const api = {
         loopWidthMeanUm: loopWidth?.meanUm ?? null,
         loopWidthMaxUm: loopWidth?.maxUm ?? null,
         loopWidthMeasured: loopWidth ? loopWidth.measuredCount : null,
+        countedFields: fieldsValid ? fieldSummary.countedCount : null,
+        notEvaluableFields: fieldSummary.notEvaluableCount,
         flowSpeedMmPerSec: flow.flowSpeedMmPerSec,
         flow: obs.flowImpression ? obs.flowImpression : null,
         color: obs.colorImpression ? obs.colorImpression : null,

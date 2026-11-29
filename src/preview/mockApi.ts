@@ -6,6 +6,14 @@ import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput
 import { CONSENT_FORM_VERSION, normalizeConsent, UNCONFIRMED_CONSENT } from "../consent";
 import type { DensityMeasurement } from "../densityCount";
 import {
+  countsByKey,
+  fieldsOfObservation,
+  fromStoredFields,
+  representativeMeasurement,
+  summarizeFields,
+  toStoredFields,
+} from "../densityFields";
+import {
   findDuplicate,
   matchesCustomer,
   normalizeMemberNumber,
@@ -96,6 +104,15 @@ const customerOf = (patientId: string) => customers.find((c) => c.id === patient
 function record(over: Partial<ObservationRecord> & { id: string }): ObservationRecord {
   const base = recordBase(over);
   const c = customerOf(base.patientId);
+  // 本番のデータ層と同じく、1枚だけ数えた記録は、代表画像の視野として扱う。
+  if (base.densityFields.length === 0) {
+    const primary = base.images.find((i) => i.isPrimary) ?? base.images[0];
+    base.densityFields = fieldsOfObservation({
+      storedFields: [],
+      legacyMeasurement: base.densityMeasurement,
+      primaryImageKey: primary?.id ?? null,
+    });
+  }
   return {
     ...base,
     subjectName: c?.displayName ?? base.subjectName,
@@ -144,6 +161,7 @@ function recordBase(over: Partial<ObservationRecord> & { id: string }): Observat
     consent: { ...UNCONFIRMED_CONSENT },
     consentRecord: { formVersion: null, recordedAt: null },
     densityMeasurement: null,
+    densityFields: [],
     customer: null,
     ...over,
   };
@@ -156,8 +174,15 @@ const store: ObservationRecord[] = [
     roomTempC: 23,
     restMinutes: 15,
     restrictionsOk: true,
-    densityPerMm: sampleMeasurement(3).densityPerMm,
+    // 2視野で数えた例：代表画像と2枚目の平均。
+    densityPerMm:
+      Math.round(((sampleMeasurement(3).densityPerMm + sampleMeasurement(4).densityPerMm) / 2) * 10) /
+      10,
     densityMeasurement: sampleMeasurement(3),
+    densityFields: [
+      { imageKey: "obs-4/img-1", status: "counted", measurement: sampleMeasurement(3) },
+      { imageKey: "obs-4/img-2", status: "counted", measurement: sampleMeasurement(4) },
+    ],
     flow: "good",
     color: "bright_red",
     patterns: ["normal", "tortuous"],
@@ -374,6 +399,13 @@ export const api: typeof RealApi = {
         restrictionsOk: args.restrictionsOk,
         densityPerMm: args.densityPerMm ?? null,
         densityMeasurement: args.densityMeasurement ?? null,
+        densityFields: toStoredFields(
+          args.images.map((_, i) => `${id}/img-${i}`),
+          countsByKey(
+            args.images.map((_, i) => `${id}/img-${i}`),
+            args.imageCounts,
+          ),
+        ),
         flow: args.flow ?? null,
         color: args.color ?? null,
         flagGiant: args.flagGiant,
@@ -429,6 +461,7 @@ export const api: typeof RealApi = {
       o.consentRecord = { formVersion: CONSENT_FORM_VERSION, recordedAt: new Date().toISOString() };
     }
     if (args.densityMeasurement !== undefined) o.densityMeasurement = args.densityMeasurement;
+    if (args.densityFields !== undefined) o.densityFields = args.densityFields ?? [];
     return { ok: true };
   },
   async addImage(args) {
@@ -442,7 +475,30 @@ export const api: typeof RealApi = {
     return { imageId };
   },
   async removeImage(args) {
-    for (const o of store) o.images = o.images.filter((i) => i.id !== args.imageId);
+    for (const o of store) {
+      if (!o.images.some((i) => i.id === args.imageId)) continue;
+      const beforeKeys = o.images.map((i) => i.id);
+      const before = summarizeFields(beforeKeys, fromStoredFields(o.densityFields));
+      const wasPrimary = o.images.find((i) => i.id === args.imageId)?.isPrimary ?? false;
+      o.images = o.images.filter((i) => i.id !== args.imageId);
+      if (wasPrimary && o.images.length > 0) {
+        o.images = o.images.map((i, n) => ({ ...i, isPrimary: n === 0 }));
+      }
+      // 本番のデータ層と同じ：消した画像の視野を外して、平均を出し直す。
+      if (o.densityFields.some((f) => f.imageKey === args.imageId)) {
+        const keys = o.images.map((i) => i.id);
+        const counts = fromStoredFields(o.densityFields.filter((f) => f.imageKey !== args.imageId));
+        o.densityFields = toStoredFields(keys, counts);
+        if (before.meanDensity != null && before.meanDensity === o.densityPerMm) {
+          o.densityPerMm = summarizeFields(keys, counts).meanDensity;
+          o.densityMeasurement = representativeMeasurement(
+            keys,
+            o.images.find((i) => i.isPrimary)?.id ?? null,
+            counts,
+          );
+        }
+      }
+    }
     return { ok: true };
   },
   async setPrimaryImage(args) {

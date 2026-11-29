@@ -21,6 +21,7 @@ type ClinicalFlagKey,
 } from "./patterns";
 import { consentMethodText, consentReportRows } from "./consentText";
 import { CountedImage } from "./CountedImage";
+import { fromStoredFields, representativeMeasurement, summarizeFields } from "./densityFields";
 import { TrendChart } from "./TrendChart";
 import type { TrendInput } from "./trend";
 import { PatternDiagram } from "./PatternDiagram";
@@ -212,10 +213,22 @@ export function ReportBody({
   }
 
   // ②計測値と所見：数値は大きく、印象は一覧で。
+  // 視野（画像）ごとに数えた記録。視野の平均が今回の本数と合うときだけ使う
+  // （本数を手で書き換えた回は、数えた記録が今の本数のものではない）。
+  const imageKeys = obs.images.map((img) => img.id);
+  const fieldCounts = fromStoredFields(obs.densityFields ?? []);
+  const fieldSummary = summarizeFields(imageKeys, fieldCounts);
+  const fieldsValid =
+    fieldSummary.meanDensity != null && fieldSummary.meanDensity === obs.densityPerMm;
+  // 観察画像（代表画像）に重ねるのは、その画像で数えた記録だけ。
+  const primaryKey = (obs.images.find((img) => img.isPrimary) ?? obs.images[0])?.id ?? null;
+  const primaryCount = primaryKey ? fieldCounts[primaryKey] : undefined;
   const measurement =
-    obs.densityMeasurement && obs.densityMeasurement.densityPerMm === obs.densityPerMm
-      ? obs.densityMeasurement
-      : null;
+    fieldsValid && primaryCount?.status === "counted" ? primaryCount.measurement : null;
+  // 目盛りの記録などに使う、代表の1視野（代表画像で数えていなければ、最初に数えた視野）。
+  const anyMeasurement = fieldsValid
+    ? representativeMeasurement(imageKeys, primaryKey, fieldCounts)
+    : null;
   const impressions: { label: string; value: string }[] = [];
   if (obs.flow)
     impressions.push({ label: "流れの印象", value: capillaryFlowLabels[obs.flow] ?? obs.flow });
@@ -245,10 +258,10 @@ export function ReportBody({
     label: "撮影前の制限の確認",
     value: obs.restrictionsOk ? "確認済み" : "未確認",
   });
-  if (measurement)
+  if (anyMeasurement)
     conditions.push({
       label: "目盛り",
-      value: `${CALIBRATION_LABELS[measurement.calibrationSource ?? "manual"]}（${measurement.umPerPx.toFixed(2)} μm/px）`,
+      value: `${CALIBRATION_LABELS[anyMeasurement.calibrationSource ?? "manual"]}（${anyMeasurement.umPerPx.toFixed(2)} μm/px）`,
     });
   else if (obs.calibrationUmPerPx != null)
     conditions.push({ label: "校正値", value: `${obs.calibrationUmPerPx} μm/px` });
@@ -362,10 +375,16 @@ export function ReportBody({
             ) : (
               <p className="r-small">記録なし</p>
             )}
-            {measurement && (
+            {fieldsValid && fieldSummary.countedCount >= 2 ? (
               <p className="r-small">
-                数えた本数 {measurement.count}本／範囲 {measurement.lengthMm.toFixed(2)} mm
+                {fieldSummary.countedCount}か所で数えた平均（{fieldSummary.densities.join("、")} 本/mm）
               </p>
+            ) : (
+              anyMeasurement && (
+                <p className="r-small">
+                  数えた本数 {anyMeasurement.count}本／範囲 {anyMeasurement.lengthMm.toFixed(2)} mm
+                </p>
+              )
             )}
             {prev && prev.densityPerMm != null && obs.densityPerMm != null && (
               <p className="r-small">
