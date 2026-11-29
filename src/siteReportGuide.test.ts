@@ -24,6 +24,14 @@ describe("肌・頭皮のレポートの文面", () => {
     expect(g.hints).toEqual([]);
   });
 
+  it("評価していない項目があるときは、「どれも」と言わない", () => {
+    const g = skin({ t_zone: { redness: "low" } }, [skinSites[0]!]);
+    expect(g.level).toBe("keep");
+    expect(g.text).toBe("今回見た1か所で評価した項目は、落ち着いた様子でした。");
+    const na = skin({ t_zone: { texture: "low", pores: "low", redness: "low", dryness: "na" } }, [skinSites[0]!]);
+    expect(na.text).toBe("今回見た1か所で評価した項目は、落ち着いた様子でした。");
+  });
+
   it("見られた点を、場所ごとの文にする。ヒントは重なりを除いて出す", () => {
     const g = skin({
       t_zone: { texture: "mid", pores: "mid", redness: "mid", dryness: "low" },

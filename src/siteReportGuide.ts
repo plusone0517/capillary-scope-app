@@ -111,11 +111,16 @@ export function buildSiteReportGuide(args: {
   const sentences: string[] = [];
   const hints: string[] = [];
   let evaluated = 0;
+  // 全部の場所の全部の項目を評価したか（「評価できない」・選んでいない項目が1つも無いか）。
+  let complete = true;
   for (const site of sites) {
     const phrases: string[] = [];
     for (const item of items) {
       const grade = grades[site.id]?.[item.id];
-      if (!grade || grade === NOT_EVALUABLE) continue;
+      if (!grade || grade === NOT_EVALUABLE) {
+        complete = false;
+        continue;
+      }
       evaluated++;
       const notable = NOTABLE[item.id]?.[grade];
       if (!notable) continue;
@@ -139,8 +144,10 @@ export function buildSiteReportGuide(args: {
     return {
       level: "keep",
       headline: "今の状態を保ちましょう",
-      text:
-        kind === "skin"
+      // 評価していない項目があるときは、「どれも」と言わない。
+      text: !complete
+        ? `今回見た${count}で評価した項目は、落ち着いた様子でした。`
+        : kind === "skin"
           ? `今回見た${count}では、キメ、毛穴、赤み、乾燥のサインのどれも、落ち着いた様子でした。`
           : `今回見た${count}では、毛の本数、毛の太さ、頭皮の色のどれも、落ち着いた様子でした。`,
       hints: [],

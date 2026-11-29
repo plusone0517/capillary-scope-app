@@ -76,7 +76,8 @@ export function AnalysisStep({
   shots: Partial<Record<string, CapturedImage>>;
   items: ExamItem[];
   grades: Record<string, SiteGrades>;
-  onGrades: (next: Record<string, SiteGrades>) => void;
+  /** 選んだ段階を書き換える（前の値から作る形で渡す。続けて押しても、前の選択を落とさないため）。 */
+  onGrades: (update: (prev: Record<string, SiteGrades>) => Record<string, SiteGrades>) => void;
   research: boolean;
   onBack: () => void;
   /** レポートへ進む。 */
@@ -116,11 +117,13 @@ export function AnalysisStep({
   const chosen = gradedCount(items, withImage, grades);
 
   const choose = (itemId: string, gradeId: string) => {
-    const next = { ...siteGrades };
-    // もう一度押すと、選ぶ前に戻る。
-    if (next[itemId] === gradeId) delete next[itemId];
-    else next[itemId] = gradeId;
-    onGrades({ ...grades, [active]: next });
+    onGrades((prev) => {
+      const next = { ...(prev[active] ?? {}) };
+      // もう一度押すと、選ぶ前に戻る。
+      if (next[itemId] === gradeId) delete next[itemId];
+      else next[itemId] = gradeId;
+      return { ...prev, [active]: next };
+    });
   };
 
   return (
@@ -174,7 +177,7 @@ export function AnalysisStep({
                 {openCandidates.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => onGrades({ ...grades, [active]: applyCandidates(siteGrades, candidates) })}
+                    onClick={() => onGrades((prev) => ({ ...prev, [active]: applyCandidates(prev[active], candidates) }))}
                     style={pill(false, { alignSelf: "flex-start", borderColor: "var(--accent)", fontWeight: 700 })}
                   >
                     候補をそのまま使う
