@@ -1,0 +1,98 @@
+// 肌の読み取り（暫定）と、解析の項目のテスト。作った画像で、動き方だけを確かめる。
+import { describe, expect, it } from "vitest";
+import { applyCandidates, gradedCount, scalpItems, siteComplete, skinItems } from "./examItems";
+import { measureSkinImage, skinCandidates, type PixelImage } from "./skinMeasure";
+
+const W = 240;
+const H = 160;
+
+/** 肌色の地に、細かいざらつき（ピントが合っている画像に見せる）をのせた画像。 */
+function skin(paint?: (x: number, y: number, px: [number, number, number]) => void): PixelImage {
+  const data = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const grain = ((x * 7 + y * 13) % 5) * 3 - 6;
+      const px: [number, number, number] = [205 + grain, 165 + grain, 145 + grain];
+      paint?.(x, y, px);
+      const i = (y * W + x) * 4;
+      data[i] = px[0];
+      data[i + 1] = px[1];
+      data[i + 2] = px[2];
+      data[i + 3] = 255;
+    }
+  return { width: W, height: H, data };
+}
+
+describe("肌の読み取り（暫定）", () => {
+  it("何も無い肌：毛穴は「目立たない」、赤みの候補は出さない", () => {
+    const m = measureSkinImage(skin());
+    expect(m.usable).toBe(true);
+    expect(skinCandidates(m)).toEqual({ pores: "low" });
+  });
+
+  it("暗い小さな点が多いと、毛穴の候補が上がる", () => {
+    const dots = (step: number) =>
+      skin((x, y, px) => {
+        if (x % step < 3 && y % step < 3) (px[0] -= 60), (px[1] -= 60), (px[2] -= 60);
+      });
+    const few = measureSkinImage(dots(40));
+    const many = measureSkinImage(dots(12));
+    expect(many.porePct).toBeGreaterThan(few.porePct);
+    expect(skinCandidates(many).pores).toBe("high");
+  });
+
+  it("まわりより赤い部分があると、赤みの候補が出る。広いほど「ある」になる", () => {
+    const patch = (size: number) =>
+      skin((x, y, px) => {
+        if (x >= 20 && x < 20 + size && y >= 20 && y < 20 + size) (px[0] += 30), (px[1] -= 35), (px[2] -= 25);
+      });
+    expect(skinCandidates(measureSkinImage(patch(20))).redness).toBeUndefined();
+    expect(skinCandidates(measureSkinImage(patch(50))).redness).toBe("mid");
+    expect(skinCandidates(measureSkinImage(patch(70))).redness).toBe("high");
+  });
+
+  it("全体の色みが違っても（照明が青い・赤い）、候補は変わらない", () => {
+    const tinted = skin((_x, _y, px) => {
+      px[0] -= 25;
+      px[2] += 40;
+    });
+    expect(skinCandidates(measureSkinImage(tinted))).toEqual({ pores: "low" });
+  });
+
+  it("反射が多い・ぼけている・暗い画像は、候補を出さない", () => {
+    const glare = skin((x, _y, px) => {
+      if (x < W * 0.6) (px[0] = 255), (px[1] = 255), (px[2] = 255);
+    });
+    expect(measureSkinImage(glare)).toMatchObject({ usable: false, reason: "glare" });
+    const flat: PixelImage = { width: W, height: H, data: new Uint8ClampedArray(W * H * 4).fill(160) };
+    expect(measureSkinImage(flat)).toMatchObject({ usable: false, reason: "blur" });
+    const dark: PixelImage = { width: W, height: H, data: new Uint8ClampedArray(W * H * 4).fill(10) };
+    expect(measureSkinImage(dark)).toMatchObject({ usable: false, reason: "dark" });
+    expect(skinCandidates(measureSkinImage(glare))).toEqual({});
+  });
+});
+
+describe("解析の項目", () => {
+  it("肌は4項目、頭皮は4項目。段階は3つずつで、IDが重ならない", () => {
+    expect(skinItems.map((i) => i.label)).toEqual(["キメ", "毛穴の目立ち", "赤み", "乾燥のサイン"]);
+    expect(scalpItems.map((i) => i.label)).toEqual(["毛の本数", "毛の太さ", "太さのばらつき", "頭皮の色"]);
+    for (const item of [...skinItems, ...scalpItems]) {
+      expect(item.grades).toHaveLength(3);
+      expect(new Set(item.grades.map((g) => g.id)).size).toBe(3);
+    }
+  });
+
+  it("候補は、まだ選んでいない項目にだけ入る（人が選んだものは変えない）", () => {
+    expect(applyCandidates({ pores: "high" }, { pores: "low", redness: "mid" })).toEqual({
+      pores: "high",
+      redness: "mid",
+    });
+  });
+
+  it("すべての項目を選ぶと、その場所は済み。「評価できない」も選んだうちに入る", () => {
+    expect(siteComplete(skinItems, { texture: "low", pores: "mid", redness: "na" })).toBe(false);
+    const all = { texture: "low", pores: "mid", redness: "na", dryness: "low" };
+    expect(siteComplete(skinItems, all)).toBe(true);
+    expect(gradedCount(skinItems, ["a", "b"], { a: all, b: { pores: "low" } })).toBe(5);
+  });
+});

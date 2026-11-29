@@ -1,0 +1,281 @@
+// 肌・頭皮モード（試作）の2つめ「解析」の画面。
+//
+// 場所ごとに、項目（肌：キメ・毛穴の目立ち・赤み・乾燥のサイン／頭皮：毛の本数・太さ・ばらつき・頭皮の色）の
+// 段階を選ぶ。自動の読み取りは「候補」を点線で示すだけで、選ぶのは人（血管のモードと同じ考え方：
+// 自動で選んだ状態にはしない）。「候補をそのまま使う」を押すと、まだ選んでいない項目に候補が入る。
+// 候補が出るのは、いまは肌の「毛穴の目立ち」「赤み」だけ（skinMeasure.ts。しきい値は暫定）。
+
+import { useEffect, useState } from "react";
+import type { CapturedImage } from "./camera";
+import {
+  NOT_EVALUABLE,
+  applyCandidates,
+  gradedCount,
+  siteComplete,
+  type ExamItem,
+  type SiteGrades,
+} from "./examItems";
+import { measureSkinImage, skinCandidates, type SkinMeasures } from "./skinMeasure";
+import type { GuideSite } from "./skinSites";
+
+/** 読み取りに使う画像の横幅（skinMeasure.ts の点の大きさは、この幅で決めてある）。 */
+const MEASURE_WIDTH = 480;
+
+async function measureCaptured(img: CapturedImage): Promise<SkinMeasures | null> {
+  try {
+    const el = new Image();
+    el.src = `data:${img.mimeType};base64,${img.dataBase64}`;
+    await el.decode();
+    const scale = MEASURE_WIDTH / el.naturalWidth;
+    const w = MEASURE_WIDTH;
+    const h = Math.max(1, Math.round(el.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(el, 0, 0, w, h);
+    return measureSkinImage(ctx.getImageData(0, 0, w, h));
+  } catch {
+    return null;
+  }
+}
+
+const UNUSABLE_TEXT: Record<NonNullable<SkinMeasures["reason"]>, string> = {
+  glare: "この画像は反射が多いため、自動の候補を出せません。",
+  blur: "この画像はピントが合っていないため、自動の候補を出せません。",
+  dark: "この画像は暗いため、自動の候補を出せません。",
+};
+
+const pill = (on: boolean, extra?: React.CSSProperties): React.CSSProperties => ({
+  minHeight: 48,
+  padding: "0 14px",
+  borderRadius: "var(--radius)",
+  border: `2px solid ${on ? "var(--accent)" : "var(--border)"}`,
+  background: on ? "var(--accent)" : "var(--surface)",
+  color: on ? "#ffffff" : "var(--text)",
+  fontSize: 16,
+  fontWeight: on ? 700 : 400,
+  ...extra,
+});
+
+export function AnalysisStep({
+  kind,
+  sites,
+  shots,
+  items,
+  grades,
+  onGrades,
+  research,
+  onBack,
+}: {
+  kind: "skin" | "scalp";
+  /** 画像のある場所だけでなく、全部の場所（画像の無い場所は選べない）。 */
+  sites: GuideSite[];
+  shots: Partial<Record<string, CapturedImage>>;
+  items: ExamItem[];
+  grades: Record<string, SiteGrades>;
+  onGrades: (next: Record<string, SiteGrades>) => void;
+  research: boolean;
+  onBack: () => void;
+}) {
+  const withImage = sites.filter((s) => shots[s.id]).map((s) => s.id);
+  const [active, setActive] = useState<string>(
+    () => withImage.find((id) => !siteComplete(items, grades[id])) ?? withImage[0] ?? sites[0]!.id,
+  );
+  // 読み取りの結果（画像ごと）。null＝読み取れなかった、undefined＝まだ。
+  const [measures, setMeasures] = useState<Record<string, SkinMeasures | null>>({});
+
+  useEffect(() => {
+    if (kind !== "skin") return;
+    let cancelled = false;
+    for (const id of withImage) {
+      const img = shots[id]!;
+      if (measures[img.previewUrl] !== undefined) continue;
+      void measureCaptured(img).then((m) => {
+        if (!cancelled) setMeasures((prev) => ({ ...prev, [img.previewUrl]: m }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+    // measures は中で足すだけなので、画像が変わったときだけ動かす。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, shots]);
+
+  const site = sites.find((s) => s.id === active)!;
+  const image = shots[active];
+  const measure = image ? measures[image.previewUrl] : undefined;
+  const candidates = kind === "skin" && measure ? skinCandidates(measure) : {};
+  const siteGrades = grades[active] ?? {};
+  const openCandidates = Object.keys(candidates).filter((item) => !siteGrades[item]);
+  const total = withImage.length * items.length;
+  const chosen = gradedCount(items, withImage, grades);
+
+  const choose = (itemId: string, gradeId: string) => {
+    const next = { ...siteGrades };
+    // もう一度押すと、選ぶ前に戻る。
+    if (next[itemId] === gradeId) delete next[itemId];
+    else next[itemId] = gradeId;
+    onGrades({ ...grades, [active]: next });
+  };
+
+  return (
+    <div className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6">
+      <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-5 lg:overflow-y-auto lg:pr-1">
+        <section aria-label="場所" className="order-1 flex flex-col gap-3">
+          <h2 className="text-xl font-bold text-[var(--text)]">2. 解析</h2>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="場所">
+            {sites.map((s) => {
+              const has = Boolean(shots[s.id]);
+              const complete = has && siteComplete(items, grades[s.id]);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  data-testid="analysis-site"
+                  data-site={s.id}
+                  data-complete={complete ? "yes" : "no"}
+                  aria-pressed={active === s.id}
+                  disabled={!has}
+                  onClick={() => setActive(s.id)}
+                  style={pill(active === s.id, has ? undefined : { opacity: 0.4 })}
+                >
+                  {complete ? "✓ " : ""}
+                  {s.number}　{s.name}
+                  {has ? "" : "（画像なし）"}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section aria-label="項目" className="order-3 flex flex-col gap-4">
+          <div
+            data-testid="analysis-candidates"
+            className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-4 py-3 text-base leading-relaxed text-[var(--text)]"
+          >
+            {kind !== "skin" ? (
+              <p>頭皮の自動の候補は、まだ出ません。画像を見て選んでください。</p>
+            ) : measure === undefined ? (
+              <p>画像を読み取っています…</p>
+            ) : measure === null ? (
+              <p>この画像は読み取れませんでした。画像を見て選んでください。</p>
+            ) : !measure.usable ? (
+              <p>{UNUSABLE_TEXT[measure.reason ?? "glare"]}画像を見て選んでください。</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <p>
+                  自動の候補を点線で示しています（毛穴の目立ち・赤み。基準は仮の値です）。合っていれば選び、違えば直してください。
+                </p>
+                {openCandidates.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onGrades({ ...grades, [active]: applyCandidates(siteGrades, candidates) })}
+                    style={pill(false, { alignSelf: "flex-start", borderColor: "var(--accent)", fontWeight: 700 })}
+                  >
+                    候補をそのまま使う
+                  </button>
+                )}
+              </div>
+            )}
+            {research && measure && (
+              <p data-testid="analysis-measures" className="mt-2 text-sm text-[var(--dim)]">
+                読み取りの値：毛穴らしい点 {measure.porePct.toFixed(1)}%／まわりより赤い部分{" "}
+                {measure.redPatchPct.toFixed(1)}%／反射 {measure.glarePct.toFixed(0)}%／ピント{" "}
+                {measure.sharpness.toFixed(0)}（{measure.version}）
+              </p>
+            )}
+          </div>
+
+          {items.map((item) => {
+            const value = siteGrades[item.id];
+            return (
+              <div key={item.id} data-testid="analysis-item" data-item={item.id} className="flex flex-col gap-2">
+                <p className="text-lg font-bold text-[var(--heading)]">{item.label}</p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={item.label}>
+                  {item.grades.map((g) => {
+                    const on = value === g.id;
+                    const isCandidate = candidates[item.id] === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        aria-pressed={on}
+                        data-candidate={isCandidate ? "yes" : undefined}
+                        onClick={() => choose(item.id, g.id)}
+                        style={pill(
+                          on,
+                          isCandidate && !on ? { border: "2px dashed var(--accent)", fontWeight: 700 } : undefined,
+                        )}
+                      >
+                        {g.label}
+                        {isCandidate && (
+                          <span style={{ marginLeft: 6, fontSize: 13, fontWeight: 700, opacity: 0.85 }}>候補</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    aria-pressed={value === NOT_EVALUABLE}
+                    onClick={() => choose(item.id, NOT_EVALUABLE)}
+                    style={pill(value === NOT_EVALUABLE, {
+                      fontSize: 15,
+                      ...(value === NOT_EVALUABLE
+                        ? { background: "var(--heading)", borderColor: "var(--heading)" }
+                        : { color: "var(--dim)" }),
+                    })}
+                  >
+                    評価できない
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+
+        <section aria-label="進み具合" className="order-4 flex flex-col gap-3">
+          <p data-testid="analysis-progress" className="text-lg text-[var(--text)]">
+            選んだ項目　{chosen}／{total}
+          </p>
+          <button
+            type="button"
+            disabled
+            className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
+          >
+            次へ：レポート（これから作ります）
+          </button>
+          <button
+            type="button"
+            onClick={onBack}
+            className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+          >
+            画像に戻る
+          </button>
+        </section>
+      </div>
+
+      <div className="contents lg:order-2 lg:block lg:min-h-0">
+        <figure
+          className="order-2 flex flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] lg:h-full"
+          style={{ background: "var(--video-bg, #0f1b2d)" }}
+        >
+          {image ? (
+            <img
+              src={image.previewUrl}
+              alt={`${site.name}の画像`}
+              className="min-h-0 w-full flex-1 object-contain"
+              style={{ maxHeight: "70dvh" }}
+            />
+          ) : (
+            <p className="flex flex-1 items-center justify-center p-8 text-base text-white/75">画像がありません</p>
+          )}
+          <figcaption className="px-4 py-2 text-base font-bold text-white">
+            {site.number}　{site.name}
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  );
+}

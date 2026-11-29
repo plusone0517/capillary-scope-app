@@ -1,12 +1,12 @@
 // 肌・頭皮モード（試作）：撮る場所を案内し、場所ごとに1枚ずつ撮る。
 // 肌は顔の図（Tゾーン・Uゾーン・鼻）、頭皮は一覧（生えぎわ・頭頂部・後頭部）で案内する。
 //
-// 進める順は、画像の読み込み → 解析 → レポート（2026-11-29、ユーザーの方針）。いまは1つめの「画像」まで。
+// 進める順は、画像の読み込み → 解析 → レポート（2026-11-29、ユーザーの方針）。いまは2つめの「解析」まで（SkinAnalysis.tsx）。
 // 撮った画像はまだ記録に保存しない（解析とレポートはこれから作る）。
 // 撮った画像は「画像を保存する」で端末に保存できる（解析の作り込みに使う画像を集めるため）。
 // 肌は、角質のめくれ（乾燥のサイン）が見えなくなるので、オイルを使わずに撮る。
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CaptureControls,
   CaptureIntro,
@@ -14,7 +14,9 @@ import {
   useCapturePanel,
 } from "./CapturePanel";
 import type { CapturedImage } from "./camera";
+import { scalpItems, skinItems, type SiteGrades } from "./examItems";
 import type { SimpleGo } from "./SimpleExam";
+import { AnalysisStep } from "./SkinAnalysis";
 import { SiteList, SkinFaceMap } from "./SkinGuide";
 import { scalpSites } from "./scalpSites";
 import {
@@ -108,6 +110,26 @@ export function SiteExamScreen({
   const [picked, setPicked] = useState<string | null>(null);
   // 大きく見ている画像の場所（一覧の画像を押したとき）。
   const [viewing, setViewing] = useState<string | null>(null);
+  // 進み具合：0＝画像、1＝解析（レポートはこれから）。
+  const [step, setStep] = useState<0 | 1>(0);
+  // 解析で選んだ段階（場所 → 項目 → 段階）。
+  const [grades, setGrades] = useState<Record<string, SiteGrades>>({});
+  const items = kind === "skin" ? skinItems : scalpItems;
+
+  // 画像を入れ替えた場所は、選んだ段階を消す（別の画像の評価を残さない）。
+  const lastUrls = useRef<Record<string, string | undefined>>({});
+  useEffect(() => {
+    const changed = Object.keys({ ...lastUrls.current, ...shots }).filter(
+      (id) => lastUrls.current[id] !== undefined && lastUrls.current[id] !== shots[id]?.previewUrl,
+    );
+    lastUrls.current = Object.fromEntries(Object.entries(shots).map(([id, img]) => [id, img?.previewUrl]));
+    if (changed.length === 0) return;
+    setGrades((prev) => {
+      const next = { ...prev };
+      for (const id of changed) delete next[id];
+      return next;
+    });
+  }, [shots]);
 
   const order = exam.sites.map((s) => s.id);
   const siteById = (id: string) => exam.sites.find((s) => s.id === id)!;
@@ -137,6 +159,12 @@ export function SiteExamScreen({
     onVideoChange: () => {},
   });
 
+  const toAnalysis = () => {
+    cap.stopStream();
+    setStep(1);
+    window.scrollTo({ top: 0 });
+  };
+
   const viewedSite = viewing ? siteById(viewing) : null;
   const viewedImage = viewing ? shots[viewing] : undefined;
 
@@ -144,7 +172,7 @@ export function SiteExamScreen({
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">{exam.title}</h1>
-        <ExamSteps active={0} />
+        <ExamSteps active={step} />
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -154,7 +182,24 @@ export function SiteExamScreen({
         </button>
       </div>
 
-      <div className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6">
+      {step === 1 && (
+        <AnalysisStep
+          kind={kind}
+          sites={exam.sites}
+          shots={shots}
+          items={items}
+          grades={grades}
+          onGrades={setGrades}
+          research={research}
+          onBack={() => setStep(0)}
+        />
+      )}
+
+      {/* 画像の画面は、解析のあいだも残しておく（戻ったときに、撮った画像と設定がそのまま）。 */}
+      <div
+        style={step === 0 ? undefined : { display: "none" }}
+        className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6"
+      >
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-6 lg:overflow-y-auto lg:pr-1">
           <section aria-label="撮る場所" className="order-1 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">1. 画像を読み込む</h2>
@@ -233,10 +278,10 @@ export function SiteExamScreen({
                   </p>
                   <button
                     type="button"
-                    disabled
-                    className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
+                    onClick={toAnalysis}
+                    className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white"
                   >
-                    次へ：解析（これから作ります）
+                    次へ：解析
                   </button>
                 </>
               )}
@@ -315,6 +360,15 @@ export function SiteExamScreen({
             >
               画像を端末に保存する（{done.length}枚）
             </button>
+            {done.length > 0 && done.length < order.length && (
+              <button
+                type="button"
+                onClick={toAnalysis}
+                className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)]"
+              >
+                いまある画像で解析へ進む
+              </button>
+            )}
             <p className="text-base leading-relaxed text-[var(--dim)]">
               試作のため、画像はまだ顧客の記録に保存されません。
               {research && "研究用の項目は、これから追加します。"}
