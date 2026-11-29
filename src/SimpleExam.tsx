@@ -52,7 +52,7 @@ import {
 import { capillaryPatternByCode, capillaryPatterns, patternNumberByCode } from "./patterns";
 
 /** この画面から遷移できる行き先だけに絞った遷移関数。 */
-type SimpleGo = (
+export type SimpleGo = (
   v: { kind: "list" } | { kind: "report"; id: string },
 ) => void;
 

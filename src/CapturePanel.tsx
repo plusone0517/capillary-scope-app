@@ -863,15 +863,18 @@ export function CaptureIntro({
   support,
   className = "",
   id,
+  title = "1. 撮影・画像と動画の取り込み",
 }: {
   support: CapturePanelApi["support"];
   className?: string;
+  /** 見出し。静止画だけを撮る画面（肌の観察）では差し替える。 */
+  title?: string;
   /** ステップ表示からのスクロール先にする場合のアンカーID。 */
   id?: string;
 }) {
   return (
     <div id={id} className={`flex flex-col gap-4 ${className}`}>
-      <h2 className="text-xl font-bold text-[var(--text)]">1. 撮影・画像と動画の取り込み</h2>
+      <h2 className="text-xl font-bold text-[var(--text)]">{title}</h2>
 
       {support.kind === "iphone" && (
         <div
@@ -904,9 +907,18 @@ export function CaptureMediaDisplay({
   cap,
   className = "",
   afterImages,
+  stillOnly = false,
+  fullscreenNote,
+  captureDisabled = false,
 }: {
+  /** 撮影ボタンを押せなくする（撮る場所がもう残っていないとき）。 */
+  captureDisabled?: boolean;
   cap: CapturePanelApi;
   className?: string;
+  /** 静止画だけを撮る画面（肌の観察）。全画面の録画ボタンを出さない。 */
+  stillOnly?: boolean;
+  /** 全画面のとき、撮影ボタンの横に出す一言（いま撮る場所など）。 */
+  fullscreenNote?: string;
   /** 撮った画像の一覧のすぐ下に出すもの（動画からの切り出しの案内など）。 */
   afterImages?: ReactNode;
 }) {
@@ -1212,14 +1224,18 @@ export function CaptureMediaDisplay({
                   )}
                 </div>
                 <p className="truncate text-sm font-medium text-white/90">
-                  画像{images.length}枚
-                  {video ? "・動画1本" : ""}
+                  {fullscreenNote ?? (
+                    <>
+                      画像{images.length}枚
+                      {video ? "・動画1本" : ""}
+                    </>
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 disabled={
-                  !cameraOn || busy || recording || images.length >= MAX_IMAGES
+                  !cameraOn || busy || recording || captureDisabled || images.length >= MAX_IMAGES
                 }
                 onClick={() => void handleCapture()}
                 className="min-h-[4.5rem] shrink-0 rounded-full bg-[var(--accent)] px-7 text-xl font-bold text-white shadow-lg disabled:cursor-not-allowed disabled:opacity-40"
@@ -1234,7 +1250,7 @@ export function CaptureMediaDisplay({
                 >
                   ■ 止める {recordElapsed.toFixed(0)}秒
                 </button>
-              ) : recorderOk && !video ? (
+              ) : recorderOk && !video && !stillOnly ? (
                 <button
                   type="button"
                   disabled={!cameraOn || busy}
@@ -1339,9 +1355,18 @@ export function CaptureMediaDisplay({
 export function CaptureControls({
   cap,
   className = "",
+  stillOnly = false,
+  captureLabel,
+  captureDisabled = false,
 }: {
+  /** 撮影ボタンを押せなくする（撮る場所がもう残っていないとき）。 */
+  captureDisabled?: boolean;
   cap: CapturePanelApi;
   className?: string;
+  /** 静止画だけを撮る画面（肌の観察）。動画の録画・取り込みを出さない。 */
+  stillOnly?: boolean;
+  /** 撮影ボタンの文字。渡したときは「あと◯枚」を出さない。 */
+  captureLabel?: string;
 }) {
   const {
     images,
@@ -1722,15 +1747,16 @@ export function CaptureControls({
 
           <button
             type="button"
-            disabled={!cameraOn || busy || recording || images.length >= MAX_IMAGES}
+            disabled={!cameraOn || busy || recording || captureDisabled || images.length >= MAX_IMAGES}
             onClick={() => void handleCapture()}
             className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             {images.length >= MAX_IMAGES
               ? `撮影は最大${MAX_IMAGES}枚までです`
-              : `この画面を撮影する（あと${MAX_IMAGES - images.length}枚）`}
+              : (captureLabel ?? `この画面を撮影する（あと${MAX_IMAGES - images.length}枚）`)}
           </button>
 
+          {!stillOnly && (
           <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
             <h3 className="text-lg font-bold text-[var(--text)]">
               動画の撮影（血流速度の計測用・任意）
@@ -1770,9 +1796,11 @@ export function CaptureControls({
               </p>
             )}
           </div>
+          )}
         </>
       )}
 
+      {!stillOnly && (
       <div className="flex flex-col gap-2">
         <button
           type="button"
@@ -1794,6 +1822,7 @@ export function CaptureControls({
           onChange={(e) => void handleVideoFile(e.target.files?.[0] ?? null)}
         />
       </div>
+      )}
 
       {video && (
         <div className="flex flex-col gap-2 lg:hidden">
@@ -1835,7 +1864,9 @@ export function CaptureControls({
           画像ファイルから取り込む
         </button>
         <p className="text-base text-[var(--dim)]">
-          スコープの専用ソフトで保存した画像も、ここから取り込めます（最大{MAX_IMAGES}枚まで）。
+          {stillOnly
+            ? "スコープの専用ソフトで保存した画像も、ここから取り込めます。"
+            : `スコープの専用ソフトで保存した画像も、ここから取り込めます（最大${MAX_IMAGES}枚まで）。`}
         </p>
         <input
           ref={fileInputRef}

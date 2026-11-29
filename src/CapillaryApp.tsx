@@ -22,6 +22,7 @@ import {
 import { CompareScreen } from "./CompareView";
 import { FlowMeasure } from "./FlowMeasure";
 import { SimpleNewScreen } from "./SimpleExam";
+import { SkinNewScreen } from "./SkinExam";
 import { TrialDataScreen } from "./TrialData";
 import { useVideoStill, VideoStillNote } from "./VideoStill";
 import { FindingsForm, emptyFindings, type FindingsState } from "./FindingsForm";
@@ -76,7 +77,7 @@ type View =
  *   試験データ・CSV など、従来の詳細な機能をすべて使う。
  * 旧「試験モード」はこの2モード制に置き換えた（ONだった端末は研究用へ移行）。
  */
-export type AppMode = "simple" | "research";
+export type AppMode = "simple" | "research" | "skin";
 
 const MODE_KEY = "capillary-app:mode";
 /** 旧・試験モードの設定キー（移行の読み取り専用）。 */
@@ -85,7 +86,7 @@ const LEGACY_TRIAL_MODE_KEY = "capillary-app:trial-mode";
 function loadMode(): AppMode {
   try {
     const saved = window.localStorage.getItem(MODE_KEY);
-    if (saved === "simple" || saved === "research") return saved;
+    if (saved === "simple" || saved === "research" || saved === "skin") return saved;
     // 移行：旧・試験モードが ON だった端末は研究用モードにする。
     if (window.localStorage.getItem(LEGACY_TRIAL_MODE_KEY) === "on") {
       return "research";
@@ -107,6 +108,8 @@ function ModeToggle({
   const options: { value: AppMode; label: string }[] = [
     { value: "simple", label: "一般検査" },
     { value: "research", label: "研究用" },
+    // 肌モードは試作（撮る場所の案内まで）。解析とレポートはこれから作る。
+    { value: "skin", label: "肌（試作）" },
   ];
   return (
     <div
@@ -1671,7 +1674,9 @@ export function CapillaryApp() {
       >
         {view.kind === "list" && <ListScreen go={go} mode={mode} />}
         {view.kind === "new" &&
-          (mode === "simple" ? (
+          (mode === "skin" ? (
+            <SkinNewScreen go={go} />
+          ) : mode === "simple" ? (
             <SimpleNewScreen go={go} customerId={view.customerId} />
           ) : (
             <NewScreen go={go} customerId={view.customerId} />
