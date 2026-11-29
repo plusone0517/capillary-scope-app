@@ -12,7 +12,7 @@ import {
   type CreateObservationArgs,
   type UpdateObservationArgs,
 } from "./api";
-import { useAuth } from "./auth/AuthGate";
+import { logout, useAuth } from "./auth/AuthGate";
 import { ManageScreen, setSelfUid } from "./ManageScreen";
 import {
   CaptureControls,
@@ -141,6 +141,7 @@ const NAV_ICONS = {
       <path d="M12 8v8M8 12h8" />
     </>
   ),
+  logout: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" />,
   manage: (
     <>
       <circle cx="12" cy="12" r="3" />
@@ -227,7 +228,12 @@ function AppNav({
   onTargetChange,
   wide,
   canManage,
+  userName,
+  userEmail,
 }: {
+  /** ログイン中のスタッフ（右端に出す）。 */
+  userName: string;
+  userEmail: string;
   /** 管理の画面（サロン・スタッフ）を出すか。管理者と、サロンの責任者。 */
   canManage: boolean;
   view: View;
@@ -252,13 +258,18 @@ function AppNav({
     </button>
   );
   return (
-    <div className="sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--surface)]/95 shadow-[0_1px_8px_rgba(11,37,69,0.08)] backdrop-blur">
+    <div
+      className="sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--surface)]/95 shadow-[0_1px_8px_rgba(11,37,69,0.08)] backdrop-blur"
+      style={{ borderTop: "4px solid var(--heading)" }}
+    >
       <div
-        className={`mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-6 ${
-          wide ? "max-w-[1680px]" : "max-w-6xl"
-        }`}
+        className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-6"
       >
-        <div className="order-1">
+        <div className="order-1 flex items-center gap-3">
+          <span className="nav-brand" title="毛細血管 観察・記録システム">
+            <LogoMark size={30} />
+            <span className="nav-brand-name">観察・記録</span>
+          </span>
           <Segment label="観察の対象" value={target} options={TARGET_OPTIONS} onChange={onTargetChange} tone="accent" />
         </div>
         <nav
@@ -271,8 +282,21 @@ function AppNav({
           {item("new", "新しい観察", "new", view.kind === "new")}
           {canManage && item("manage", "管理", "manage", view.kind === "manage")}
         </nav>
-        <div className="order-2 ml-auto shrink-0 lg:order-3">
+        <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-3">
           <Segment label="モード" value={mode} options={MODE_OPTIONS} onChange={onModeChange} tone="outline" />
+          <span className="nav-user" title={userEmail}>
+            {userName}
+          </span>
+          <button
+            type="button"
+            className="nav-btn nav-logout"
+            aria-label="ログアウト"
+            title={userName ? `${userName}（${userEmail}）をログアウト` : "ログアウト"}
+            onClick={() => void logout()}
+          >
+            <Icon name="logout" />
+            <span className="nav-logout-label">ログアウト</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1754,6 +1778,8 @@ export function CapillaryApp() {
         onTargetChange={changeTarget}
         wide={wideView}
         canManage={myRole === "admin" || myRole === "manager"}
+        userName={authNow.status === "ready" ? (authNow.staff.displayName ?? "") : ""}
+        userEmail={authNow.status === "ready" ? (authNow.staff.email ?? "") : ""}
       />
       <main
         className={`mx-auto w-full px-4 pb-10 pt-4 sm:px-6 ${wideView ? "max-w-[1680px]" : "max-w-6xl"}`}

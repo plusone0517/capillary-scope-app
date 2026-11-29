@@ -388,3 +388,66 @@ input[type="date"] {
     display: none;
   }
 }
+/* いちばん上のバー（2026-11-29、ユーザーの指示「一番うえで」）：ロゴ・対象・メニュー・モード・ログアウトを1本にまとめた。
+   上の細い線がネイビー、下に操作の青の線。 */
+.nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  color: var(--heading);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.nav-brand-name,
+.nav-user {
+  display: none;
+}
+.nav-user {
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--dim);
+  margin-left: 6px;
+}
+.nav-logout {
+  color: var(--dim);
+}
+@media (min-width: 1440px) {
+  .nav-brand-name {
+    display: inline;
+  }
+}
+@media (min-width: 1600px) {
+  .nav-user {
+    display: inline;
+  }
+}
+/* せまい画面では、ログアウトは絵だけにする。ロゴも外す。 */
+@media (max-width: 640px) {
+  .nav-logout {
+    padding: 0 11px;
+  }
+  .nav-logout-label {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .nav-brand {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .nav-btn {
+    padding: 0 7px;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+  .nav-group {
+    gap: 3px;
+  }
+}
