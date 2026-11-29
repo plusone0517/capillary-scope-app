@@ -286,3 +286,105 @@ input[type="date"] {
   appearance: none;
   display: block;
 }
+
+/* ---------- 上のメニューのボタン（2026-11-29、ユーザーの指示「かっこよく、独立したボタン設計に」） ----------
+   1つずつ独立したボタン。白い面に細い枠と浅い影、押せるものは指を乗せると少し浮く。
+   選んでいるボタンは色で塗る：対象（血管・肌・頭皮）＝操作の青、メニュー＝ネイビー、モード＝ネイビーの枠。 */
+.nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(11, 37, 69, 0.06), 0 2px 6px rgba(11, 37, 69, 0.05);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.nav-btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.nav-btn:hover:not([data-on="true"]) {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(11, 37, 69, 0.08), 0 6px 14px rgba(11, 37, 69, 0.08);
+}
+.nav-btn:active {
+  transform: translateY(0);
+}
+.nav-btn[data-on="true"] svg {
+  opacity: 1;
+}
+.nav-btn[data-tone="accent"][data-on="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(29, 95, 168, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.nav-btn[data-tone="navy"][data-on="true"] {
+  background: var(--heading);
+  border-color: var(--heading);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(11, 37, 69, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.nav-btn[data-tone="outline"][data-on="true"] {
+  background: var(--accent-bg);
+  border: 2px solid var(--heading);
+  color: var(--heading);
+  box-shadow: none;
+}
+.nav-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+@media (max-width: 480px) {
+  .nav-btn {
+    padding: 0 11px;
+    gap: 5px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+  .nav-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .nav-group {
+    gap: 4px;
+  }
+  /* せまい画面では、対象とモードのボタンの絵を外して1段に収める。 */
+  .nav-group[data-compact] .nav-btn svg {
+    display: none;
+  }
+}
+/* 2段のとき（1024px未満）、下の段のメニューは横幅いっぱいに均等に並べる。 */
+@media (max-width: 1023px) {
+  .nav-group[data-fill] .nav-btn {
+    flex: 1 1 0;
+  }
+}
+/* とてもせまい画面では、メニューの絵も外して1段に収める。 */
+@media (max-width: 400px) {
+  .nav-btn {
+    padding: 0 9px;
+  }
+  .nav-group[data-fill] .nav-btn svg {
+    display: none;
+  }
+}

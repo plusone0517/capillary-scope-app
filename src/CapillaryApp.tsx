@@ -117,38 +117,78 @@ function loadTarget(): AppTarget {
   return "capillary";
 }
 
-const TARGET_OPTIONS: { value: AppTarget; label: string }[] = [
-  { value: "capillary", label: "血管" },
-  { value: "skin", label: "肌" },
-  { value: "scalp", label: "頭皮" },
+/** 上のメニューのボタンの絵（線だけの小さな絵。文字の前に置く）。 */
+const NAV_ICONS = {
+  // 毛細血管のループ（ヘアピンの形）。
+  capillary: <path d="M7 21V10a5 5 0 0 1 10 0v11M11 21v-9.5a1 1 0 0 1 2 0V21" />,
+  skin: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.5 10h.01M15.5 10h.01M9 15c1.7 1.3 4.3 1.3 6 0" />
+    </>
+  ),
+  scalp: <path d="M4 15a8 8 0 0 1 16 0M8 15V9M12 15V7M16 15V9M4 19h16" />,
+  list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  customers: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+  new: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8M8 12h8" />
+    </>
+  ),
+  manage: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" />
+    </>
+  ),
+  simple: <path d="M5 12l4.5 4.5L19 7" />,
+  research: <path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3M7.5 15h9" />,
+} as const;
+
+type NavIcon = keyof typeof NAV_ICONS;
+
+function Icon({ name }: { name: NavIcon }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      {NAV_ICONS[name]}
+    </svg>
+  );
+}
+
+const TARGET_OPTIONS: { value: AppTarget; label: string; icon: NavIcon }[] = [
+  { value: "capillary", label: "血管", icon: "capillary" },
+  { value: "skin", label: "肌", icon: "skin" },
+  { value: "scalp", label: "頭皮", icon: "scalp" },
 ];
 
-const MODE_OPTIONS: { value: AppMode; label: string }[] = [
-  { value: "simple", label: "一般" },
-  { value: "research", label: "研究" },
+const MODE_OPTIONS: { value: AppMode; label: string; icon: NavIcon }[] = [
+  { value: "simple", label: "一般", icon: "simple" },
+  { value: "research", label: "研究", icon: "research" },
 ];
 
-/** 横に並べた切り替え（対象・モードで共通）。ナビに置く。 */
+/** 横に並べた切り替え（対象・モードで共通）。1つずつ独立したボタンにする。 */
 function Segment<T extends string>({
   label,
   value,
   options,
   onChange,
-  activeColor,
+  tone,
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; icon: NavIcon }[];
   onChange: (next: T) => void;
-  /** 選んでいるボタンの色。対象は操作の青、モードは基調のネイビーにして見分ける。 */
-  activeColor: string;
+  /** 選んでいるボタンの見せ方。対象は操作の青で塗り、モードはネイビーの枠にして、メニューと見分ける。 */
+  tone: "accent" | "outline";
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex shrink-0 items-center rounded-full border-2 border-[var(--border)] bg-[var(--surface)] p-0.5"
-    >
+    <div role="group" aria-label={label} className="nav-group" data-compact="">
       {options.map((opt) => {
         const active = value === opt.value;
         return (
@@ -156,14 +196,12 @@ function Segment<T extends string>({
             key={opt.value}
             type="button"
             aria-pressed={active}
+            data-on={active}
+            data-tone={tone}
             onClick={() => onChange(opt.value)}
-            // 余白はインラインで決める（styles.css の button の指定は Tailwind のクラスより強い）。
-            // せまい画面で、対象とモードが1段に並ぶ幅にしてある。
-            style={{ padding: "0 14px", ...(active ? { background: activeColor, color: "#ffffff" } : {}) }}
-            className={`min-h-11 whitespace-nowrap rounded-full text-base font-bold ${
-              active ? "" : "text-[var(--dim)] hover:bg-[var(--paper)]"
-            }`}
+            className="nav-btn"
           >
+            <Icon name={opt.icon} />
             {opt.label}
           </button>
         );
@@ -177,7 +215,8 @@ function Segment<T extends string>({
 /**
  * 全画面共通のナビ（画面上部に追随）。対象（血管・肌・頭皮）の切り替え、
  * 主要メニューと現在地、モード（一般・研究）の切り替えをここに集約する。
- * 幅のせまい画面では2段：上に対象とモード、下に主要メニュー。
+ * 幅のせまい画面（1024px未満）では2段：上に対象とモード、下に主要メニュー。
+ * ボタンは1つずつ独立した形（styles.css の .nav-btn）。
  */
 function AppNav({
   view,
@@ -199,77 +238,41 @@ function AppNav({
   onTargetChange: (next: AppTarget) => void;
   wide: boolean;
 }) {
-  const itemClass = (active: boolean) =>
-    `min-h-11 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-bold sm:px-4 sm:text-base ${
-      active
-        ? "bg-[var(--accent)] text-white"
-        : "text-[var(--text)] hover:bg-[var(--paper)]"
-    }`;
+  const item = (kind: View["kind"], label: string, icon: NavIcon, active: boolean) => (
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      data-on={active}
+      data-tone="navy"
+      onClick={() => go({ kind } as View)}
+      className="nav-btn"
+    >
+      <Icon name={icon} />
+      {label}
+    </button>
+  );
   return (
     <div className="sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--surface)]/95 shadow-[0_1px_8px_rgba(11,37,69,0.08)] backdrop-blur">
       <div
-        className={`mx-auto flex min-h-14 w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 sm:px-6 ${
+        className={`mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-6 ${
           wide ? "max-w-[1680px]" : "max-w-6xl"
         }`}
       >
         <div className="order-1">
-          <Segment
-            label="観察の対象"
-            value={target}
-            options={TARGET_OPTIONS}
-            onChange={onTargetChange}
-            activeColor="var(--accent)"
-          />
+          <Segment label="観察の対象" value={target} options={TARGET_OPTIONS} onChange={onTargetChange} tone="accent" />
         </div>
         <nav
           aria-label="主要メニュー"
-          className="order-3 flex w-full items-center gap-1.5 sm:order-2 sm:w-auto sm:gap-2 sm:border-l sm:border-[var(--border)] sm:pl-3"
+          data-fill=""
+          className="nav-group order-3 w-full lg:order-2 lg:w-auto lg:border-l lg:border-[var(--border)] lg:pl-3"
         >
-          <button
-            type="button"
-            aria-current={view.kind === "list" ? "page" : undefined}
-            onClick={() => go({ kind: "list" })}
-            className={itemClass(view.kind === "list")}
-          >
-            一覧
-          </button>
-          <button
-            type="button"
-            aria-current={
-              view.kind === "customers" || view.kind === "customer" ? "page" : undefined
-            }
-            onClick={() => go({ kind: "customers" })}
-            className={itemClass(view.kind === "customers" || view.kind === "customer")}
-          >
-            顧客
-          </button>
-          <button
-            type="button"
-            aria-current={view.kind === "new" ? "page" : undefined}
-            onClick={() => go({ kind: "new" })}
-            className={itemClass(view.kind === "new")}
-          >
-            新しい観察
-          </button>
-          {canManage && (
-            <button
-              type="button"
-              aria-current={view.kind === "manage" ? "page" : undefined}
-              onClick={() => go({ kind: "manage" })}
-              className={itemClass(view.kind === "manage")}
-            >
-              管理
-            </button>
-          )}
+          {item("list", "一覧", "list", view.kind === "list")}
+          {item("customers", "顧客", "customers", view.kind === "customers" || view.kind === "customer")}
+          {item("new", "新しい観察", "new", view.kind === "new")}
+          {canManage && item("manage", "管理", "manage", view.kind === "manage")}
         </nav>
-        <div className="order-2 ml-auto shrink-0 sm:order-3">
-          <Segment
-            label="モード"
-            value={mode}
-            options={MODE_OPTIONS}
-            onChange={onModeChange}
-            activeColor="var(--heading)"
-          />
+        <div className="order-2 ml-auto shrink-0 lg:order-3">
+          <Segment label="モード" value={mode} options={MODE_OPTIONS} onChange={onModeChange} tone="outline" />
         </div>
       </div>
     </div>
