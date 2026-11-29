@@ -1,7 +1,8 @@
 // 肌・頭皮モード（試作）：撮る場所を案内し、場所ごとに1枚ずつ撮る。
 // 肌は顔の図（Tゾーン・Uゾーン・鼻）、頭皮は一覧（生えぎわ・頭頂部・後頭部）で案内する。
 //
-// いまは撮影の案内までの試作で、撮った画像はまだ保存しない（解析とレポートはこれから作る）。
+// 進める順は、画像の読み込み → 解析 → レポート（2026-11-29、ユーザーの方針）。いまは1つめの「画像」まで。
+// 撮った画像はまだ記録に保存しない（解析とレポートはこれから作る）。
 // 撮った画像は「画像を保存する」で端末に保存できる（解析の作り込みに使う画像を集めるため）。
 // 肌は、角質のめくれ（乾燥のサイン）が見えなくなるので、オイルを使わずに撮る。
 
@@ -105,6 +106,8 @@ export function SiteExamScreen({
   const [shots, setShots] = useState<Partial<Record<string, CapturedImage>>>({});
   // 丸や「撮り直す」で選んだ場所（選んでいなければ、まだ撮っていない最初の場所）。
   const [picked, setPicked] = useState<string | null>(null);
+  // 大きく見ている画像の場所（一覧の画像を押したとき）。
+  const [viewing, setViewing] = useState<string | null>(null);
 
   const order = exam.sites.map((s) => s.id);
   const siteById = (id: string) => exam.sites.find((s) => s.id === id)!;
@@ -134,10 +137,14 @@ export function SiteExamScreen({
     onVideoChange: () => {},
   });
 
+  const viewedSite = viewing ? siteById(viewing) : null;
+  const viewedImage = viewing ? shots[viewing] : undefined;
+
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">{exam.title}</h1>
+        <ExamSteps active={0} />
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -149,33 +156,28 @@ export function SiteExamScreen({
 
       <div className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-6 lg:overflow-y-auto lg:pr-1">
-          <p className="order-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-4 py-3 text-base leading-relaxed text-[var(--text)]">
-            試作です。撮った画像はまだ記録に保存されません（「画像を保存する」で、この端末に保存できます）。
-            {research && "研究用の項目は、これから追加します。"}
-          </p>
-
-          <section aria-label="撮る場所" className="order-2 flex flex-col gap-3">
-            <h2 className="text-xl font-bold text-[var(--text)]">1. 撮る場所</h2>
+          <section aria-label="撮る場所" className="order-1 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-[var(--text)]">1. 画像を読み込む</h2>
             {kind === "skin" ? (
               <>
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="顔の図">
-              <span className="text-base text-[var(--dim)]">顔の図：</span>
-              {(Object.keys(skinFaceLabels) as SkinFace[]).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={face === f}
-                  style={choiceButton(face === f)}
-                  onClick={() => {
-                    setFace(f);
-                    saveChoice(FACE_KEY, f);
-                  }}
-                >
-                  {skinFaceLabels[f]}
-                </button>
-              ))}
-            </div>
-            <SkinFaceMap
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="顔の図">
+                  <span className="text-base text-[var(--dim)]">顔の図：</span>
+                  {(Object.keys(skinFaceLabels) as SkinFace[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={face === f}
+                      style={choiceButton(face === f)}
+                      onClick={() => {
+                        setFace(f);
+                        saveChoice(FACE_KEY, f);
+                      }}
+                    >
+                      {skinFaceLabels[f]}
+                    </button>
+                  ))}
+                </div>
+                <SkinFaceMap
                   face={face}
                   order={order as SkinSiteId[]}
                   current={current as SkinSiteId | null}
@@ -188,39 +190,63 @@ export function SiteExamScreen({
             )}
             <div
               data-testid="skin-current"
-              className="rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3"
+              className="flex flex-col gap-2 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3"
             >
               {currentSite ? (
                 <>
                   <p className="text-xl font-bold text-[var(--heading)]">
-                    {currentSite.number}　{currentSite.name}　を撮ります
+                    {currentSite.number}　{currentSite.name}
                   </p>
-                  <p className="text-lg leading-relaxed text-[var(--text)]">
-                    {exam.howTo(currentSite)}
-                  </p>
+                  <p className="text-lg leading-relaxed text-[var(--text)]">{exam.howTo(currentSite)}</p>
                   <p className="text-base text-[var(--dim)]">ここで見るもの：{currentSite.looksAt}</p>
-                  <p className="mt-1 text-base text-[var(--dim)]">
-                    映像が合ったら、下の「{currentSite.name}を撮影する」を押します。
-                  </p>
+                  {cap.cameraOn ? (
+                    <button
+                      type="button"
+                      disabled={cap.busy}
+                      onClick={() => void cap.handleCapture()}
+                      className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:opacity-40"
+                    >
+                      {currentSite.name}を撮影する
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void cap.startStream(cap.deviceId)}
+                      className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white"
+                    >
+                      カメラを開始
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={cap.busy}
+                    onClick={() => cap.fileInputRef.current?.click()}
+                    className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)] disabled:opacity-40"
+                  >
+                    画像ファイルから読み込む
+                  </button>
                 </>
               ) : (
-                <p className="text-xl font-bold text-[var(--heading)]">
-                  {order.length}か所を撮り終えました
-                </p>
+                <>
+                  <p className="text-xl font-bold text-[var(--heading)]">
+                    {order.length}か所の画像がそろいました
+                  </p>
+                  <button
+                    type="button"
+                    disabled
+                    className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
+                  >
+                    次へ：解析（これから作ります）
+                  </button>
+                </>
               )}
             </div>
           </section>
 
-          <CaptureIntro support={cap.support} className="order-3" title="2. 撮影" />
-          <CaptureControls
-            cap={cap}
-            className="order-5"
-            stillOnly
-            captureLabel={currentSite ? `${currentSite.name}を撮影する` : "すべて撮り終えました"}
-            captureDisabled={!currentSite}
-          />
-          <section aria-label="撮った画像" className="order-6 flex flex-col gap-3">
-            <h2 className="text-xl font-bold text-[var(--text)]">3. 撮った画像</h2>
+          <section aria-label="読み込んだ画像" className="order-3 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-[var(--text)]">
+              読み込んだ画像（{done.length}／{order.length}）
+            </h2>
             <ul className="flex flex-col gap-2">
               {order.map((id) => {
                 const site = siteById(id);
@@ -232,11 +258,18 @@ export function SiteExamScreen({
                     className="flex items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-2"
                   >
                     {img ? (
-                      <img
-                        src={img.previewUrl}
-                        alt={`${site.name}の画像`}
-                        className="h-16 w-24 shrink-0 rounded object-cover"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setViewing(id)}
+                        aria-label={`${site.name}の画像を大きく見る`}
+                        style={{ padding: 0, minHeight: 0, border: "none", background: "none", flexShrink: 0 }}
+                      >
+                        <img
+                          src={img.previewUrl}
+                          alt={`${site.name}の画像`}
+                          className="h-16 w-24 rounded object-cover"
+                        />
+                      </button>
                     ) : (
                       <span className="flex h-16 w-24 shrink-0 items-center justify-center rounded bg-[var(--paper)] text-sm text-[var(--dim)]">
                         まだ
@@ -278,23 +311,134 @@ export function SiteExamScreen({
                   if (img) download(exam.filePrefix, siteById(id), img);
                 }
               }}
-              className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
+              className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)] disabled:opacity-40"
             >
-              画像を保存する（{done.length}枚）
+              画像を端末に保存する（{done.length}枚）
             </button>
+            <p className="text-base leading-relaxed text-[var(--dim)]">
+              試作のため、画像はまだ顧客の記録に保存されません。
+              {research && "研究用の項目は、これから追加します。"}
+            </p>
           </section>
 
+          <CaptureIntro support={cap.support} className="order-4" title="カメラの設定" />
+          <CaptureControls
+            cap={cap}
+            className="order-5"
+            stillOnly
+            hideMainActions
+            captureDisabled={!currentSite}
+          />
         </div>
         <div className="contents lg:order-2 lg:block lg:min-h-0">
           <CaptureMediaDisplay
             cap={cap}
-            className="order-4 lg:h-full"
+            className="order-2 lg:h-full"
             stillOnly
-            fullscreenNote={currentSite ? `${currentSite.number}　${currentSite.name}` : "すべて撮り終えました"}
+            fullscreenNote={currentSite ? `${currentSite.number}　${currentSite.name}` : `${order.length}か所の画像がそろいました`}
             captureDisabled={!currentSite}
           />
         </div>
       </div>
+
+      {viewedSite && viewedImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${viewedSite.name}の画像`}
+          onClick={() => setViewing(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 100,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+            padding: 16,
+            background: "rgba(11,37,69,0.92)",
+          }}
+        >
+          <img
+            src={viewedImage.previewUrl}
+            alt={`${viewedSite.name}の画像（大きい表示）`}
+            style={{ maxWidth: "100%", maxHeight: "calc(100dvh - 120px)", objectFit: "contain", borderRadius: 8 }}
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <p style={{ color: "#ffffff", fontSize: 20, fontWeight: 700 }}>
+              {viewedSite.number}　{viewedSite.name}
+            </p>
+            <button
+              type="button"
+              onClick={() => setViewing(null)}
+              style={{ ...choiceButton(false), minHeight: 48 }}
+            >
+              閉じる
+            </button>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** 進み具合：画像 → 解析 → レポート（2026-11-29、ユーザーの方針「画像読み込み、解析、レポートの順に」）。 */
+function ExamSteps({ active }: { active: number }) {
+  const steps = ["画像", "解析", "レポート"];
+  return (
+    <ol aria-label="進み具合" className="flex items-center gap-1 sm:gap-2">
+      {steps.map((label, i) => {
+        const isActive = i === active;
+        const isDone = i < active;
+        return (
+          <li
+            key={label}
+            aria-current={isActive ? "step" : undefined}
+            className="flex items-center gap-1 sm:gap-2"
+          >
+            <span
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                minHeight: 40,
+                padding: "0 12px",
+                borderRadius: 9999,
+                whiteSpace: "nowrap",
+                fontSize: 16,
+                fontWeight: 700,
+                background: isActive ? "var(--accent)" : "transparent",
+                color: isActive ? "#ffffff" : "var(--dim)",
+              }}
+            >
+              <span
+                aria-hidden
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 26,
+                  height: 26,
+                  borderRadius: 9999,
+                  fontSize: 14,
+                  background: isActive ? "#ffffff" : isDone ? "var(--accent)" : "transparent",
+                  color: isActive ? "var(--accent-strong)" : isDone ? "#ffffff" : "var(--dim)",
+                  border: isActive || isDone ? "none" : "2px solid var(--border-strong)",
+                }}
+              >
+                {isDone ? "✓" : i + 1}
+              </span>
+              {label}
+            </span>
+            {i < steps.length - 1 && (
+              <span aria-hidden className="text-[var(--dim)]">
+                ›
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

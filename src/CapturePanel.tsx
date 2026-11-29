@@ -1174,7 +1174,9 @@ export function CaptureMediaDisplay({
           />
           {!cameraOn && (
             <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-base text-white/75">
-              カメラは停止中です（下の「カメラを開始」で映像が出ます）
+              {stillOnly
+                ? "カメラは停止中です（「カメラを開始」で映像が出ます）"
+                : "カメラは停止中です（下の「カメラを開始」で映像が出ます）"}
             </p>
           )}
           {recording && (
@@ -1358,7 +1360,10 @@ export function CaptureControls({
   stillOnly = false,
   captureLabel,
   captureDisabled = false,
+  hideMainActions = false,
 }: {
+  /** 撮影ボタンと「画像ファイルから取り込む」を出さない（肌・頭皮の画面は、撮る場所の案内の中に同じボタンを置く）。 */
+  hideMainActions?: boolean;
   /** 撮影ボタンを押せなくする（撮る場所がもう残っていないとき）。 */
   captureDisabled?: boolean;
   cap: CapturePanelApi;
@@ -1745,6 +1750,7 @@ export function CaptureControls({
             </div>
           )}
 
+          {!hideMainActions && (
           <button
             type="button"
             disabled={!cameraOn || busy || recording || captureDisabled || images.length >= MAX_IMAGES}
@@ -1755,6 +1761,7 @@ export function CaptureControls({
               ? `撮影は最大${MAX_IMAGES}枚までです`
               : (captureLabel ?? `この画面を撮影する（あと${MAX_IMAGES - images.length}枚）`)}
           </button>
+          )}
 
           {!stillOnly && (
           <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
@@ -1855,6 +1862,8 @@ export function CaptureControls({
       )}
 
       <div className="flex flex-col gap-2">
+        {!hideMainActions && (
+          <>
         <button
           type="button"
           disabled={busy}
@@ -1868,6 +1877,8 @@ export function CaptureControls({
             ? "スコープの専用ソフトで保存した画像も、ここから取り込めます。"
             : `スコープの専用ソフトで保存した画像も、ここから取り込めます（最大${MAX_IMAGES}枚まで）。`}
         </p>
+          </>
+        )}
         <input
           ref={fileInputRef}
           type="file"
