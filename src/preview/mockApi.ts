@@ -314,9 +314,9 @@ const siteExams: SiteExamRecord[] = [
     observedAt: "2026-10-20T10:00:00.000Z",
     guideVersion: "site-guide-2026-11-29",
     sites: [
-      { siteId: "t_zone", imageUrl: samplePatch("#d9b8b0"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" }, ai: null },
-      { siteId: "u_zone", imageUrl: samplePatch("#e0c2b8"), grades: { texture: "high", pores: "low", redness: "mid", dryness: "high" }, ai: null },
-      { siteId: "nose", imageUrl: samplePatch("#d4b0a8"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" }, ai: null },
+      { siteId: "t_zone", imageUrl: samplePatch("#d9b8b0"), grades: { texture: "c", pores: "e", redness: "b", dryness: "b" }, ai: null },
+      { siteId: "u_zone", imageUrl: samplePatch("#e0c2b8"), grades: { texture: "e", pores: "b", redness: "d", dryness: "e" }, ai: null },
+      { siteId: "nose", imageUrl: samplePatch("#d4b0a8"), grades: { texture: "c", pores: "f", redness: "b", dryness: "b" }, ai: null },
     ],
     comment: null,
   },
@@ -612,15 +612,15 @@ export const api: typeof RealApi = {
       items:
         args.target === "skin"
           ? [
-              { item: "texture", grade: "mid", reason: "溝の間隔がところどころ広く、三角形の模様がやや不ぞろいに見えます。" },
-              { item: "pores", grade: "mid", reason: "暗い点が全体に散らばって見えます。" },
-              { item: "redness", grade: "low", reason: "まわりより赤い部分は見当たりません。" },
+              { item: "texture", grade: "c", reason: "溝の間隔がところどころ広く、三角形の模様がやや不ぞろいに見えます。" },
+              { item: "pores", grade: "d", reason: "暗い点が全体に散らばって見えます。" },
+              { item: "redness", grade: "a", reason: "まわりより赤い部分は見当たりません。" },
               { item: "dryness", grade: "na", reason: "反射があり、細かい皮むけは判断できません。" },
             ]
           : [
-              { item: "hair_count", grade: "mid", reason: "1つの毛穴から1〜2本出ています。" },
-              { item: "hair_width", grade: "low", reason: "細い毛が多く見えます。" },
-              { item: "hair_variation", grade: "mid", reason: "太い毛と細い毛が混ざっています。" },
+              { item: "hair_count", grade: "c", reason: "1つの毛穴から1〜2本出ています。" },
+              { item: "hair_width", grade: "e", reason: "細い毛が多く見えます。" },
+              { item: "hair_variation", grade: "d", reason: "太い毛と細い毛が混ざっています。" },
               { item: "scalp_color", grade: "pale", reason: "頭皮は白っぽく見えます。" },
             ],
     };

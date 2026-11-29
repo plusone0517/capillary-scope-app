@@ -307,6 +307,9 @@ export function AnalysisStep({
                           isCandidate && !on ? { border: "2px dashed var(--accent)", fontWeight: 700 } : undefined,
                         )}
                       >
+                        {g.letter && (
+                          <span style={{ fontSize: 20, fontWeight: 700, marginRight: 6 }}>{g.letter}</span>
+                        )}
                         {g.label}
                         {isCandidate && (
                           <span style={{ marginLeft: 6, fontSize: 13, fontWeight: 700, opacity: 0.85 }}>候補</span>

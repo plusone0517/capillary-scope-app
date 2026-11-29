@@ -9,12 +9,12 @@ describe("前回との比較（肌・頭皮）", () => {
     const [t] = compareSites({
       sites: [skinSites[0]!],
       items: skinItems,
-      before: { t_zone: { texture: "mid", pores: "high", redness: "low", dryness: "low" } },
-      after: { t_zone: { texture: "mid", pores: "mid", redness: "low", dryness: "mid" } },
+      before: { t_zone: { texture: "c", pores: "e", redness: "a", dryness: "a" } },
+      after: { t_zone: { texture: "c", pores: "d", redness: "a", dryness: "d" } },
     });
     expect(t!.changes).toEqual([
-      { itemLabel: "毛穴の目立ち", before: "目立つ", after: "やや目立つ" },
-      { itemLabel: "乾燥のサイン", before: "ない", after: "少しある" },
+      { itemLabel: "毛穴の目立ち", before: "E（目立つ）", after: "D（やや目立つ）" },
+      { itemLabel: "乾燥のサイン", before: "A（ない）", after: "D（少しある）" },
     ]);
     expect(t!.sameCount).toBe(2);
   });
@@ -23,8 +23,8 @@ describe("前回との比較（肌・頭皮）", () => {
     const [t, u] = compareSites({
       sites: [skinSites[0]!, skinSites[1]!],
       items: skinItems,
-      before: { t_zone: { texture: "na", pores: "high" } },
-      after: { t_zone: { texture: "low", pores: "high", redness: "mid" }, u_zone: { pores: "low" } },
+      before: { t_zone: { texture: "na", pores: "e" } },
+      after: { t_zone: { texture: "b", pores: "e", redness: "d" }, u_zone: { pores: "b" } },
     });
     expect(t).toMatchObject({ changes: [], sameCount: 1 });
     expect(u).toMatchObject({ changes: [], sameCount: 0 });

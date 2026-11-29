@@ -191,9 +191,9 @@ export function skinCandidates(m: SkinMeasures): Record<string, string> {
   if (!m.usable) return {};
   const out: Record<string, string> = {};
   out.pores =
-    m.porePct >= SKIN_MEASURE_LIMITS.poreMany ? "high" : m.porePct >= SKIN_MEASURE_LIMITS.poreSome ? "mid" : "low";
+    m.porePct >= SKIN_MEASURE_LIMITS.poreMany ? "e" : m.porePct >= SKIN_MEASURE_LIMITS.poreSome ? "d" : "b";
   // 赤みは「ある」「少しある」のときだけ（一様に赤い肌を「ない」と出さないため）。
-  if (m.redPatchPct >= SKIN_MEASURE_LIMITS.redMany) out.redness = "high";
-  else if (m.redPatchPct >= SKIN_MEASURE_LIMITS.redSome) out.redness = "mid";
+  if (m.redPatchPct >= SKIN_MEASURE_LIMITS.redMany) out.redness = "e";
+  else if (m.redPatchPct >= SKIN_MEASURE_LIMITS.redSome) out.redness = "d";
   return out;
 }

@@ -6,9 +6,10 @@
 // お客様を選んであれば、お名前を載せる。前回の記録があれば「前回との比較」を出す（事実だけ）。
 // この部品は、撮ったばかりの回（SkinExam.tsx）と、保存してある回（SiteExamHistory.tsx）の両方で使う。
 
+import { GradeCell, SiteGradeChart } from "./SiteGradeChart";
 import type { ReactNode } from "react";
 import type { AnalyzeSiteImageResult, SiteAiFinding, SiteComment } from "./api";
-import type { ExamItem, SiteGrades } from "./examItems";
+import { gradeScore, itemAverages, type ExamItem, type SiteGrades } from "./examItems";
 import { compareSites } from "./siteCompare";
 import { LogoMark } from "./Logo";
 import { formatDate, formatDateTime, printReport } from "./ReportView";
@@ -135,6 +136,18 @@ export function ReportStep({
             ))}
           </div>
 
+          {itemAverages(items, shown.map((s) => s.id), grades).some((a) => a.score !== null) && (
+            <>
+              <h2 className="r-sec">今回の評価</h2>
+              <SiteGradeChart
+                items={items}
+                siteIds={shown.map((s) => s.id)}
+                grades={grades}
+                previous={previous ? { grades: previous.grades } : null}
+              />
+            </>
+          )}
+
           <h2 className="r-sec">場所ごとの結果</h2>
           <table data-testid="site-report-table" className="r-small r-nobreak w-full" style={{ borderCollapse: "collapse" }}>
             <thead>
@@ -153,7 +166,8 @@ export function ReportStep({
                   <th style={{ ...cell, color: "var(--heading)", whiteSpace: "nowrap" }}>{item.label}</th>
                   {shown.map((site) => (
                     <td key={site.id} style={cell}>
-                      {gradeLabel(item, grades[site.id]?.[item.id])}
+                      <GradeCell item={item} gradeId={grades[site.id]?.[item.id]} />
+                      {gradeScore(item, grades[site.id]?.[item.id]) === null && gradeLabel(item, grades[site.id]?.[item.id])}
                     </td>
                   ))}
                 </tr>

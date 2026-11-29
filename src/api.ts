@@ -27,6 +27,7 @@
 // - 受け取りトークンはサーバーにハッシュしか残らないため、発行した
 //   その端末の sessionStorage にだけ保持し、QR の再表示に使う。
 
+import { normalizeGrades } from "./examItems";
 import {
   addDoc,
   collection,
@@ -1581,7 +1582,7 @@ export const api = {
         sites.push({
           siteId: site.siteId,
           imageUrl: await downloadUrl(site.storagePath),
-          grades: site.grades ?? {},
+          grades: normalizeGrades(site.grades),
           // 古い記録は、AIの結果が項目の並びだけだった。その形は使わない。
           ai: ai && !Array.isArray(ai) && Array.isArray(ai.findings) ? ai : null,
         });

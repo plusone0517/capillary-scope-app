@@ -12,10 +12,10 @@
 // （キメは、保湿と紫外線対策という一般のお手入れだけを書く）。
 // **文面は医師の確認がまだ済んでいない。** 文面を変えたら版を上げる。
 
-import { NOT_EVALUABLE, type ExamItem, type SiteGrades } from "./examItems";
+import { NOT_EVALUABLE, gradeText, type ExamItem, type SiteGrades } from "./examItems";
 import type { GuideSite } from "./skinSites";
 
-export const SITE_REPORT_GUIDE_VERSION = "site-guide-2026-11-29";
+export const SITE_REPORT_GUIDE_VERSION = "site-guide-2026-11-29b";
 
 export type SiteExamKind = "skin" | "scalp";
 
@@ -54,25 +54,42 @@ const HINT = {
 } as const;
 
 /** まとめに書く段階（項目 → 段階 → 言い方とヒント）。ここに無い段階は、まとめに書かない。 */
+// A〜F の項目は、D・E・F をまとめに書く（A・B・C は書かない）。
 const NOTABLE: Record<string, Record<string, Notable>> = {
-  texture: { high: { phrase: "粗めのキメ", hints: [HINT.moisturize, HINT.sun] } },
+  texture: {
+    d: { phrase: "やや粗いキメ", hints: [HINT.moisturize, HINT.sun] },
+    e: { phrase: "粗いキメ", hints: [HINT.moisturize, HINT.sun] },
+    f: { phrase: "とても粗いキメ", hints: [HINT.moisturize, HINT.sun] },
+  },
   pores: {
-    mid: { phrase: "やや目立つ毛穴", hints: [HINT.gentleWash] },
-    high: { phrase: "目立つ毛穴", hints: [HINT.gentleWash] },
+    d: { phrase: "やや目立つ毛穴", hints: [HINT.gentleWash] },
+    e: { phrase: "目立つ毛穴", hints: [HINT.gentleWash] },
+    f: { phrase: "全体に開いた毛穴", hints: [HINT.gentleWash] },
   },
   redness: {
-    mid: { phrase: "少しの赤み", hints: [HINT.gentleWash, HINT.sun] },
-    high: { phrase: "赤み", hints: [HINT.gentleWash, HINT.sun, HINT.rednessConsult] },
+    d: { phrase: "少しの赤み", hints: [HINT.gentleWash, HINT.sun] },
+    e: { phrase: "赤み", hints: [HINT.gentleWash, HINT.sun, HINT.rednessConsult] },
+    f: { phrase: "広い赤み", hints: [HINT.gentleWash, HINT.sun, HINT.rednessConsult] },
   },
   dryness: {
-    mid: { phrase: "少しの乾燥のサイン", hints: [HINT.moisturize] },
-    high: { phrase: "乾燥のサイン", hints: [HINT.moisturize] },
+    d: { phrase: "少しの乾燥のサイン", hints: [HINT.moisturize] },
+    e: { phrase: "乾燥のサイン", hints: [HINT.moisturize] },
+    f: { phrase: "広い乾燥のサイン", hints: [HINT.moisturize] },
   },
-  hair_count: { low: { phrase: "少なめの毛の本数", hints: [HINT.hairConsult] } },
-  hair_width: { low: { phrase: "細めの毛", hints: [HINT.hairConsult] } },
+  hair_count: {
+    d: { phrase: "やや少なめの毛の本数", hints: [] },
+    e: { phrase: "少なめの毛の本数", hints: [HINT.hairConsult] },
+    f: { phrase: "とても少ない毛の本数", hints: [HINT.hairConsult] },
+  },
+  hair_width: {
+    d: { phrase: "やや細めの毛", hints: [] },
+    e: { phrase: "細めの毛", hints: [HINT.hairConsult] },
+    f: { phrase: "とても細い毛", hints: [HINT.hairConsult] },
+  },
   hair_variation: {
-    mid: { phrase: "毛の太さのばらつき", hints: [] },
-    high: { phrase: "大きめの毛の太さのばらつき", hints: [HINT.hairConsult] },
+    d: { phrase: "毛の太さのばらつき", hints: [] },
+    e: { phrase: "毛の太さのばらつき", hints: [HINT.hairConsult] },
+    f: { phrase: "大きめの毛の太さのばらつき", hints: [HINT.hairConsult] },
   },
   scalp_color: {
     yellow: { phrase: "黄みのある頭皮", hints: [HINT.scalpWash] },
@@ -84,7 +101,7 @@ const NOTABLE: Record<string, Record<string, Notable>> = {
 export function gradeLabel(item: ExamItem, gradeId: string | undefined): string {
   if (!gradeId) return "―";
   if (gradeId === NOT_EVALUABLE) return "評価できない";
-  return item.grades.find((g) => g.id === gradeId)?.label ?? "―";
+  return item.grades.some((g) => g.id === gradeId) ? gradeText(item, gradeId) : "―";
 }
 
 export type SiteReportGuide = {

@@ -16,7 +16,7 @@ describe("肌・頭皮のレポートの文面", () => {
   });
 
   it("目立つ点が無いときは「今の状態を保ちましょう」。ヒントは出さない", () => {
-    const calm = { texture: "low", pores: "low", redness: "low", dryness: "low" };
+    const calm = { texture: "a", pores: "b", redness: "a", dryness: "c" };
     const g = skin({ t_zone: calm, u_zone: calm, nose: calm });
     expect(g.level).toBe("keep");
     expect(g.headline).toBe("今の状態を保ちましょう");
@@ -25,23 +25,23 @@ describe("肌・頭皮のレポートの文面", () => {
   });
 
   it("評価していない項目があるときは、「どれも」と言わない", () => {
-    const g = skin({ t_zone: { redness: "low" } }, [skinSites[0]!]);
+    const g = skin({ t_zone: { redness: "b" } }, [skinSites[0]!]);
     expect(g.level).toBe("keep");
     expect(g.text).toBe("今回見た1か所で評価した項目は、落ち着いた様子でした。");
-    const na = skin({ t_zone: { texture: "low", pores: "low", redness: "low", dryness: "na" } }, [skinSites[0]!]);
+    const na = skin({ t_zone: { texture: "b", pores: "b", redness: "b", dryness: "na" } }, [skinSites[0]!]);
     expect(na.text).toBe("今回見た1か所で評価した項目は、落ち着いた様子でした。");
   });
 
   it("見られた点を、場所ごとの文にする。ヒントは重なりを除いて出す", () => {
     const g = skin({
-      t_zone: { texture: "mid", pores: "mid", redness: "mid", dryness: "low" },
-      u_zone: { texture: "high", pores: "low", redness: "low", dryness: "high" },
-      nose: { texture: "na", pores: "high", redness: "na", dryness: "na" },
+      t_zone: { texture: "c", pores: "d", redness: "d", dryness: "a" },
+      u_zone: { texture: "e", pores: "b", redness: "a", dryness: "e" },
+      nose: { texture: "na", pores: "e", redness: "na", dryness: "na" },
     });
     expect(g.level).toBe("watch");
     expect(g.headline).toBe("継続して観察しましょう");
     expect(g.text).toBe(
-      "Tゾーンでは、やや目立つ毛穴と、少しの赤みが見られました。Uゾーンでは、粗めのキメと、乾燥のサインが見られました。鼻では、目立つ毛穴が見られました。",
+      "Tゾーンでは、やや目立つ毛穴と、少しの赤みが見られました。Uゾーンでは、粗いキメと、乾燥のサインが見られました。鼻では、目立つ毛穴が見られました。",
     );
     expect(g.hints).toEqual([
       "朝と夜、こすらずにやさしく洗いましょう。熱いお湯は避けます。",
@@ -52,7 +52,7 @@ describe("肌・頭皮のレポートの文面", () => {
   });
 
   it("赤みが「ある」ときは、相談の案内を落とさない", () => {
-    const g = skin({ t_zone: { texture: "high", pores: "high", redness: "high", dryness: "high" } }, [skinSites[0]!]);
+    const g = skin({ t_zone: { texture: "e", pores: "e", redness: "e", dryness: "e" } }, [skinSites[0]!]);
     expect(g.hints).toEqual([
       "洗顔のあとは、早めに保湿しましょう。",
       "日中は、紫外線対策をしましょう。",
@@ -73,9 +73,9 @@ describe("肌・頭皮のレポートの文面", () => {
       sites: scalpSites,
       items: scalpItems,
       grades: {
-        front: { hair_count: "low", hair_width: "low", hair_variation: "high", scalp_color: "pale" },
-        top: { hair_count: "mid", hair_width: "mid", hair_variation: "low", scalp_color: "red" },
-        back: { hair_count: "high", hair_width: "high", hair_variation: "low", scalp_color: "pale" },
+        front: { hair_count: "e", hair_width: "e", hair_variation: "f", scalp_color: "pale" },
+        top: { hair_count: "c", hair_width: "c", hair_variation: "a", scalp_color: "red" },
+        back: { hair_count: "b", hair_width: "a", hair_variation: "a", scalp_color: "pale" },
       },
     });
     expect(g.text).toBe(
@@ -89,7 +89,8 @@ describe("肌・頭皮のレポートの文面", () => {
   });
 
   it("表での言い方：選んでいない＝―、評価できない＝そのまま", () => {
-    expect(gradeLabel(skinItems[1]!, "mid")).toBe("やや目立つ");
+    expect(gradeLabel(skinItems[1]!, "d")).toBe("D（やや目立つ）");
+    expect(gradeLabel(scalpItems[3]!, "red")).toBe("赤みがある");
     expect(gradeLabel(skinItems[1]!, "na")).toBe("評価できない");
     expect(gradeLabel(skinItems[1]!, undefined)).toBe("―");
   });

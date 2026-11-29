@@ -466,20 +466,24 @@ export const analyzeImagePatterns = onCall<
  * 肌・頭皮の項目と段階（画面側の src/examItems.ts と同じIDにそろえること）。
  * AI には、この中から段階を1つずつ選ばせる。
  */
+// 評価は A〜F の6段階（a がいちばん上）。IDと言葉は、画面側（src/examItems.ts）と同じにそろえること。
+const six = (...labels: string[]) =>
+  ["a", "b", "c", "d", "e", "f"].map((id, i) => ({ id, label: `${id.toUpperCase()}:${labels[i]}` }));
+
 const SITE_ITEMS: Record<
   "skin" | "scalp",
   { id: string; label: string; grades: { id: string; label: string }[] }[]
 > = {
   skin: [
-    { id: "texture", label: "キメ", grades: [{ id: "low", label: "細かい" }, { id: "mid", label: "ふつう" }, { id: "high", label: "粗い" }] },
-    { id: "pores", label: "毛穴の目立ち", grades: [{ id: "low", label: "目立たない" }, { id: "mid", label: "やや目立つ" }, { id: "high", label: "目立つ" }] },
-    { id: "redness", label: "赤み", grades: [{ id: "low", label: "ない" }, { id: "mid", label: "少しある" }, { id: "high", label: "ある" }] },
-    { id: "dryness", label: "乾燥のサイン（細かい皮むけ・白い粉のような浮き）", grades: [{ id: "low", label: "ない" }, { id: "mid", label: "少しある" }, { id: "high", label: "ある" }] },
+    { id: "texture", label: "キメ", grades: six("とても細かい", "細かい", "ふつう", "やや粗い", "粗い", "とても粗い") },
+    { id: "pores", label: "毛穴の目立ち", grades: six("ほとんど見えない", "目立たない", "少し見える", "やや目立つ", "目立つ", "全体に開いている") },
+    { id: "redness", label: "赤み", grades: six("ない", "ほとんどない", "ごくわずか", "少しある", "ある", "広くある") },
+    { id: "dryness", label: "乾燥のサイン（細かい皮むけ・白い粉のような浮き）", grades: six("ない", "ほとんどない", "ごくわずか", "少しある", "ある", "広くある") },
   ],
   scalp: [
-    { id: "hair_count", label: "毛の本数（1つの毛穴から出ている本数と、毛穴の間のすき間）", grades: [{ id: "low", label: "少ない" }, { id: "mid", label: "ふつう" }, { id: "high", label: "多い" }] },
-    { id: "hair_width", label: "毛の太さ", grades: [{ id: "low", label: "細い" }, { id: "mid", label: "ふつう" }, { id: "high", label: "太い" }] },
-    { id: "hair_variation", label: "太さのばらつき（太い毛と細い毛が混ざっているか）", grades: [{ id: "low", label: "少ない" }, { id: "mid", label: "ややある" }, { id: "high", label: "大きい" }] },
+    { id: "hair_count", label: "毛の本数（1つの毛穴から出ている本数と、毛穴の間のすき間）", grades: six("とても多い", "多い", "ふつう", "やや少ない", "少ない", "とても少ない") },
+    { id: "hair_width", label: "毛の太さ", grades: six("とても太い", "太い", "ふつう", "やや細い", "細い", "とても細い") },
+    { id: "hair_variation", label: "太さのばらつき（太い毛と細い毛が混ざっているか）", grades: six("そろっている", "ほぼそろっている", "わずかにある", "ややある", "ある", "大きい") },
     { id: "scalp_color", label: "頭皮の色", grades: [{ id: "pale", label: "白っぽい" }, { id: "yellow", label: "黄みがある" }, { id: "red", label: "赤みがある" }] },
   ],
 };
@@ -528,6 +532,7 @@ function buildSitePrompt(target: "skin" | "scalp", siteName: string): string {
     "",
     "1) items: 次の項目それぞれについて、画像の見え方にいちばん近い段階を1つ選び、そう判断した理由を書いてください（項目のID（説明）: 段階のID=段階の言い方）。",
     list,
+    "a〜f は6段階の評価です（a がいちばん上、f がいちばん下）。となりの段階と迷うときは、画像に見えている量や広さで決めてください。同じ画像なら、いつも同じ段階になるように選んでください。",
     "理由は、画像のどこに何がどう見えるかを具体的に書いてください（例：「右上に、黒っぽい毛穴が5〜6個かたまっています」）。「〜が見られます」だけの、どの画像にも当てはまる文は書かないでください。",
     "画像がぼけている・反射が強い・その項目が写っていないときは、段階を na にして、理由にそのことを書いてください。無理に選ばないでください。",
     "",
@@ -726,6 +731,7 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
     const prompt = [
       `マイクロスコープで${what}を観察した結果です。お客様にお渡しするレポートのコメントを書いてください。`,
       ...lines,
+      "評価は A〜F の6段階です（A がいちばん上、F がいちばん下。かっこの中は、その段階の見え方）。コメントの中で評価の文字にふれてかまいません。",
       changes.length > 0 ? `前回から変わった項目：${changes.join(" / ")}` : "前回の記録はありません。",
       "",
       "summary（総合のコメント）: 4〜6文。この方の今回の結果だけに当てはまる内容にしてください。どの場所で何が目立ったか、場所どうしの違い（例：額と鼻は皮脂が多め、ほおは乾燥ぎみ）、全体としてどんな傾向か、前回から変わった項目があればその事実、を流れる文章で書きます。箇条書きにしないでください。",
