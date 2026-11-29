@@ -1125,22 +1125,13 @@ function ReportScreen({
           </button>
         )}
         {obs.status !== "finalized" && (
-          <>
-            <button
-              type="button"
-              onClick={() => printReport("large")}
-              className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
-            >
-              印刷する（大きな文字）
-            </button>
-            <button
-              type="button"
-              onClick={() => printReport("compact")}
-              className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
-            >
-              印刷する（枚数を少なく）
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => printReport("large")}
+            className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+          >
+            印刷する
+          </button>
         )}
         {/* 主要アクションは1つだけを右端に大きく置く。
             未確定なら「確定」、確定済みなら「印刷」が主要になる。 */}
@@ -1160,17 +1151,10 @@ function ReportScreen({
             </span>
             <button
               type="button"
-              onClick={() => printReport("compact")}
-              className="min-h-16 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)]"
-            >
-              印刷する（枚数を少なく）
-            </button>
-            <button
-              type="button"
               onClick={() => printReport("large")}
               className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-7 text-xl font-bold text-white"
             >
-              印刷する（大きな文字）
+              印刷する
             </button>
           </span>
         )}

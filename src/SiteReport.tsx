@@ -2,7 +2,7 @@
 //
 // 並びは血管のレポートに合わせる：はじめの短い説明 → 今回の観察画像 → 場所ごとの結果 →
 // お手入れのヒント → 今回の目安（結論は最後）。文面は siteReportGuide.ts。
-// 印刷は血管のレポートと同じ仕組み（#report-print と r-* のクラス、大きな文字／枚数を少なく）。
+// 印刷は血管のレポートと同じ仕組み（#report-print と r-* のクラス。印刷は大きな文字の1通り）。
 // お客様を選んであれば、お名前を載せる。前回の記録があれば「前回との比較」を出す（事実だけ）。
 // この部品は、撮ったばかりの回（SkinExam.tsx）と、保存してある回（SiteExamHistory.tsx）の両方で使う。
 
@@ -74,14 +74,7 @@ export function ReportStep({
           onClick={() => printReport("large")}
           className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white"
         >
-          印刷する（大きな文字）
-        </button>
-        <button
-          type="button"
-          onClick={() => printReport("compact")}
-          className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)]"
-        >
-          印刷する（枚数を少なく）
+          印刷する
         </button>
         {actions}
       </div>
