@@ -56,6 +56,18 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
     queryFn: () => api.listCustomers({ search: "" }),
     enabled: shown,
   });
+  // 旧いログには名前が入っていないので、スタッフの登録から名前を引く。
+  const staff = useQuery({
+    queryKey: ["staff"],
+    queryFn: () => api.listStaff(),
+    enabled: shown,
+  });
+  const staffNames = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const st of staff.data?.staff ?? []) m.set(st.uid, st.displayName || st.email);
+    return m;
+  }, [staff.data]);
+  const actorOf = (l: { actorUid: string; actorName: string | null }) => l.actorName || staffNames.get(l.actorUid) || "";
   const names = useMemo(() => {
     const m = new Map<string, string>();
     for (const c of customers.data?.customers ?? []) m.set(c.id, c.displayName);
@@ -65,9 +77,10 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
   const all = logs.data?.logs ?? [];
   const actors = useMemo(() => {
     const m = new Map<string, string>();
-    for (const l of all) m.set(l.actorUid, l.actorName || l.actorUid);
+    for (const l of all) m.set(l.actorUid, actorOf(l) || l.actorUid);
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "ja"));
-  }, [all]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, staffNames]);
   const rows = all.filter((l) => {
     if (category !== "all" && auditCategory(l.action) !== category) return false;
     if (actor !== "all" && l.actorUid !== actor) return false;
@@ -79,7 +92,7 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
   });
 
   const download = () => {
-    const blob = new Blob([auditCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([auditCsv(rows.map((l) => ({ ...l, actorName: actorOf(l) || null })))], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `操作ログ_${new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" })}.csv`;
@@ -205,7 +218,7 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
                       return (
                         <tr key={l.id} data-testid="log-row" className="border-t border-[var(--border)]">
                           <td className="whitespace-nowrap px-3 py-2">{formatAt(l.at)}</td>
-                          <td className="px-3 py-2">{l.actorName || <span className="text-[var(--dim)]">（名前の記録なし）</span>}</td>
+                          <td className="px-3 py-2">{actorOf(l) || <span className="text-[var(--dim)]">（名前の記録なし）</span>}</td>
                           <td className="px-3 py-2" style={cat === "delete" ? { color: "#C1272D", fontWeight: 700 } : undefined}>
                             {auditLabel(l.action)}
                           </td>
