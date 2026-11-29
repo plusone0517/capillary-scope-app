@@ -13,6 +13,7 @@ import {
   type UpdateObservationArgs,
 } from "./api";
 import { useAuth } from "./auth/AuthGate";
+import { ManageScreen, setSelfUid } from "./ManageScreen";
 import {
   CaptureControls,
   CaptureIntro,
@@ -61,6 +62,7 @@ type ClinicalFlagKey,
 type View =
   | { kind: "list" }
   | { kind: "customers" }
+  | { kind: "manage" }
   | { kind: "customer"; id: string }
   | { kind: "new"; customerId?: string }
   | { kind: "report"; id: string }
@@ -185,7 +187,10 @@ function AppNav({
   target,
   onTargetChange,
   wide,
+  canManage,
 }: {
+  /** 管理の画面（サロン・スタッフ）を出すか。管理者と、サロンの責任者。 */
+  canManage: boolean;
   view: View;
   go: (v: View) => void;
   mode: AppMode;
@@ -246,6 +251,16 @@ function AppNav({
           >
             新しい観察
           </button>
+          {canManage && (
+            <button
+              type="button"
+              aria-current={view.kind === "manage" ? "page" : undefined}
+              onClick={() => go({ kind: "manage" })}
+              className={itemClass(view.kind === "manage")}
+            >
+              管理
+            </button>
+          )}
         </nav>
         <div className="order-2 ml-auto shrink-0 sm:order-3">
           <Segment
@@ -1721,6 +1736,9 @@ export function CapillaryApp() {
   // 一般検査の新しい観察も2カラム化したので同じく広げる。
   // それ以外の画面の幅は従来どおり。
   const wideView = view.kind === "edit" || view.kind === "new";
+  const authNow = useAuth();
+  const myRole = authNow.status === "ready" ? authNow.staff.role : "staff";
+  if (authNow.status === "ready") setSelfUid(authNow.staff.uid);
 
   return (
     <div className="min-h-screen bg-[var(--bg)]">
@@ -1732,6 +1750,7 @@ export function CapillaryApp() {
         target={target}
         onTargetChange={changeTarget}
         wide={wideView}
+        canManage={myRole === "admin" || myRole === "manager"}
       />
       <main
         className={`mx-auto w-full px-4 pb-10 pt-4 sm:px-6 ${wideView ? "max-w-[1680px]" : "max-w-6xl"}`}
@@ -1747,6 +1766,7 @@ export function CapillaryApp() {
             <NewScreen go={go} customerId={view.customerId} />
           ))}
         {view.kind === "customers" && <CustomerListScreen go={go} />}
+        {view.kind === "manage" && <ManageScreen />}
         {view.kind === "customer" && <CustomerDetailScreen id={view.id} go={go} />}
         {view.kind === "report" && (
           <ReportScreen id={view.id} go={go} mode={mode} />

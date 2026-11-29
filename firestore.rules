@@ -5,6 +5,7 @@ rules_version = '2';
 // 方針:
 // - 患者データ（patients / observations / reports）は、ログイン済みかつ
 //   staff コレクションに有効（active: true）な登録があるスタッフだけが読み書きできる。
+//   そのうえで、自分のサロンの記録だけに絞る（管理者は全部）。
 // - 受け取りクレーム（claims）は Cloud Functions（Admin SDK）だけが書き込む。
 //   クライアントからは読み取りのみ（スタッフが発行状況を確認するため）。
 // - 会員（ルーツマイル側）はこのプロジェクトの Firestore を直接読まない。
@@ -30,28 +31,80 @@ service cloud.firestore {
       return isActiveStaff() && staffDoc().role == 'admin';
     }
 
+    // サロンごとの分け方（2026-11-29）。
+    // 記録（顧客・観察・レポート）は、見てよいサロンの一覧 salonIds を持つ。
+    // 管理者（メディプロ）は全部を見られる。ほかのスタッフは、自分のサロンが salonIds に入っている記録だけ。
+    // salonIds の無い旧い記録は、管理者だけが見られる（管理の画面からサロンに入れる）。
+    // 一覧を読む問い合わせは、where("salonIds", "array-contains", 自分のサロン) を付けたものだけが通る。
+    function mySalon() {
+      return staffDoc().salonId;
+    }
+
+    function hasSalon() {
+      return isActiveStaff() && staffDoc().get('salonId', null) != null;
+    }
+
+    function inMySalon(data) {
+      return hasSalon() && mySalon() in data.salonIds;
+    }
+
+    function canSee(data) {
+      return isAdmin() || inMySalon(data);
+    }
+
+    // salonIds を変えられるのは管理者と Functions だけ（サロン間の共有は Functions が行う）。
+    function keepsSalons() {
+      return request.resource.data.get('salonIds', []) == resource.data.get('salonIds', []);
+    }
+
+    // 観察・レポートは、その顧客と同じ salonIds で作る。
+    function matchesPatient(data) {
+      return data.salonIds == get(/databases/$(database)/documents/patients/$(data.patientId)).data.salonIds;
+    }
+
+    // サロン。読めるのは管理者と、そのサロンのスタッフ。作成・変更は管理者だけ。
+    match /salons/{salonId} {
+      allow read: if isAdmin() || (hasSalon() && mySalon() == salonId);
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
     // スタッフ登録。自分のドキュメントはログイン直後の確認用に読める。
-    // 作成・変更・削除は管理者のみ（Functions / コンソール経由の登録を想定）。
+    // 責任者は、自分のサロンのスタッフを読める。
+    // 作成・変更・削除は管理者のみ（責任者による登録は Functions の saveStaff が行う）。
     match /staff/{staffId} {
-      allow read: if isSignedIn() && (request.auth.uid == staffId || isAdmin());
+      allow read: if isSignedIn() && (
+        request.auth.uid == staffId
+        || isAdmin()
+        || (hasSalon() && staffDoc().role == 'manager' && resource.data.salonId == mySalon())
+      );
       allow create, update, delete: if isAdmin();
     }
 
     // 対象者
     match /patients/{patientId} {
-      allow read, create, update: if isActiveStaff();
+      allow read: if canSee(resource.data);
+      allow create: if isAdmin()
+        || (hasSalon() && request.resource.data.salonIds == [mySalon()]);
+      allow update: if isAdmin() || (inMySalon(resource.data) && keepsSalons());
       allow delete: if isAdmin();
     }
 
     // 観察記録
     match /observations/{observationId} {
-      allow read, create, update: if isActiveStaff();
+      allow read: if canSee(resource.data);
+      allow create: if isAdmin()
+        || (inMySalon(request.resource.data) && matchesPatient(request.resource.data));
+      allow update: if isAdmin() || (inMySalon(resource.data) && keepsSalons());
       allow delete: if isAdmin();
     }
 
-    // レポート（観察から確定したもの）
+    // レポート（観察から確定したもの、肌・頭皮の記録）
     match /reports/{reportId} {
-      allow read, create, update: if isActiveStaff();
+      allow read: if canSee(resource.data);
+      allow create: if isAdmin()
+        || (inMySalon(request.resource.data) && matchesPatient(request.resource.data));
+      allow update: if isAdmin() || (inMySalon(resource.data) && keepsSalons());
       allow delete: if isAdmin();
     }
 

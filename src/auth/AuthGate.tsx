@@ -14,6 +14,7 @@ import {
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { setAccess } from "../access";
 import type { Staff } from "../types/models";
 
 type AuthState =
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setState({ status: "inactiveStaff", user, staff });
           return;
         }
+        setAccess({ role: staff.role, salonId: staff.salonId ?? null });
         setState({ status: "ready", user, staff });
       } catch {
         // staff ドキュメントを読めない場合も本体は出さない。

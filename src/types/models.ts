@@ -14,7 +14,7 @@
 import type { Timestamp } from "firebase/firestore";
 
 /** スタッフの役割。admin はスタッフ登録の管理と削除ができる。 */
-export type StaffRole = "admin" | "staff";
+export type StaffRole = "admin" | "manager" | "staff";
 
 export interface Staff {
   /** Firebase Auth の uid（ドキュメントIDと一致）。 */
@@ -22,7 +22,17 @@ export interface Staff {
   email: string;
   displayName: string;
   role: StaffRole;
+  /** 所属するサロン（salons のドキュメントID）。管理者は無くてもよい（全サロンを見られる）。 */
+  salonId?: string | null;
   /** false のスタッフはログインしてもアプリ本体を使えない。 */
+  active: boolean;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+/** サロン（店舗）。 */
+export interface Salon {
+  name: string;
   active: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -30,6 +40,8 @@ export interface Staff {
 
 export interface Patient {
   displayName: string;
+  /** この顧客の記録を見てよいサロン。観察・レポートにも同じ値を持たせる。旧データには無い（管理者だけが見られる）。 */
+  salonIds?: string[];
   /** ふりがな（検索用）。旧データには無い。 */
   nameKana?: string | null;
   /** 生年月日（YYYY-MM-DD）。同姓同名の区別と年齢の算出に使う。旧データには無い。 */
@@ -237,6 +249,10 @@ export type AuditAction =
   | "observation.finalize"
   | "report.finalize"
   | "siteExam.create"
+  | "staff.create"
+  | "staff.update"
+  | "customer.share"
+  | "salon.assignUnassigned"
   | "claim.issue"
   | "claim.revoke"
   | "claim.consume";

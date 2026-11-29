@@ -2,7 +2,8 @@
 // 本番ビルドには含まれない。ログインや Firebase なしで全画面を開き、
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
-import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput, SiteExamRecord } from "../api";
+import { getAccess } from "../access";
+import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput, SalonRecord, SiteExamRecord, StaffRecord } from "../api";
 import { CONSENT_FORM_VERSION, normalizeConsent, UNCONFIRMED_CONSENT } from "../consent";
 import type { DensityMeasurement } from "../densityCount";
 import {
@@ -23,6 +24,39 @@ import {
 } from "../customer";
 
 export type * from "../api";
+
+/** その会員番号のお客様が、ほかのサロンに登録されている（本番の api.ts と同じ形）。 */
+export class SharedElsewhereError extends Error {
+  constructor(
+    public readonly memberNumber: string,
+    public readonly birthDate: string | null,
+  ) {
+    super("この会員番号のお客様は、ほかの店舗に記録があります。");
+    this.name = "SharedElsewhereError";
+  }
+}
+
+const salons: SalonRecord[] = [
+  { id: "salon-1", name: "サンプルサロン 日本橋店", active: true },
+  { id: "salon-2", name: "サンプルサロン 郡山店", active: true },
+];
+const staffList: StaffRecord[] = [
+  { uid: "preview-staff", email: "staff@example.com", displayName: "確認用スタッフ", role: "admin", salonId: null, active: true },
+  { uid: "staff-m1", email: "manager@example.com", displayName: "責任者 一郎", role: "manager", salonId: "salon-1", active: true },
+  { uid: "staff-s1", email: "sato@example.com", displayName: "佐藤 美咲", role: "staff", salonId: "salon-1", active: true },
+  { uid: "staff-s2", email: "suzuki@example.com", displayName: "鈴木 健", role: "staff", salonId: "salon-2", active: false },
+];
+let unassigned = { customers: 3, records: 7 };
+const OTHER_SALON_CUSTOMER: CustomerRecord = {
+  id: "p-other",
+  displayName: "高橋 和子",
+  nameKana: "たかはし かずこ",
+  birthDate: "1975-04-01",
+  sex: "female",
+  memberNumber: "RM-90000001",
+  localCode: null,
+  note: null,
+};
 
 export function describeFirebaseError(e: unknown): string {
   return e instanceof Error ? e.message : "処理に失敗しました。";
@@ -371,9 +405,79 @@ export const api: typeof RealApi = {
         .map(toItem),
     };
   },
+  async getMyAccess() {
+    const access = getAccess();
+    return { ...access, salonName: salons.find((x) => x.id === access.salonId)?.name ?? null };
+  },
+  async listSalons() {
+    await wait(200);
+    const access = getAccess();
+    return { salons: salons.filter((x) => access.role === "admin" || x.id === access.salonId) };
+  },
+  async saveSalon(args) {
+    await wait(300);
+    if (!args.name.trim()) throw new Error("サロンの名前を入力してください。");
+    if (args.id) {
+      const found = salons.find((x) => x.id === args.id);
+      if (found) Object.assign(found, { name: args.name.trim(), active: args.active !== false });
+      return { id: args.id };
+    }
+    const id = `salon-${salons.length + 1}`;
+    salons.push({ id, name: args.name.trim(), active: true });
+    return { id };
+  },
+  async listStaff() {
+    await wait(200);
+    const access = getAccess();
+    return { staff: staffList.filter((x) => access.role === "admin" || x.salonId === access.salonId) };
+  },
+  async saveStaff(args) {
+    await wait(400);
+    if (!args.displayName.trim()) throw new Error("お名前を入力してください。");
+    if (args.role !== "admin" && !args.salonId) throw new Error("サロンを選んでください。");
+    if (args.uid) {
+      const found = staffList.find((x) => x.uid === args.uid);
+      if (found) Object.assign(found, { displayName: args.displayName, role: args.role, salonId: args.salonId, active: args.active });
+      return { uid: args.uid, created: false, mailSent: false };
+    }
+    if (!args.email || !args.email.includes("@")) throw new Error("メールアドレスを確かめてください。");
+    if (staffList.some((x) => x.email === args.email))
+      throw new Error("このメールアドレスは、すでにスタッフとして登録されています。");
+    const uid = `staff-${staffList.length + 1}`;
+    staffList.push({ uid, email: args.email, displayName: args.displayName, role: args.role, salonId: args.salonId, active: args.active });
+    return { uid, created: true, mailSent: true };
+  },
+  async sendStaffSetupMail() {
+    await wait(300);
+    return { mailSent: true };
+  },
+  // 確認用：会員番号 RM-90000001 は「ほかの店舗に記録がある」お客様（生年月日 1975-04-01）。
+  async shareCustomer(args) {
+    await wait(400);
+    if (args.memberNumber !== OTHER_SALON_CUSTOMER.memberNumber) return { status: "none" };
+    const mine = customers.find((c) => c.memberNumber === args.memberNumber);
+    if (mine) return { status: "mine", customerId: mine.id };
+    if (!args.consent) return { status: "elsewhere" };
+    if (args.birthDate !== OTHER_SALON_CUSTOMER.birthDate) return { status: "mismatch" };
+    customers.push({ ...OTHER_SALON_CUSTOMER });
+    return { status: "shared", customerId: OTHER_SALON_CUSTOMER.id, records: 2 };
+  },
+  async countUnassigned() {
+    await wait(300);
+    return unassigned;
+  },
+  async assignUnassigned() {
+    await wait(600);
+    const done = unassigned;
+    unassigned = { customers: 0, records: 0 };
+    return done;
+  },
   async createCustomer(args) {
     await wait(300);
     assertSavable(args);
+    if (getAccess().role !== "admin" && normalizeMemberNumber(args.memberNumber) === OTHER_SALON_CUSTOMER.memberNumber) {
+      throw new SharedElsewhereError(OTHER_SALON_CUSTOMER.memberNumber!, args.birthDate ?? null);
+    }
     const id = `p-${Date.now()}`;
     customers.push(fromInput(id, args));
     return { id };

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type ObservationListItem } from "./api";
 import { CustomerForm } from "./CustomerForm";
+import { isSharedElsewhere, ShareCustomerBox } from "./ShareCustomerBox";
 import { customerSexLabels, customerSubLabel, ageOn, type CustomerRecord } from "./customer";
 import { capillaryFingerLabels, capillaryPatternByCode } from "./patterns";
 import { formatDateTime } from "./ReportView";
@@ -72,11 +73,23 @@ export function CustomerListScreen({ go }: { go: Go }) {
       {registering && (
         <section aria-label="顧客の登録" className={`${cardClass} p-5`}>
           <h2 className="mb-4 text-xl font-bold text-[var(--text)]">新しい顧客の登録</h2>
+          {isSharedElsewhere(create.error) && (
+            <div className="mb-4">
+              <ShareCustomerBox
+                error={create.error}
+                onCancel={() => create.reset()}
+                onShared={(id) => {
+                  void queryClient.invalidateQueries({ queryKey: ["customers"] });
+                  go({ kind: "customer", id });
+                }}
+              />
+            </div>
+          )}
           <CustomerForm
             initialQuery={input}
             submitLabel="登録する"
             busy={create.isPending}
-            error={create.error ? describeFirebaseError(create.error) : null}
+            error={create.error && !isSharedElsewhere(create.error) ? describeFirebaseError(create.error) : null}
             onSubmit={(v) => create.mutate(v)}
             onCancel={() => {
               create.reset();

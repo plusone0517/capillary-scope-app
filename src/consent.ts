@@ -11,7 +11,7 @@
 //   事例紹介にも研究候補にも使わない。
 
 /** 同意書の版。文面を変えたら必ず上げる（どの文面への同意かを追えるようにする）。 */
-export const CONSENT_FORM_VERSION = "draft-2026-11-29b";
+export const CONSENT_FORM_VERSION = "draft-2026-11-29c";
 
 export type ConsentAnswer = "granted" | "declined" | "unconfirmed";
 

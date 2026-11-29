@@ -8,19 +8,29 @@ rules_version = '2';
 //
 // 方針:
 // - 公開URLは発行しない。読み書きは有効なスタッフ登録があるログイン中スタッフのみ。
+//   そのうえで、自分のサロンの顧客のファイルだけに絞る（管理者は全部）。
 // - 画像・動画の表示はアプリ内の認証つき取得でのみ行う。
 service firebase.storage {
   match /b/{bucket}/o {
 
-    function isActiveStaff() {
+    // スタッフの登録（1回の読み取り）。登録が無い・有効でないときは通さない。
+    function staff() {
+      return firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data;
+    }
+
+    // 管理者（メディプロ）は全部。ほかのスタッフは、自分のサロンがその顧客の salonIds に入っているときだけ。
+    function canUsePatient(patientId) {
       return request.auth != null
-        && firestore.exists(/databases/(default)/documents/staff/$(request.auth.uid))
-        && firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.active == true;
+        && staff().active == true
+        && (
+          staff().role == 'admin'
+          || staff().salonId in firestore.get(/databases/(default)/documents/patients/$(patientId)).data.salonIds
+        );
     }
 
     match /capillary/{patientId}/{observationId}/{kind}/{fileName} {
       // kind は images / videos のみ許可
-      allow read, write: if isActiveStaff() && (kind == 'images' || kind == 'videos');
+      allow read, write: if (kind == 'images' || kind == 'videos') && canUsePatient(patientId);
     }
 
     match /{allPaths=**} {

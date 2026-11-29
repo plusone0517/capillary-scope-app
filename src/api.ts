@@ -27,6 +27,8 @@
 // - 受け取りトークンはサーバーにハッシュしか残らないため、発行した
 //   その端末の sessionStorage にだけ保持し、QR の再表示に使う。
 
+import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
+import { sendPasswordResetEmail } from "firebase/auth";
 import { normalizeGrades } from "./examItems";
 import {
   addDoc,
@@ -38,6 +40,7 @@ import {
   limit as fsLimit,
   orderBy,
   query,
+  type QueryConstraint,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -91,6 +94,9 @@ import type {
   Observation,
   Patient,
   Report,
+  Salon,
+  Staff,
+  StaffRole,
   StudyInfo,
 } from "./types/models";
 import {
@@ -687,6 +693,24 @@ function newFileToken(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/**
+ * サロンでの絞り込み。管理者は絞らない。ほかのスタッフは、自分のサロンが salonIds に入っている記録だけ。
+ * ルールが「絞り込みのある問い合わせ」しか通さないので、一覧を読むところには必ず付ける。
+ */
+function salonScope(): QueryConstraint[] {
+  const access = getAccess();
+  if (isAdminAccess(access)) return [];
+  // サロンに入っていないスタッフは、何も見られない（ありえないIDで絞る）。
+  return [where("salonIds", "array-contains", access.salonId ?? "__none__")];
+}
+
+/** その顧客の salonIds（観察・レポートを作るときに、同じ値を持たせる）。 */
+async function salonIdsOfPatient(patientId: string): Promise<string[]> {
+  patientCache.delete(patientId);
+  const patient = await loadPatient(patientId);
+  return Array.isArray(patient?.salonIds) ? patient!.salonIds! : [];
+}
+
 const patientCache = new Map<string, Patient>();
 
 async function loadPatient(patientId: string): Promise<Patient | null> {
@@ -700,7 +724,7 @@ async function loadPatient(patientId: string): Promise<Patient | null> {
 }
 
 async function loadAllPatients(): Promise<Map<string, Patient>> {
-  const snap = await getDocs(collection(db, "patients"));
+  const snap = await getDocs(query(collection(db, "patients"), ...salonScope()));
   const map = new Map<string, Patient>();
   for (const d of snap.docs) {
     const patient = d.data() as Patient;
@@ -761,7 +785,7 @@ async function findOrCreatePatient(
   patientCode: string,
 ): Promise<string> {
   const snap = await getDocs(
-    query(collection(db, "patients"), where("displayName", "==", displayName)),
+    query(collection(db, "patients"), where("displayName", "==", displayName), ...salonScope()),
   );
   for (const d of snap.docs) {
     const p = d.data() as Patient;
@@ -770,6 +794,7 @@ async function findOrCreatePatient(
   const ref = await addDoc(collection(db, "patients"), {
     displayName,
     patientCode,
+    salonIds: ownSalonIds(),
     rootsMemberId: null,
     createdBy: currentUid(),
     createdAt: serverTimestamp(),
@@ -785,6 +810,7 @@ async function findReportForObservation(
     query(
       collection(db, "reports"),
       where("observationId", "==", observationId),
+      ...salonScope(),
       fsLimit(1),
     ),
   );
@@ -1075,6 +1101,72 @@ async function toListItem(
   };
 }
 
+export type SalonRecord = { id: string; name: string; active: boolean };
+
+export type StaffRecord = {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: StaffRole;
+  salonId: string | null;
+  active: boolean;
+};
+
+export type StaffInput = {
+  /** 変更のときだけ。 */
+  uid?: string;
+  /** 新しく登録するときだけ。 */
+  email?: string;
+  displayName: string;
+  role: StaffRole;
+  salonId: string | null;
+  active: boolean;
+};
+
+export type ShareCustomerResult =
+  | { status: "none" }
+  | { status: "mine"; customerId: string }
+  | { status: "elsewhere" }
+  | { status: "mismatch" }
+  | { status: "shared"; customerId: string; records: number };
+
+/** その会員番号のお客様が、ほかのサロンに登録されている（画面で、共有の確認に回す）。 */
+export class SharedElsewhereError extends Error {
+  constructor(
+    public readonly memberNumber: string,
+    public readonly birthDate: string | null,
+  ) {
+    super("この会員番号のお客様は、ほかの店舗に記録があります。");
+    this.name = "SharedElsewhereError";
+  }
+}
+
+/** Functions を呼ぶ。Functions の日本語のメッセージは、そのまま画面に出せる形で投げ直す。 */
+async function callFn<Req, Res>(fn: (data: Req) => Promise<{ data: Res }>, data: Req): Promise<Res> {
+  try {
+    return (await fn(data)).data;
+  } catch (e) {
+    const code = typeof e === "object" && e !== null && "code" in e ? String((e as { code?: unknown }).code) : "";
+    if (code === "functions/not-found" || code === "functions/internal" || code === "functions/unavailable") {
+      throw new Error("この機能の準備がまだ済んでいません（サーバー側の更新が必要です）。管理者にお伝えください。");
+    }
+    const message = e instanceof Error ? e.message : "";
+    // HttpsError のメッセージは日本語で書いてある。英語の既定の文は出さない。
+    if (message && /[\u3040-\u30ff\u4e00-\u9fff]/.test(message)) throw new Error(message);
+    throw e;
+  }
+}
+
+async function sendSetupMail(email: string): Promise<boolean> {
+  try {
+    auth.languageCode = "ja";
+    await sendPasswordResetEmail(auth, email);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const api = {
   async listObservations(args: {
     search?: string;
@@ -1084,6 +1176,7 @@ export const api = {
     const snap = await getDocs(
       query(
         collection(db, "observations"),
+        ...salonScope(),
         orderBy("recordedAt", "desc"),
         fsLimit(200),
       ),
@@ -1103,6 +1196,150 @@ export const api = {
       items.push(await toListItem(d.id, obs, patient ?? null));
     }
     return { observations: items.slice(0, args.limit ?? 100) };
+  },
+
+  /* ---------------- サロンとスタッフ ---------------- */
+
+  /** ログイン中のスタッフの役割と、所属するサロン。 */
+  async getMyAccess(): Promise<{ role: StaffRole; salonId: string | null; salonName: string | null }> {
+    const access = getAccess();
+    let salonName: string | null = null;
+    if (access.salonId) {
+      try {
+        const snap = await getDoc(doc(db, "salons", access.salonId));
+        salonName = snap.exists() ? String((snap.data() as Salon).name ?? "") : null;
+      } catch {
+        salonName = null;
+      }
+    }
+    return { ...access, salonName };
+  },
+
+  /** サロンの一覧。管理者は全部、ほかのスタッフは自分のサロンだけ。 */
+  async listSalons(): Promise<{ salons: SalonRecord[] }> {
+    const access = getAccess();
+    const salons: SalonRecord[] = [];
+    if (isAdminAccess(access)) {
+      const snap = await getDocs(collection(db, "salons"));
+      for (const d of snap.docs) {
+        const data = d.data() as Salon;
+        salons.push({ id: d.id, name: data.name ?? "", active: data.active !== false });
+      }
+    } else if (access.salonId) {
+      const snap = await getDoc(doc(db, "salons", access.salonId));
+      if (snap.exists()) {
+        const data = snap.data() as Salon;
+        salons.push({ id: snap.id, name: data.name ?? "", active: data.active !== false });
+      }
+    }
+    salons.sort((x, y) => x.name.localeCompare(y.name, "ja"));
+    return { salons };
+  },
+
+  /** サロンの登録・変更（管理者だけ）。 */
+  async saveSalon(args: { id?: string; name: string; active?: boolean }): Promise<{ id: string }> {
+    const name = args.name.trim();
+    if (!name) throw new Error("サロンの名前を入力してください。");
+    if (args.id) {
+      await updateDoc(doc(db, "salons", args.id), {
+        name,
+        active: args.active !== false,
+        updatedAt: serverTimestamp(),
+      });
+      return { id: args.id };
+    }
+    const ref = await addDoc(collection(db, "salons"), {
+      name,
+      active: true,
+      createdBy: currentUid(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id: ref.id };
+  },
+
+  /** スタッフの一覧。管理者は全員、責任者は自分のサロンのスタッフ。 */
+  async listStaff(): Promise<{ staff: StaffRecord[] }> {
+    const access = getAccess();
+    if (!canManageStaff(access)) return { staff: [] };
+    const snap = await getDocs(
+      isAdminAccess(access)
+        ? collection(db, "staff")
+        : query(collection(db, "staff"), where("salonId", "==", access.salonId ?? "__none__")),
+    );
+    const staff: StaffRecord[] = snap.docs.map((d) => {
+      const data = d.data() as Staff;
+      return {
+        uid: d.id,
+        email: data.email ?? "",
+        displayName: data.displayName ?? "",
+        role: data.role === "admin" || data.role === "manager" ? data.role : "staff",
+        salonId: data.salonId ?? null,
+        active: data.active === true,
+      };
+    });
+    staff.sort((x, y) => x.displayName.localeCompare(y.displayName, "ja"));
+    return { staff };
+  },
+
+  /**
+   * スタッフの登録・変更（Functions の saveStaff）。新しく登録したときは、
+   * 本人あてに「パスワードを決めるメール」を送る（パスワードは、こちらでは決めない）。
+   */
+  async saveStaff(args: StaffInput): Promise<{ uid: string; created: boolean; mailSent: boolean }> {
+    const fn = httpsCallable<StaffInput, { uid: string; created: boolean }>(functions, "saveStaff");
+    const res = await callFn(fn, args);
+    let mailSent = false;
+    if (res.created && args.email) mailSent = await sendSetupMail(args.email);
+    return { uid: res.uid, created: res.created, mailSent };
+  },
+
+  /** 「パスワードを決めるメール」を送り直す。 */
+  async sendStaffSetupMail(args: { email: string }): Promise<{ mailSent: boolean }> {
+    return { mailSent: await sendSetupMail(args.email) };
+  },
+
+  /**
+   * その会員番号のお客様が、ほかのサロンに登録されているかを確かめる・共有する（Functions の shareCustomer）。
+   * consent が true のときは、お客様の同意を得たものとして、自分のサロンでも記録を見られるようにする
+   * （会員番号と生年月日の両方が合うときだけ）。
+   */
+  async shareCustomer(args: {
+    memberNumber: string;
+    birthDate?: string | null;
+    consent: boolean;
+  }): Promise<ShareCustomerResult> {
+    const fn = httpsCallable<
+      { memberNumber: string; birthDate: string; consent: boolean },
+      ShareCustomerResult
+    >(functions, "shareCustomer");
+    const res = await callFn(fn, {
+      memberNumber: normalizeMemberNumber(args.memberNumber) ?? "",
+      birthDate: args.birthDate ?? "",
+      consent: args.consent,
+    });
+    if (res.status === "shared" || res.status === "mine") patientCache.delete(res.customerId);
+    return res;
+  },
+
+  /** サロンに入っていない記録の数（管理者だけ）。 */
+  async countUnassigned(): Promise<{ customers: number; records: number }> {
+    const fn = httpsCallable<{ dryRun: boolean }, { customers: number; records: number }>(
+      functions,
+      "assignUnassignedToSalon",
+    );
+    return callFn(fn, { dryRun: true });
+  },
+
+  /** サロンに入っていない記録を、1つのサロンに入れる（管理者だけ）。 */
+  async assignUnassigned(args: { salonId: string }): Promise<{ customers: number; records: number }> {
+    const fn = httpsCallable<{ salonId: string }, { customers: number; records: number }>(
+      functions,
+      "assignUnassignedToSalon",
+    );
+    const res = await callFn(fn, args);
+    patientCache.clear();
+    return res;
   },
 
   /* ---------------- 顧客 ---------------- */
@@ -1128,7 +1365,7 @@ export const api = {
     const patient = snap.data() as Patient;
     patientCache.set(args.id, patient);
     const rows = await getDocs(
-      query(collection(db, "observations"), where("patientId", "==", args.id)),
+      query(collection(db, "observations"), where("patientId", "==", args.id), ...salonScope()),
     );
     const observations: ObservationListItem[] = [];
     for (const d of rows.docs) {
@@ -1140,8 +1377,25 @@ export const api = {
 
   async createCustomer(args: CustomerInput): Promise<{ id: string }> {
     await assertCustomerSavable(args);
+    // 会員番号があるときは、ほかのサロンに同じお客様がいないかを確かめる
+    // （自分のサロンの顧客しか読めないので、Functions に聞く）。いれば、登録せずに共有の確認へ回す。
+    const memberNumber = normalizeMemberNumber(args.memberNumber);
+    if (memberNumber && !isAdminAccess()) {
+      let found: ShareCustomerResult | null = null;
+      try {
+        found = await api.shareCustomer({ memberNumber, consent: false });
+      } catch {
+        // Functions が入っていない・つながらないときは、確かめずに登録を続ける。
+        found = null;
+      }
+      if (found?.status === "elsewhere") throw new SharedElsewhereError(memberNumber, args.birthDate ?? null);
+      if (found?.status === "mine") {
+        throw new Error("この会員番号のお客様は、すでに登録されています。一覧から選んでください。");
+      }
+    }
     const ref = await addDoc(collection(db, "patients"), {
       ...customerDocFromInput(args),
+      salonIds: ownSalonIds(),
       rootsMemberId: null,
       createdBy: currentUid(),
       createdAt: serverTimestamp(),
@@ -1177,6 +1431,7 @@ export const api = {
       query(
         collection(db, "observations"),
         where("patientId", "==", me.patientId),
+        ...salonScope(),
       ),
     );
     const list = rows.docs.map((d) => {
@@ -1230,6 +1485,7 @@ export const api = {
       const counts = countsByKey(imageKeys, args.imageCounts);
       await setDoc(obsRef, {
         ...observationDataFromInput(args, patientId),
+        salonIds: await salonIdsOfPatient(patientId),
         densityFields: toStoredFields(imageKeys, counts),
         consent: consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT),
         images,
@@ -1457,6 +1713,7 @@ export const api = {
       const reportRef = await addDoc(collection(db, "reports"), {
         observationId: args.id,
         patientId: data.patientId,
+        salonIds: await salonIdsOfPatient(data.patientId),
         finalizedBy: currentUid(),
         finalizedAt: serverTimestamp(),
         claimId: null,
@@ -1539,6 +1796,7 @@ export const api = {
         kind: SITE_EXAM_KIND,
         target: args.target,
         patientId: args.customerId,
+        salonIds: await salonIdsOfPatient(args.customerId),
         observedAt: args.observedAt,
         guideVersion: args.guideVersion,
         sites,
@@ -1565,6 +1823,7 @@ export const api = {
         collection(db, "reports"),
         where("patientId", "==", args.customerId),
         where("kind", "==", SITE_EXAM_KIND),
+        ...salonScope(),
       ),
     );
     const exams: SiteExamRecord[] = [];
@@ -1605,6 +1864,7 @@ export const api = {
     const snap = await getDocs(
       query(
         collection(db, "observations"),
+        ...salonScope(),
         orderBy("recordedAt", "desc"),
         fsLimit(500),
       ),
@@ -1626,6 +1886,7 @@ export const api = {
       query(
         collection(db, "observations"),
         where("study.studyName", "==", args.trialName),
+        ...salonScope(),
       ),
     );
     const rows: (TrialExportRow & { time: number })[] = [];
