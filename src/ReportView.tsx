@@ -173,7 +173,7 @@ export function ReportBody({
           : `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}`,
     });
     compareRows.push({
-      label: "血流速度（試作・参考値）",
+      label: "血流速度（参考値）",
       value:
         prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null
           ? `${formatSpeed(prev)} → ${formatSpeed(obs)}（${formatSigned(obs.flowSpeedMmPerSec - prev.flowSpeedMmPerSec, 2)} mm/秒）`
@@ -447,7 +447,7 @@ export function ReportBody({
           </div>
           {obs.flowSpeedPxPerSec != null && (
             <div className="r-card">
-              <p className="r-small font-bold">血流速度（試作・参考値）</p>
+              <p className="r-small font-bold">血流速度（参考値）</p>
               {obs.flowSpeedMmPerSec != null ? (
                 <p>
                   <span className="r-big">{obs.flowSpeedMmPerSec.toFixed(2)}</span>

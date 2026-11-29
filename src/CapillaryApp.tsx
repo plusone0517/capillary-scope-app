@@ -1123,7 +1123,7 @@ function ReportScreen({
             onClick={() => go({ kind: "measure", id })}
             className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
           >
-            血流速度を測る（試作）
+            血流速度を測る
           </button>
         )}
         {obs.status !== "finalized" && (
@@ -1489,7 +1489,7 @@ function EditScreen({
             {obs.video ? (
               <>
                 <p className="text-base text-[var(--dim)]">
-                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。計測はレポート画面の「血流速度を測る（試作）」から行います。
+                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。計測はレポート画面の「血流速度を測る」から行います。
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button

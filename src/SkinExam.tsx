@@ -48,13 +48,13 @@ const EXAMS: Record<
   { title: string; filePrefix: string; sites: GuideSite[]; howTo: (site: GuideSite) => string }
 > = {
   skin: {
-    title: "肌の観察（試作）",
+    title: "肌の観察",
     filePrefix: "hada",
     sites: skinSites,
     howTo: (site) => `${site.where}に、スコープを軽く当てます。オイルは使いません。`,
   },
   scalp: {
-    title: "頭皮の観察（試作）",
+    title: "頭皮の観察",
     filePrefix: "touhi",
     sites: scalpSites,
     howTo: (site) => `${site.where}の髪を分けて、地肌にスコープを軽く当てます。オイルは使いません。`,
@@ -611,7 +611,6 @@ export function SiteExamScreen({
             )}
             <p className="text-base leading-relaxed text-[var(--dim)]">
               記録への保存は、レポートの画面で行います。
-              {research && "研究用の項目は、これから追加します。"}
             </p>
           </section>
 

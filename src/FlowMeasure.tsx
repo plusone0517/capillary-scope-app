@@ -532,7 +532,7 @@ export function FlowMeasure({
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">
-          血流速度の計測（試作）
+          血流速度の計測
         </h1>
         <button
           type="button"
@@ -545,7 +545,7 @@ export function FlowMeasure({
 
       <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] p-4 text-base leading-relaxed text-[var(--text)]">
         <p>
-          これは時空間画像法による<strong>試作計測</strong>で、結果は参考値です。診断や正常・異常の判定には使いません。
+          結果は参考値です。診断や正常・異常の判定には使いません。
         </p>
         <p className="mt-1">
           注意：指や画面の<strong>ブレが大きい区間では縞が乱れ、結果が不安定になります</strong>。ブレの少ない動画ほど安定します。速度の向きは、引いた線の向き（始点→終点）で決まります。
@@ -556,7 +556,7 @@ export function FlowMeasure({
         <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
           <p className="text-lg font-bold text-[var(--heading)]">保存済みの計測結果</p>
           <p className="mt-1 text-xl font-bold text-[var(--heading)]">
-            血流速度（試作・参考値）：
+            血流速度（参考値）：
             {savedResult.mmPerSec != null
               ? `${savedResult.mmPerSec.toFixed(2)} mm/秒`
               : `${savedResult.pxPerSec.toFixed(1)} ピクセル/秒（校正値なし）`}
@@ -670,7 +670,7 @@ export function FlowMeasure({
 
           <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
             <p className="text-lg font-bold text-[var(--heading)]">
-              血流速度（試作・参考値）
+              血流速度（参考値）
             </p>
             {speedPxPerSec != null ? (
               <p className="mt-1 text-3xl font-bold text-[var(--heading)]">

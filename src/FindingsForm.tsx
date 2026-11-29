@@ -645,7 +645,7 @@ export function FindingsForm({
               >
                 {aiStatus === "loading"
                   ? "AIに聞いています…"
-                  : "AIに判定させる（試作）"}
+                  : "AIに判定させる"}
               </button>
               {!aiImageAvailable && (
                 <p className="text-base text-[var(--dim)]">
@@ -849,11 +849,11 @@ export function FindingsForm({
               >
                 {draftStatus === "loading"
                   ? "AIが下書きを作っています…"
-                  : "AIで下書きを作る（試作）"}
+                  : "AIで下書きを作る"}
               </button>
             </div>
             <p className="text-sm leading-relaxed text-[var(--dim)]">
-              AIが、入力した所見から「所見のまとめ」と「アドバイス」の下書きを作り、下の欄に入れます。下書きはそのまま使わず、内容を確認して手直ししてから保存してください。送信するのは所見の内容だけで、氏名やIDは送りません。
+              所見から「所見のまとめ」と「アドバイス」の下書きを作ります。確かめて手直ししてから保存してください（氏名・IDは送りません）。
             </p>
             {draftStatus === "not-configured" && (
               <p className="text-base text-[var(--text)]">
@@ -873,7 +873,7 @@ export function FindingsForm({
           </div>
         )}
         <p className="text-base leading-relaxed text-[var(--dim)]">
-          レポートの先頭には「今回の目安」（見られた形・本数・次回をまとめた文）が自動で出ます。下の欄は、スタッフから書き添えたいことがあるときに使います。
+          「今回の目安」はレポートに自動で出ます。下の欄は、書き添えたいことがあるときだけ使います。
         </p>
         <label className={labelClass}>
           所見のまとめ（任意）

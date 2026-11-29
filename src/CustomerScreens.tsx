@@ -192,9 +192,9 @@ function patternNames(codes: string[]): string {
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-baseline gap-2">
-      <dt className="w-48 shrink-0 text-base font-bold text-[var(--dim)]">{label}</dt>
-      <dd className="text-lg text-[var(--text)]">{value}</dd>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <dt className="w-40 shrink-0 text-base font-bold text-[var(--dim)]">{label}</dt>
+      <dd className="min-w-0 text-lg text-[var(--text)]" style={{ overflowWrap: "anywhere" }}>{value}</dd>
     </div>
   );
 }

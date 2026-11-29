@@ -112,7 +112,7 @@ export function ConsentFields({
       </h2>
       {!compact && (
         <p className="text-base leading-relaxed text-[var(--dim)]">
-          説明を画面に出して、お客様に選んでいただいた内容を記録します。未確認のままの記録は、AIの解析にも、事例の紹介にも、研究にも使いません。
+          未確認のままの記録は、AIの解析・事例の紹介・研究に使いません。
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">

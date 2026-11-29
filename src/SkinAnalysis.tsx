@@ -161,7 +161,7 @@ export function AnalysisStep({
       // 本番にAI解析の部品（Functions の analyzeSiteImage）がまだ入っていないとき。
       const code = (e as { code?: string } | null)?.code ?? "";
       if (code.includes("not-found") || code.includes("unimplemented")) {
-        setAiState({ running: false, note: null, error: "AI解析の準備がまだ済んでいません（本番への組み込みが必要です）。画像を見て選ぶことはできます。" });
+        setAiState({ running: false, note: null, error: "AI解析の準備がまだ済んでいません。画像を見て選ぶことはできます。" });
         return;
       }
       setAiState({ running: false, note: null, error: describeFirebaseError(e) });

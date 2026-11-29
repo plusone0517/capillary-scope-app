@@ -1,4 +1,4 @@
-// 自動計測（試作・参考値）のパネル。所見の密度欄の近くに置く。
+// 自動計測（参考値）のパネル。所見の密度欄の近くに置く。
 // 代表画像から画像処理で密度・ループ幅・蛇行の目安を推定し、抽出の
 // 重ね表示と見比べて確認できたときだけ、密度欄へ反映できる。
 // 計測結果そのものは保存しない（反映先は既存の密度入力欄のみ）。
@@ -114,10 +114,10 @@ export function AutoMeasurePanel({
   return (
     <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
       <h3 className="text-lg font-bold text-[var(--heading)]">
-        自動計測（試作・参考値）
+        自動計測（参考値）
       </h3>
       <p className="text-base leading-relaxed text-[var(--text)]">
-        代表画像から、画像処理で密度・ループの太さ・蛇行の目安を推定します。計算はこの端末の中で行い、画像を外部に送ることはありません。数えたループに番号を付けた表示や抽出の重ね表示と、元の画像を見比べて、合っている場合だけお使いください。
+        代表画像から、密度・ループの太さ・蛇行の目安を推定します（画像は外部に送りません）。元の画像と見比べて、合っている場合だけお使いください。
       </p>
 
       {imageUrl == null ? (

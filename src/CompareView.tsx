@@ -203,7 +203,7 @@ export function CompareScreen({
       after: after.restMinutes != null ? `${after.restMinutes}分` : "記録なし",
     },
     { label: "密度", before: formatDensity(before.densityPerMm), after: formatDensity(after.densityPerMm) },
-    { label: "血流速度（試作・参考値）", before: formatSpeed(before), after: formatSpeed(after) },
+    { label: "血流速度（参考値）", before: formatSpeed(before), after: formatSpeed(after) },
     { label: "流れの印象", before: flowLabel(before.flow), after: flowLabel(after.flow) },
     { label: "色の印象", before: colorLabel(before.color), after: colorLabel(after.color) },
     {
@@ -346,7 +346,7 @@ export function CompareScreen({
           diffText={densityDiff}
         />
         <DiffCard
-          title="血流速度（試作・参考値）"
+          title="血流速度（参考値）"
           beforeText={formatSpeed(before)}
           afterText={formatSpeed(after)}
           diffText={speedDiff}

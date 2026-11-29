@@ -40,7 +40,7 @@ function buildCsv(trialName: string, rows: ExportRow[]): string {
     "ループの幅・平均（µm）",
     "ループの幅・最大（µm）",
     "幅を測れたループの数",
-    "血流速度（mm/秒・試作参考値）",
+    "血流速度（mm/秒・参考値）",
     "流れの印象",
     "色の印象",
     "形のパターン",

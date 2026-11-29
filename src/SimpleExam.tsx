@@ -394,7 +394,7 @@ export function SimpleNewScreen({
           <section aria-label="AI解析" className="order-5 flex flex-col gap-4">
             <h2 className="text-xl font-bold text-[var(--text)]">2. AI解析</h2>
             <p className="text-base leading-relaxed text-[var(--dim)]">
-              動画がある場合は動画から複数のフレームを切り出して解析し、静止画も合わせて結果を集約します。結果は28種の正式名称で示され、そのまま所見の下書きに入ります。
+              動画と画像から28種の形を判定し、選択に入れます。画像と見比べて、違うところだけ直してください。
             </p>
             <button
               type="button"
