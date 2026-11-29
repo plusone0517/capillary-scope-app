@@ -6,7 +6,9 @@
 // 撮った画像は「画像を保存する」で端末に保存できる（解析の作り込みに使う画像を集めるため）。
 // 肌は、角質のめくれ（乾燥のサイン）が見えなくなるので、オイルを使わずに撮る。
 
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { api, describeFirebaseError } from "./api";
 import {
   CaptureControls,
   CaptureIntro,
@@ -14,6 +16,10 @@ import {
   useCapturePanel,
 } from "./CapturePanel";
 import type { CapturedImage } from "./camera";
+import { CustomerPicker, usePreselectedCustomer } from "./CustomerPicker";
+import type { CustomerRecord } from "./customer";
+import { SITE_REPORT_GUIDE_VERSION } from "./siteReportGuide";
+import type { SkinMeasures } from "./skinMeasure";
 import { scalpItems, skinItems, type SiteGrades } from "./examItems";
 import type { SimpleGo } from "./SimpleExam";
 import { ReportStep } from "./SiteReport";
@@ -98,7 +104,10 @@ export function SiteExamScreen({
   go,
   kind,
   research,
+  customerId,
 }: {
+  /** 顧客の画面から開いたときの、その顧客。 */
+  customerId?: string;
   go: SimpleGo;
   kind: SiteExamKind;
   /** 研究のとき。いまは一般と同じ画面で、研究用の項目はこれから足す。 */
@@ -118,6 +127,44 @@ export function SiteExamScreen({
   // 解析で選んだ段階（場所 → 項目 → 段階）。
   const [grades, setGrades] = useState<Record<string, SiteGrades>>({});
   const items = kind === "skin" ? skinItems : scalpItems;
+
+  // お客様（選ぶと、レポートにお名前が載り、記録に保存できる。前回の記録とも比べる）。
+  const [customer, setCustomer] = useState<CustomerRecord | null>(null);
+  usePreselectedCustomer(customerId, setCustomer);
+  const queryClient = useQueryClient();
+  const history = useQuery({
+    queryKey: ["siteExams", customer?.id, kind],
+    queryFn: () => api.listSiteExams({ customerId: customer!.id, target: kind }),
+    enabled: Boolean(customer),
+  });
+  // 自動の読み取りの値（画像の previewUrl ごと）。保存するときに記録に添える。
+  const measured = useRef<Record<string, SkinMeasures | null>>({});
+  const save = useMutation({
+    mutationFn: () =>
+      api.createSiteExam({
+        customerId: customer!.id,
+        target: kind,
+        observedAt,
+        guideVersion: SITE_REPORT_GUIDE_VERSION,
+        sites: order
+          .filter((id) => shots[id])
+          .map((id) => {
+            const img = shots[id]!;
+            return {
+              siteId: id,
+              image: { dataBase64: img.dataBase64, mimeType: img.mimeType },
+              grades: grades[id] ?? {},
+              measures: measured.current[img.previewUrl] ?? null,
+            };
+          }),
+      }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["siteExams"] }),
+  });
+  // 保存したあとに画像や段階を直したら、もう一度保存できるようにする。
+  useEffect(() => {
+    save.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shots, grades, customer]);
 
   // 画像を入れ替えた場所は、選んだ段階を消す（別の画像の評価を残さない）。
   const lastUrls = useRef<Record<string, string | undefined>>({});
@@ -199,6 +246,9 @@ export function SiteExamScreen({
             setStep(2);
             window.scrollTo({ top: 0 });
           }}
+          onMeasured={(url, m) => {
+            measured.current[url] = m;
+          }}
         />
       )}
 
@@ -206,11 +256,44 @@ export function SiteExamScreen({
         <ReportStep
           kind={kind}
           sites={exam.sites}
-          shots={shots}
+          images={Object.fromEntries(Object.entries(shots).map(([id, img]) => [id, img?.previewUrl]))}
           items={items}
           grades={grades}
           observedAt={observedAt}
-          onBack={() => setStep(1)}
+          subjectName={customer?.displayName}
+          previous={previousOf(history.data?.exams, save.data?.id)}
+          actions={
+            <>
+              <button
+                type="button"
+                data-testid="site-save"
+                disabled={!customer || save.isPending || save.isSuccess}
+                onClick={() => save.mutate()}
+                className="min-h-14 rounded-[var(--radius)] bg-[var(--heading)] px-5 text-lg font-bold text-white disabled:opacity-40"
+                style={{ background: "var(--heading)" }}
+              >
+                {save.isSuccess ? "保存しました" : save.isPending ? "保存しています…" : "記録に保存する"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+              >
+                解析に戻る
+              </button>
+            </>
+          }
+          note={
+            <>
+              {!customer && <p>お客様を選ぶと、記録に保存できます（「画像」の画面のいちばん上で選びます）。</p>}
+              {save.isSuccess && <p>顧客の画面の「肌・頭皮の記録」から、いつでも開けます。</p>}
+              {save.error && (
+                <p role="alert" className="text-lg font-medium text-[var(--alert)]">
+                  {describeFirebaseError(save.error)}
+                </p>
+              )}
+            </>
+          }
         />
       )}
 
@@ -220,6 +303,12 @@ export function SiteExamScreen({
         className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6"
       >
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-6 lg:overflow-y-auto lg:pr-1">
+          <section aria-label="お客様" className="order-1 flex flex-col gap-2">
+            <h2 className="text-xl font-bold text-[var(--text)]">お客様</h2>
+            <CustomerPicker value={customer} onChange={setCustomer} />
+            <p className="text-base text-[var(--dim)]">選ばずに進めることもできます（その場合は、記録に保存できません）。</p>
+          </section>
+
           <section aria-label="撮る場所" className="order-1 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">1. 画像を読み込む</h2>
             {kind === "skin" ? (
@@ -389,7 +478,7 @@ export function SiteExamScreen({
               </button>
             )}
             <p className="text-base leading-relaxed text-[var(--dim)]">
-              試作のため、画像はまだ顧客の記録に保存されません。
+              記録への保存は、レポートの画面で行います。
               {research && "研究用の項目は、これから追加します。"}
             </p>
           </section>
@@ -514,4 +603,18 @@ function ExamSteps({ active }: { active: number }) {
       })}
     </ol>
   );
+}
+
+/** 前回の記録（いま保存したばかりの回は除く）を、レポートに渡す形にする。 */
+function previousOf(
+  exams: { id: string; observedAt: string; sites: { siteId: string; imageUrl: string; grades: Record<string, string> }[] }[] | undefined,
+  justSavedId: string | undefined,
+) {
+  const prev = exams?.find((e) => e.id !== justSavedId);
+  if (!prev) return null;
+  return {
+    observedAt: prev.observedAt,
+    images: Object.fromEntries(prev.sites.map((s) => [s.siteId, s.imageUrl])),
+    grades: Object.fromEntries(prev.sites.map((s) => [s.siteId, s.grades])),
+  };
 }

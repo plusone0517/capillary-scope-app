@@ -3,12 +3,14 @@
 // 並びは血管のレポートに合わせる：はじめの短い説明 → 今回の観察画像 → 場所ごとの結果 →
 // お手入れのヒント → 今回の目安（結論は最後）。文面は siteReportGuide.ts。
 // 印刷は血管のレポートと同じ仕組み（#report-print と r-* のクラス、大きな文字／枚数を少なく）。
-// まだ顧客の記録に保存しないので、お名前は載らない。
+// お客様を選んであれば、お名前を載せる。前回の記録があれば「前回との比較」を出す（事実だけ）。
+// この部品は、撮ったばかりの回（SkinExam.tsx）と、保存してある回（SiteExamHistory.tsx）の両方で使う。
 
-import type { CapturedImage } from "./camera";
+import type { ReactNode } from "react";
 import type { ExamItem, SiteGrades } from "./examItems";
+import { compareSites } from "./siteCompare";
 import { LogoMark } from "./Logo";
-import { formatDateTime, printReport } from "./ReportView";
+import { formatDate, formatDateTime, printReport } from "./ReportView";
 import {
   SITE_REPORT_INTRO,
   SITE_REPORT_TITLE,
@@ -21,22 +23,36 @@ import type { GuideSite } from "./skinSites";
 export function ReportStep({
   kind,
   sites,
-  shots,
+  images,
   items,
   grades,
   observedAt,
-  onBack,
+  subjectName,
+  previous,
+  actions,
+  note,
 }: {
   kind: SiteExamKind;
   sites: GuideSite[];
-  shots: Partial<Record<string, CapturedImage>>;
+  /** 場所 → 画像のURL。 */
+  images: Partial<Record<string, string>>;
   items: ExamItem[];
   grades: Record<string, SiteGrades>;
-  /** 観察の日時（この画面を開いた回の、はじめの時刻）。 */
+  /** 観察の日時。 */
   observedAt: string;
-  onBack: () => void;
+  /** お客様のお名前（選んであるとき）。 */
+  subjectName?: string | null;
+  /** 前回の記録（あれば、前回との比較を出す）。 */
+  previous?: { observedAt: string; images: Partial<Record<string, string>>; grades: Record<string, SiteGrades> } | null;
+  /** 印刷ボタンの横に並べるボタン（戻る・保存など）。 */
+  actions?: ReactNode;
+  /** ボタンの下に出す一言。 */
+  note?: ReactNode;
 }) {
-  const shown = sites.filter((s) => shots[s.id]);
+  const shown = sites.filter((s) => images[s.id]);
+  const comparison = previous
+    ? compareSites({ sites: shown.filter((s) => previous.images[s.id]), items, before: previous.grades, after: grades })
+    : [];
   const guide = buildSiteReportGuide({ kind, sites: shown, items, grades });
   const intro = SITE_REPORT_INTRO[kind];
   const cell: React.CSSProperties = { padding: "6px 10px", borderBottom: "1px solid var(--border)", textAlign: "left" };
@@ -58,17 +74,9 @@ export function ReportStep({
         >
           印刷する（枚数を少なく）
         </button>
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
-        >
-          解析に戻る
-        </button>
+        {actions}
       </div>
-      <p className="no-print text-base leading-relaxed text-[var(--dim)]">
-        試作のため、このレポートはまだ顧客の記録に保存されません（お名前も載りません）。
-      </p>
+      {note && <div className="no-print text-base leading-relaxed text-[var(--dim)]">{note}</div>}
 
       <div
         id="report-print"
@@ -80,7 +88,10 @@ export function ReportStep({
             <LogoMark size={46} className="mt-1 shrink-0" />
             <div className="min-w-0 flex-1">
               <h1 className="r-title">{SITE_REPORT_TITLE[kind]}</h1>
-              <p className="r-meta mt-1">観察日：{formatDateTime(observedAt)}</p>
+              <p className="r-meta mt-1 flex flex-wrap gap-x-5">
+                <span>観察日：{formatDateTime(observedAt)}</span>
+                {subjectName && <span data-testid="site-report-name">対象：{subjectName} 様</span>}
+              </p>
             </div>
             <p className="r-src r-issuer shrink-0 pt-2 text-right">
               毛細血管 観察・記録システム
@@ -103,7 +114,7 @@ export function ReportStep({
             {shown.map((site) => (
               <figure key={site.id} className="m-0">
                 <img
-                  src={shots[site.id]!.previewUrl}
+                  src={images[site.id]}
                   alt={`${site.name}の画像`}
                   className="w-full rounded"
                   style={{ aspectRatio: "4 / 3", objectFit: "cover" }}
@@ -140,6 +151,40 @@ export function ReportStep({
               ))}
             </tbody>
           </table>
+
+          {previous && comparison.length > 0 && (
+            <>
+              <h2 className="r-sec">前回との比較</h2>
+              <p className="r-small">前回：{formatDate(previous.observedAt)}</p>
+              <div data-testid="site-report-compare" className="mt-2 flex flex-col gap-3">
+                {comparison.map(({ site, changes, sameCount }) => (
+                  <div key={site.id} className="r-nobreak" style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)", gap: 12, alignItems: "start" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                      {([["前回", previous.images[site.id]], ["今回", images[site.id]]] as const).map(([when, url]) => (
+                        <figure key={when} className="m-0">
+                          <img src={url} alt={`${site.name}の${when}の画像`} className="r-compare-img w-full rounded" style={{ aspectRatio: "4 / 3", objectFit: "cover" }} />
+                          <figcaption className="r-src">{when}</figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                    <div>
+                      <p className="r-small" style={{ fontWeight: 700, color: "var(--heading)" }}>
+                        {site.name}
+                      </p>
+                      {changes.map((c) => (
+                        <p key={c.itemLabel} className="r-small">
+                          {c.itemLabel}：{c.before} → {c.after}
+                        </p>
+                      ))}
+                      {changes.length === 0 && sameCount > 0 && <p className="r-small">前回と同じ段階でした。</p>}
+                      {changes.length > 0 && sameCount > 0 && <p className="r-small">ほかの項目は、前回と同じ段階でした。</p>}
+                      {changes.length === 0 && sameCount === 0 && <p className="r-small">比べられる項目がありませんでした。</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
 
           {guide.hints.length > 0 && (
             <>

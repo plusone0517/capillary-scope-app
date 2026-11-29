@@ -253,6 +253,44 @@ export type ImageInput = {
   mimeType: "image/jpeg" | "image/png";
 };
 
+/** 肌・頭皮の観察（試作）の、保存するときの1か所ぶん。 */
+export type SiteExamSiteInput = {
+  siteId: string;
+  image: ImageInput;
+  /** 項目 → 段階。 */
+  grades: Record<string, string>;
+  /** 自動の読み取りの値（あれば。あとで候補の当たり具合を確かめる材料）。 */
+  measures?: Record<string, unknown> | null;
+};
+
+export type SiteExamInput = {
+  customerId: string;
+  target: "skin" | "scalp";
+  observedAt: string;
+  /** レポートの文面の版。 */
+  guideVersion: string;
+  sites: SiteExamSiteInput[];
+};
+
+/** 保存してある、肌・頭皮の観察。 */
+export type SiteExamRecord = {
+  id: string;
+  customerId: string;
+  target: "skin" | "scalp";
+  observedAt: string;
+  guideVersion: string | null;
+  sites: { siteId: string; imageUrl: string; grades: Record<string, string> }[];
+};
+
+/**
+ * 肌・頭皮の観察を入れる場所。
+ * いまの Firestore のルールで読み書きできる `reports` に、kind: "siteExam" の文書として入れる
+ * （新しいコレクションを作るとルールの変更と手動のデプロイが要るため。2026-11-29）。
+ * 血管のレポートは observationId で引くだけなので、この文書と混ざらない。
+ * ルールを変える機会があれば、専用のコレクションへ移す。
+ */
+const SITE_EXAM_KIND = "siteExam";
+
 /** AI候補提示（試作）の候補1件。Functions の analyzeImagePatterns の戻り値。 */
 export type AiPatternCandidate = {
   /** 28種の正規コード（サーバー側で照合済み）。 */
@@ -1459,6 +1497,79 @@ export const api = {
     }
     // AuditAction に削除の種別がないため、削除の監査ログは書かない。
     return { ok: true };
+  },
+
+  /** 肌・頭皮の観察を、顧客の記録として保存する（画像は Storage、段階は Firestore）。 */
+  async createSiteExam(args: SiteExamInput): Promise<{ id: string }> {
+    const ref = doc(collection(db, "reports"));
+    const uploaded: MediaRef[] = [];
+    try {
+      const sites = [];
+      for (const [i, site] of args.sites.entries()) {
+        const media = await uploadImage(args.customerId, ref.id, site.image, i);
+        uploaded.push(media);
+        sites.push({
+          siteId: site.siteId,
+          storagePath: media.storagePath,
+          grades: site.grades,
+          measures: site.measures ?? null,
+        });
+      }
+      await setDoc(ref, {
+        kind: SITE_EXAM_KIND,
+        target: args.target,
+        patientId: args.customerId,
+        observedAt: args.observedAt,
+        guideVersion: args.guideVersion,
+        sites,
+        // 事例・研究に使ってよいかは、まだ確かめていない（確かめる画面は血管だけ）。
+        consent: consentDocFromState(UNCONFIRMED_CONSENT),
+        createdBy: currentUid(),
+        createdAt: serverTimestamp(),
+      });
+    } catch (e) {
+      for (const media of uploaded) await deleteStorageQuietly(media.storagePath);
+      throw e;
+    }
+    await writeAudit("siteExam.create", "report", ref.id);
+    return { id: ref.id };
+  },
+
+  /** その顧客の、肌・頭皮の観察（新しい順）。 */
+  async listSiteExams(args: {
+    customerId: string;
+    target?: "skin" | "scalp";
+  }): Promise<{ exams: SiteExamRecord[] }> {
+    const snap = await getDocs(
+      query(
+        collection(db, "reports"),
+        where("patientId", "==", args.customerId),
+        where("kind", "==", SITE_EXAM_KIND),
+      ),
+    );
+    const exams: SiteExamRecord[] = [];
+    for (const d of snap.docs) {
+      const data = d.data();
+      if (args.target && data.target !== args.target) continue;
+      const sites = [];
+      for (const site of (data.sites ?? []) as { siteId: string; storagePath: string; grades?: Record<string, string> }[]) {
+        sites.push({
+          siteId: site.siteId,
+          imageUrl: await downloadUrl(site.storagePath),
+          grades: site.grades ?? {},
+        });
+      }
+      exams.push({
+        id: d.id,
+        customerId: args.customerId,
+        target: data.target,
+        observedAt: data.observedAt,
+        guideVersion: data.guideVersion ?? null,
+        sites,
+      });
+    }
+    exams.sort((a, b) => b.observedAt.localeCompare(a.observedAt));
+    return { exams };
   },
 
   async listTrialNames(): Promise<{ trialNames: string[] }> {

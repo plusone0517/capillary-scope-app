@@ -69,7 +69,10 @@ export function AnalysisStep({
   research,
   onBack,
   onNext,
+  onMeasured,
 }: {
+  /** 読み取りの値が出たとき（保存するときに、記録に添えるため）。鍵は画像の previewUrl。 */
+  onMeasured?: (previewUrl: string, measures: SkinMeasures | null) => void;
   kind: "skin" | "scalp";
   /** 画像のある場所だけでなく、全部の場所（画像の無い場所は選べない）。 */
   sites: GuideSite[];
@@ -97,7 +100,9 @@ export function AnalysisStep({
       const img = shots[id]!;
       if (measures[img.previewUrl] !== undefined) continue;
       void measureCaptured(img).then((m) => {
-        if (!cancelled) setMeasures((prev) => ({ ...prev, [img.previewUrl]: m }));
+        if (cancelled) return;
+        setMeasures((prev) => ({ ...prev, [img.previewUrl]: m }));
+        onMeasured?.(img.previewUrl, m);
       });
     }
     return () => {

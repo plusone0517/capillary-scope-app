@@ -1740,7 +1740,7 @@ export function CapillaryApp() {
         {view.kind === "new" &&
           (target !== "capillary" ? (
             // key：対象を切り替えたら、撮った画像を持ち越さない。
-            <SiteExamScreen key={target} go={go} kind={target} research={mode === "research"} />
+            <SiteExamScreen key={target} go={go} kind={target} research={mode === "research"} customerId={view.customerId} />
           ) : mode === "simple" ? (
             <SimpleNewScreen go={go} customerId={view.customerId} />
           ) : (

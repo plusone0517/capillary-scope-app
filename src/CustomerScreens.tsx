@@ -1,4 +1,5 @@
 // 顧客の一覧と、顧客1人の画面（基本情報＋これまでの観察）。
+import { SiteExamHistory } from "./SiteExamHistory";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type ObservationListItem } from "./api";
@@ -366,6 +367,8 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
           onOpen={(oid) => go({ kind: "report", id: oid })}
         />
       </section>
+
+      <SiteExamHistory customerId={customer.id} subjectName={customer.displayName} />
 
       <section aria-label="これまでの観察" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

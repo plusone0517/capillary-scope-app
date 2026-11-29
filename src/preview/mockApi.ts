@@ -2,7 +2,7 @@
 // 本番ビルドには含まれない。ログインや Firebase なしで全画面を開き、
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
-import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput } from "../api";
+import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput, SiteExamRecord } from "../api";
 import { CONSENT_FORM_VERSION, normalizeConsent, UNCONFIRMED_CONSENT } from "../consent";
 import type { DensityMeasurement } from "../densityCount";
 import {
@@ -301,6 +301,25 @@ const toItem = (o: ObservationRecord): ObservationListItem => ({
   flowSpeedMmPerSec: o.flowSpeedMmPerSec,
   trialName: o.trialName,
 });
+/** 肌・頭皮の観察のサンプル（前回との比較を確かめるため、1人に前回ぶんを入れてある）。 */
+const samplePatch = (fill: string) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${fill}"/><g fill="#8a5a6a">${Array.from({ length: 24 }, (_, i) => `<circle cx="${30 + (i % 6) * 65}" cy="${40 + Math.floor(i / 6) * 70}" r="5"/>`).join("")}</g></svg>`,
+  )}`;
+const siteExams: SiteExamRecord[] = [
+  {
+    id: "site-0",
+    customerId: customers[0]!.id,
+    target: "skin",
+    observedAt: "2026-10-20T10:00:00.000Z",
+    guideVersion: "site-guide-2026-11-29",
+    sites: [
+      { siteId: "t_zone", imageUrl: samplePatch("#d9b8b0"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" } },
+      { siteId: "u_zone", imageUrl: samplePatch("#e0c2b8"), grades: { texture: "high", pores: "low", redness: "mid", dryness: "high" } },
+      { siteId: "nose", imageUrl: samplePatch("#d4b0a8"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" } },
+    ],
+  },
+];
 function assertSavable(input: CustomerInput, ignoreId?: string) {
   const invalid = validateCustomerInput(input);
   if (invalid) throw new Error(invalid);
@@ -571,6 +590,31 @@ export const api: typeof RealApi = {
       configured: true,
       summary: "今回の観察では、左手・薬指の毛細血管を確認しました。まっすぐなヘアピン型がそろって並んでいます。",
       advice: "体を冷やさないようにし、同じ条件で次回も観察していきましょう。",
+    };
+  },
+  async createSiteExam(args) {
+    await wait();
+    const id = `site-${siteExams.length + 1}`;
+    siteExams.push({
+      id,
+      customerId: args.customerId,
+      target: args.target,
+      observedAt: args.observedAt,
+      guideVersion: args.guideVersion,
+      sites: args.sites.map((site) => ({
+        siteId: site.siteId,
+        imageUrl: `data:${site.image.mimeType};base64,${site.image.dataBase64}`,
+        grades: site.grades,
+      })),
+    });
+    return { id };
+  },
+  async listSiteExams(args) {
+    await wait();
+    return {
+      exams: siteExams
+        .filter((e) => e.customerId === args.customerId && (!args.target || e.target === args.target))
+        .sort((a, b) => b.observedAt.localeCompare(a.observedAt)),
     };
   },
   async fetchStoredImageInput(): Promise<ImageInput> {

@@ -236,6 +236,7 @@ export type AuditAction =
   | "observation.update"
   | "observation.finalize"
   | "report.finalize"
+  | "siteExam.create"
   | "claim.issue"
   | "claim.revoke"
   | "claim.consume";
