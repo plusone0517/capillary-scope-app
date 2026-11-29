@@ -14,7 +14,9 @@ import { MarkedImage } from "./SiteReport";
 import type { CapturedImage } from "./camera";
 import {
   NOT_EVALUABLE,
+  aiGradesOf,
   applyCandidates,
+  gradeSource,
   gradedCount,
   siteComplete,
   type ExamItem,
@@ -150,6 +152,9 @@ export function AnalysisStep({
           return;
         }
         onAi(img.previewUrl, res);
+        // AIの判定を、初めの評価として入れる（まだ選んでいない項目だけ。スタッフが選んだものは変えない）。
+        const fromAi = aiGradesOf(items, res.items);
+        onGrades((prev) => ({ ...prev, [id]: applyCandidates(prev[id], fromAi) }));
       }
       setAiState({ running: false, note: null, error: null });
     } catch (e) {
@@ -169,6 +174,8 @@ export function AnalysisStep({
   const aiResult = image ? ai[image.previewUrl] : undefined;
   const aiItems = aiResult?.items;
   const aiByItem = Object.fromEntries((aiItems ?? []).map((x) => [x.item, x]));
+  const aiGrades = aiGradesOf(items, aiItems);
+  const correctedCount = items.filter((i) => gradeSource(i.id, grades[active], aiGrades) === "corrected").length;
   // AIの候補があれば、それを使う（「判断できない」は候補にしない）。無ければ、この端末の中での読み取り。
   const candidates: Record<string, string> = aiItems
     ? Object.fromEntries(aiItems.filter((x) => x.grade !== NOT_EVALUABLE).map((x) => [x.item, x.grade]))
@@ -259,8 +266,13 @@ export function AnalysisStep({
                     </ol>
                   )}
                   <p className="text-[var(--dim)]">
-                    番号は、右の画像の印の場所です。下の項目に、AIの候補（点線）と理由を出しています。合っていれば選び、違えば直してください。
+                    番号は、右の画像の印の場所です。下の項目は、AIの判定を選んだ状態で出しています。画像と見比べて、違うところだけ直してください。
                   </p>
+                  {correctedCount > 0 && (
+                    <p data-testid="corrected-count" className="font-bold text-[var(--heading)]">
+                      この場所でスタッフが直した項目：{correctedCount}
+                    </p>
+                  )}
                 </div>
               ) : Object.keys(candidates).length > 0 ? (
                 <p>この端末で読み取った候補を点線で示しています（毛穴の目立ち・赤み。基準は仮の値です）。</p>
@@ -288,6 +300,7 @@ export function AnalysisStep({
 
           {items.map((item) => {
             const value = siteGrades[item.id];
+            const source = gradeSource(item.id, siteGrades, aiGrades);
             // AIが読んだのに判定できなかった項目（na・答えなし）は、選ぶまで赤い文字で知らせる（ユーザーの指示）。
             const aiMissed =
               aiItems !== undefined && aiItems !== null && !value && !item.grades.some((g) => g.id === aiByItem[item.id]?.grade);
@@ -296,11 +309,19 @@ export function AnalysisStep({
                 <p className="text-lg font-bold" style={{ color: aiMissed ? "#C1272D" : "var(--heading)" }}>
                   {item.label}
                   {aiMissed && <span style={{ marginLeft: 8, fontSize: 14 }}>AIは判定できませんでした</span>}
+                  {source === "corrected" && (
+                    <span data-testid="corrected-mark" style={{ marginLeft: 8, fontSize: 14, color: "var(--accent)" }}>
+                      スタッフが修正（AIは{item.grades.find((g) => g.id === aiGrades[item.id])?.letter ?? ""}）
+                    </span>
+                  )}
                 </p>
                 <div className="flex flex-wrap gap-2" role="group" aria-label={item.label}>
                   {item.grades.map((g) => {
                     const on = value === g.id;
-                    const isCandidate = candidates[item.id] === g.id;
+                    // AIの判定が入っている項目では、AIの段階に「AI」の印を付ける（選んでいれば塗り、直したあとは点線）。
+                    // AIが無いときは、この端末の読み取りの候補を点線で出す（これは選んだ状態にしない）。
+                    const isAi = aiGrades[item.id] === g.id;
+                    const isCandidate = isAi || (!aiItems && candidates[item.id] === g.id);
                     return (
                       <button
                         key={g.id}
@@ -318,7 +339,7 @@ export function AnalysisStep({
                         )}
                         {g.label}
                         {isCandidate && (
-                          <span style={{ marginLeft: 6, fontSize: 13, fontWeight: 700, opacity: 0.85 }}>候補</span>
+                          <span style={{ marginLeft: 6, fontSize: 13, fontWeight: 700, opacity: 0.85 }}>{isAi ? "AI" : "候補"}</span>
                         )}
                       </button>
                     );

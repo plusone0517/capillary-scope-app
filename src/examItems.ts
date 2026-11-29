@@ -154,3 +154,47 @@ export function pairedPreviousAverages(
     return (prev as number[]).reduce((x, y) => x + y, 0) / prev.length;
   });
 }
+
+/*
+ * AIの判定を、初めの評価として入れる（2026-11-29、ユーザーの指示「初見はAIで判定、人間が差分だけ修正。主観が入らないように」）。
+ * 肌・頭皮だけ。血管の28種の候補は、これまでどおり選んだ状態にしない。
+ */
+
+/** AIの答えのうち、項目と段階が分かっているもの（「判断できない」と、知らないIDは除く）。 */
+export function aiGradesOf(
+  items: ExamItem[],
+  aiItems: { item: string; grade: string }[] | undefined | null,
+): SiteGrades {
+  const out: SiteGrades = {};
+  for (const x of aiItems ?? []) {
+    const item = items.find((i) => i.id === x.item);
+    if (item && x.grade !== NOT_EVALUABLE && item.grades.some((g) => g.id === x.grade)) out[item.id] = x.grade;
+  }
+  return out;
+}
+
+export type GradeSource = "ai" | "corrected" | "staff";
+
+/**
+ * その項目の評価が、どこから来たか。
+ * ai＝AIの判定のまま／corrected＝AIの判定をスタッフが直した／staff＝AIが判定しなかった項目をスタッフが選んだ。
+ * 選んでいない項目は null。
+ */
+export function gradeSource(itemId: string, grades: SiteGrades | undefined, ai: SiteGrades): GradeSource | null {
+  const value = grades?.[itemId];
+  if (!value) return null;
+  if (!ai[itemId]) return "staff";
+  return ai[itemId] === value ? "ai" : "corrected";
+}
+
+/** 記録に残す、評価の出どころのまとめ（スタッフが直した項目と、スタッフだけで選んだ項目）。 */
+export function reviewOf(items: ExamItem[], grades: SiteGrades | undefined, ai: SiteGrades) {
+  const corrected: { item: string; ai: string; staff: string }[] = [];
+  const staffOnly: string[] = [];
+  for (const item of items) {
+    const source = gradeSource(item.id, grades, ai);
+    if (source === "corrected") corrected.push({ item: item.id, ai: ai[item.id]!, staff: grades![item.id]! });
+    if (source === "staff") staffOnly.push(item.id);
+  }
+  return { aiApplied: Object.keys(ai).length > 0, corrected, staffOnly };
+}

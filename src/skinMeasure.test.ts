@@ -1,7 +1,10 @@
 // 肌の読み取り（暫定）と、解析の項目のテスト。作った画像で、動き方だけを確かめる。
 import { describe, expect, it } from "vitest";
 import {
+  aiGradesOf,
   applyCandidates,
+  gradeSource,
+  reviewOf,
   gradeScore,
   gradedCount,
   isScaled,
@@ -139,5 +142,30 @@ describe("解析の項目", () => {
     const all = { texture: "a", pores: "c", redness: "na", dryness: "a" };
     expect(siteComplete(skinItems, all)).toBe(true);
     expect(gradedCount(skinItems, ["a", "b"], { a: all, b: { pores: "b" } })).toBe(5);
+  });
+
+  it("AIの判定は、判断できない・知らないIDを除いて、初めの評価になる", () => {
+    const ai = aiGradesOf(skinItems, [
+      { item: "pores", grade: "d" },
+      { item: "redness", grade: "na" },
+      { item: "texture", grade: "x" },
+      { item: "unknown", grade: "a" },
+    ]);
+    expect(ai).toEqual({ pores: "d" });
+    expect(applyCandidates({ dryness: "b" }, ai)).toEqual({ dryness: "b", pores: "d" });
+  });
+
+  it("評価の出どころ：AIのまま／スタッフが修正／スタッフだけで選んだ", () => {
+    const ai = { pores: "d", texture: "c" };
+    const grades = { pores: "d", texture: "b", redness: "a" };
+    expect(gradeSource("pores", grades, ai)).toBe("ai");
+    expect(gradeSource("texture", grades, ai)).toBe("corrected");
+    expect(gradeSource("redness", grades, ai)).toBe("staff");
+    expect(gradeSource("dryness", grades, ai)).toBeNull();
+    expect(reviewOf(skinItems, grades, ai)).toEqual({
+      aiApplied: true,
+      corrected: [{ item: "texture", ai: "c", staff: "b" }],
+      staffOnly: ["redness"],
+    });
   });
 });

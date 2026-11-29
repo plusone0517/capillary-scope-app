@@ -9,7 +9,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
-import { NOT_EVALUABLE } from "./examItems";
+import { NOT_EVALUABLE, aiGradesOf, reviewOf } from "./examItems";
 import { compareSites } from "./siteCompare";
 import { gradeLabel } from "./siteReportGuide";
 import {
@@ -207,6 +207,8 @@ export function SiteExamScreen({
               measures: {
                 local: measured.current[img.previewUrl] ?? null,
                 ai: aiResults[img.previewUrl] ?? null,
+                // AIの判定から、スタッフがどこを直したか（主観の入り方を後から確かめるため）。
+                review: reviewOf(items, grades[id], aiGradesOf(items, aiResults[img.previewUrl]?.items)),
               },
             };
           }),
