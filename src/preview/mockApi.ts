@@ -314,10 +314,11 @@ const siteExams: SiteExamRecord[] = [
     observedAt: "2026-10-20T10:00:00.000Z",
     guideVersion: "site-guide-2026-11-29",
     sites: [
-      { siteId: "t_zone", imageUrl: samplePatch("#d9b8b0"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" } },
-      { siteId: "u_zone", imageUrl: samplePatch("#e0c2b8"), grades: { texture: "high", pores: "low", redness: "mid", dryness: "high" } },
-      { siteId: "nose", imageUrl: samplePatch("#d4b0a8"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" } },
+      { siteId: "t_zone", imageUrl: samplePatch("#d9b8b0"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" }, ai: null },
+      { siteId: "u_zone", imageUrl: samplePatch("#e0c2b8"), grades: { texture: "high", pores: "low", redness: "mid", dryness: "high" }, ai: null },
+      { siteId: "nose", imageUrl: samplePatch("#d4b0a8"), grades: { texture: "mid", pores: "high", redness: "low", dryness: "low" }, ai: null },
     ],
+    comment: null,
   },
 ];
 function assertSavable(input: CustomerInput, ignoreId?: string) {
@@ -596,6 +597,18 @@ export const api: typeof RealApi = {
     await wait(700);
     return {
       configured: true,
+      findings:
+        args.target === "skin"
+          ? [
+              { text: "右上に、黒っぽい毛穴が5〜6個かたまっています。", location: { x: 72, y: 24 } },
+              { text: "中央は溝が浅く、三角形の模様がはっきりしません。", location: { x: 48, y: 52 } },
+              { text: "左下に、白く浮いた細かい皮むけがあります。", location: { x: 22, y: 78 } },
+            ]
+          : [
+              { text: "1つの毛穴から1本だけの毛が多く見えます。", location: { x: 40, y: 40 } },
+              { text: "太い毛の間に、細く短い毛が混ざっています。", location: { x: 65, y: 60 } },
+            ],
+      tendency: args.target === "skin" ? "皮脂が多めで毛穴が開きぎみですが、表面は乾燥に傾いています。" : "細い毛が混ざり、毛の太さにばらつきが出ています。",
       items:
         args.target === "skin"
           ? [
@@ -612,6 +625,17 @@ export const api: typeof RealApi = {
             ],
     };
   },
+  async draftSiteReport(args) {
+    await wait(700);
+    return {
+      configured: true,
+      summary: `今回は${args.sites.map((s) => s.name).join("・")}を見ました。額と鼻は毛穴が開きぎみで、皮脂が多めの傾向です。ほおは溝が浅く、表面に細かい皮むけがあり、乾燥に傾いています。場所によって様子が違うので、お手入れも場所ごとに変えるのがよさそうです。`,
+      advice: [
+        "額と鼻は、朝と夜にぬるま湯でやさしく洗い、こすらないようにしてみましょう。",
+        "ほおは、洗顔のあとすぐに保湿し、乾きやすい日は重ねづけがおすすめです。",
+      ],
+    };
+  },
   async createSiteExam(args) {
     await wait();
     const id = `site-${siteExams.length + 1}`;
@@ -625,7 +649,9 @@ export const api: typeof RealApi = {
         siteId: site.siteId,
         imageUrl: `data:${site.image.mimeType};base64,${site.image.dataBase64}`,
         grades: site.grades,
+        ai: ((site.measures as { ai?: unknown } | null | undefined)?.ai ?? null) as SiteExamRecord["sites"][number]["ai"],
       })),
+      comment: args.comment ?? null,
     });
     return { id };
   },

@@ -9,7 +9,8 @@
 // 両方あるときは、AIの候補を使う。
 
 import { useEffect, useState } from "react";
-import { api, describeFirebaseError, type SiteAiItem } from "./api";
+import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
+import { MarkedImage } from "./SiteReport";
 import type { CapturedImage } from "./camera";
 import {
   NOT_EVALUABLE,
@@ -76,14 +77,16 @@ export function AnalysisStep({
   onMeasured,
   aiAllowed,
   aiBlockedText,
+  ai,
   onAi,
 }: {
   /** AIによる解析への同意があるか（無いときは、画像を外へ送らない）。 */
   aiAllowed: boolean;
   /** AIを使えないときに出す案内。 */
   aiBlockedText: string;
-  /** AIの結果が出たとき（保存するときに、記録に添えるため）。鍵は画像の previewUrl。 */
-  onAi?: (previewUrl: string, items: SiteAiItem[]) => void;
+  /** AIの結果（画像の previewUrl ごと）。レポートと保存でも使うので、親が持つ。 */
+  ai: Record<string, AnalyzeSiteImageResult>;
+  onAi: (previewUrl: string, result: AnalyzeSiteImageResult) => void;
   /** 読み取りの値が出たとき（保存するときに、記録に添えるため）。鍵は画像の previewUrl。 */
   onMeasured?: (previewUrl: string, measures: SkinMeasures | null) => void;
   kind: "skin" | "scalp";
@@ -125,8 +128,6 @@ export function AnalysisStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, shots]);
 
-  // AIの結果（画像ごと）。
-  const [ai, setAi] = useState<Record<string, SiteAiItem[]>>({});
   const [aiState, setAiState] = useState<{ running: boolean; note: string | null; error: string | null }>({
     running: false,
     note: null,
@@ -148,8 +149,7 @@ export function AnalysisStep({
           setAiState({ running: false, note: "AI解析はまだ設定されていません。", error: null });
           return;
         }
-        setAi((prev) => ({ ...prev, [img.previewUrl]: res.items }));
-        onAi?.(img.previewUrl, res.items);
+        onAi(img.previewUrl, res);
       }
       setAiState({ running: false, note: null, error: null });
     } catch (e) {
@@ -166,7 +166,8 @@ export function AnalysisStep({
   const site = sites.find((s) => s.id === active)!;
   const image = shots[active];
   const measure = image ? measures[image.previewUrl] : undefined;
-  const aiItems = image ? ai[image.previewUrl] : undefined;
+  const aiResult = image ? ai[image.previewUrl] : undefined;
+  const aiItems = aiResult?.items;
   const aiByItem = Object.fromEntries((aiItems ?? []).map((x) => [x.item, x]));
   // AIの候補があれば、それを使う（「判断できない」は候補にしない）。無ければ、この端末の中での読み取り。
   const candidates: Record<string, string> = aiItems
@@ -242,8 +243,25 @@ export function AnalysisStep({
                   {aiState.error}
                 </p>
               )}
-              {aiItems ? (
-                <p>AIの候補を点線で、理由を各項目の下に示しています。合っていれば選び、違えば直してください。</p>
+              {aiResult ? (
+                <div data-testid="ai-findings" className="flex flex-col gap-1">
+                  {aiResult.tendency && (
+                    <p className="text-lg font-bold text-[var(--heading)]">{aiResult.tendency}</p>
+                  )}
+                  {aiResult.findings.length > 0 && (
+                    <ol className="flex flex-col gap-1">
+                      {aiResult.findings.map((f, i) => (
+                        <li key={i} className="flex gap-2">
+                          <span className="font-bold text-[var(--accent-strong)]">{i + 1}</span>
+                          <span>{f.text}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="text-[var(--dim)]">
+                    番号は、右の画像の印の場所です。下の項目に、AIの候補（点線）と理由を出しています。合っていれば選び、違えば直してください。
+                  </p>
+                </div>
               ) : Object.keys(candidates).length > 0 ? (
                 <p>この端末で読み取った候補を点線で示しています（毛穴の目立ち・赤み。基準は仮の値です）。</p>
               ) : kind === "skin" && measure && !measure.usable ? (
@@ -349,12 +367,9 @@ export function AnalysisStep({
           style={{ background: "var(--video-bg, #0f1b2d)" }}
         >
           {image ? (
-            <img
-              src={image.previewUrl}
-              alt={`${site.name}の画像`}
-              className="min-h-0 w-full flex-1 object-contain"
-              style={{ maxHeight: "70dvh" }}
-            />
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <MarkedImage src={image.previewUrl} alt={`${site.name}の画像`} findings={aiResult?.findings ?? []} maxHeight="70dvh" />
+            </div>
           ) : (
             <p className="flex flex-1 items-center justify-center p-8 text-base text-white/75">画像がありません</p>
           )}

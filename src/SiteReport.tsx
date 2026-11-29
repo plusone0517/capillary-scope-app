@@ -7,6 +7,7 @@
 // この部品は、撮ったばかりの回（SkinExam.tsx）と、保存してある回（SiteExamHistory.tsx）の両方で使う。
 
 import type { ReactNode } from "react";
+import type { AnalyzeSiteImageResult, SiteAiFinding, SiteComment } from "./api";
 import type { ExamItem, SiteGrades } from "./examItems";
 import { compareSites } from "./siteCompare";
 import { LogoMark } from "./Logo";
@@ -31,7 +32,13 @@ export function ReportStep({
   previous,
   actions,
   note,
+  ai,
+  comment,
 }: {
+  /** 場所 → AIの読み取り（画像に印を重ね、見えたことを画像の下に出す）。 */
+  ai?: Partial<Record<string, AnalyzeSiteImageResult | null>>;
+  /** レポートに載せるコメント（あれば、決まった文とお手入れのヒントの代わりに出す）。 */
+  comment?: SiteComment | null;
   kind: SiteExamKind;
   sites: GuideSite[];
   /** 場所 → 画像のURL。 */
@@ -55,6 +62,7 @@ export function ReportStep({
     : [];
   const guide = buildSiteReportGuide({ kind, sites: shown, items, grades });
   const intro = SITE_REPORT_INTRO[kind];
+  const hasComment = Boolean(comment && comment.summary.trim() !== "");
   const cell: React.CSSProperties = { padding: "6px 10px", borderBottom: "1px solid var(--border)", textAlign: "left" };
 
   return (
@@ -113,15 +121,16 @@ export function ReportStep({
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(shown.length, 1)}, minmax(0, 1fr))`, gap: 12 }}>
             {shown.map((site) => (
               <figure key={site.id} className="m-0">
-                <img
-                  src={images[site.id]}
-                  alt={`${site.name}の画像`}
-                  className="w-full rounded"
-                  style={{ aspectRatio: "4 / 3", objectFit: "cover" }}
-                />
+                <MarkedImage src={images[site.id]!} alt={`${site.name}の画像`} findings={ai?.[site.id]?.findings ?? []} />
                 <figcaption className="r-small mt-1" style={{ fontWeight: 700 }}>
                   {site.number}　{site.name}
                 </figcaption>
+                {ai?.[site.id]?.tendency && <p className="r-small">{ai[site.id]!.tendency}</p>}
+                {(ai?.[site.id]?.findings ?? []).map((f, i) => (
+                  <p key={i} className="r-small" data-testid="site-report-finding">
+                    <span style={{ fontWeight: 700, color: "var(--accent-strong)" }}>{i + 1}</span>　{f.text}
+                  </p>
+                ))}
               </figure>
             ))}
           </div>
@@ -186,7 +195,28 @@ export function ReportStep({
             </>
           )}
 
-          {guide.hints.length > 0 && (
+          {hasComment && (
+            <>
+              <h2 className="r-sec">今回の所見</h2>
+              <p data-testid="site-report-summary" className="r-body whitespace-pre-wrap">
+                {comment!.summary}
+              </p>
+              {comment!.advice.length > 0 && (
+                <>
+                  <h2 className="r-sec">お手入れの提案</h2>
+                  <div data-testid="site-report-advice" className="flex flex-col gap-1">
+                    {comment!.advice.map((a, i) => (
+                      <p key={i} className="r-body">
+                        {a}
+                      </p>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {!hasComment && guide.hints.length > 0 && (
             <>
               <h2 className="r-sec">お手入れのヒント</h2>
               <p data-testid="site-report-hints" className="r-body">
@@ -201,11 +231,61 @@ export function ReportStep({
             <p className="r-guide" style={{ color: "var(--heading)" }}>
               {guide.headline}
             </p>
-            <p className="r-body mt-1">{guide.text}</p>
+            {!hasComment && <p className="r-body mt-1">{guide.text}</p>}
             <p className="r-body">{guide.next}</p>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 画像に、AIが見つけた場所の印（番号つきの丸）を重ねる。
+ * 画像そのものには描き込まない（解析に使う画像をそのまま残すため）。
+ */
+export function MarkedImage({
+  src,
+  alt,
+  findings,
+  maxHeight,
+}: {
+  src: string;
+  alt: string;
+  findings: SiteAiFinding[];
+  maxHeight?: string;
+}) {
+  return (
+    <div style={{ position: "relative", display: "inline-block", lineHeight: 0, maxWidth: "100%" }}>
+      <img src={src} alt={alt} className="rounded" style={{ display: "block", maxWidth: "100%", maxHeight, width: maxHeight ? undefined : "100%" }} />
+      {findings.map((f, i) =>
+        f.location ? (
+          <span
+            key={i}
+            data-testid="finding-mark"
+            aria-hidden
+            style={{
+              position: "absolute",
+              left: `${f.location.x}%`,
+              top: `${f.location.y}%`,
+              transform: "translate(-50%, -50%)",
+              width: 26,
+              height: 26,
+              borderRadius: 9999,
+              border: "2px solid #ffffff",
+              background: "var(--accent)",
+              color: "#ffffff",
+              fontSize: 14,
+              fontWeight: 700,
+              lineHeight: "22px",
+              textAlign: "center",
+              boxShadow: "0 1px 3px rgba(11,37,69,0.5)",
+            }}
+          >
+            {i + 1}
+          </span>
+        ) : null,
+      )}
     </div>
   );
 }

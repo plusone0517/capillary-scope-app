@@ -8,7 +8,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, describeFirebaseError } from "./api";
+import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
+import { NOT_EVALUABLE } from "./examItems";
+import { compareSites } from "./siteCompare";
+import { gradeLabel } from "./siteReportGuide";
 import {
   CaptureControls,
   CaptureIntro,
@@ -144,8 +147,46 @@ export function SiteExamScreen({
   });
   // 自動の読み取りの値（画像の previewUrl ごと）。保存するときに記録に添える。
   const measured = useRef<Record<string, SkinMeasures | null>>({});
-  // AIの候補と理由（画像の previewUrl ごと）。同じく記録に添える。
-  const aiResults = useRef<Record<string, unknown>>({});
+  // AIの読み取り（画像の previewUrl ごと）。解析の画面・レポート・保存で使う。
+  const [aiResults, setAiResults] = useState<Record<string, AnalyzeSiteImageResult>>({});
+  // レポートに載せるコメント（AIの下書きを、スタッフが直せる）。お手入れの提案は1行に1つ。
+  const [summaryText, setSummaryText] = useState("");
+  const [adviceText, setAdviceText] = useState("");
+  const comment = {
+    summary: summaryText.trim(),
+    advice: adviceText.split("\n").map((x) => x.trim()).filter(Boolean),
+  };
+  const draft = useMutation({
+    mutationFn: async () => {
+      const prev = previousOf(history.data?.exams, save.data?.id);
+      const shown = exam.sites.filter((x) => shots[x.id]);
+      const changes = prev
+        ? compareSites({ sites: shown, items, before: prev.grades, after: grades }).flatMap((c) =>
+            c.changes.map((ch) => `${c.site.name} ${ch.itemLabel}：${ch.before} → ${ch.after}`),
+          )
+        : [];
+      return api.draftSiteReport({
+        target: kind,
+        changes,
+        sites: shown.map((site) => {
+          const result = aiResults[shots[site.id]!.previewUrl];
+          return {
+            name: site.name,
+            grades: items
+              .filter((item) => grades[site.id]?.[item.id] && grades[site.id]![item.id] !== NOT_EVALUABLE)
+              .map((item) => `${item.label}＝${gradeLabel(item, grades[site.id]![item.id])}`),
+            findings: (result?.findings ?? []).map((f) => f.text),
+            tendency: result?.tendency ?? "",
+          };
+        }),
+      });
+    },
+    onSuccess: (res) => {
+      if (!res.configured) return;
+      setSummaryText(res.summary);
+      setAdviceText(res.advice.join("\n"));
+    },
+  });
   const save = useMutation({
     mutationFn: () =>
       api.createSiteExam({
@@ -154,6 +195,7 @@ export function SiteExamScreen({
         observedAt,
         guideVersion: SITE_REPORT_GUIDE_VERSION,
         consent,
+        comment: comment.summary ? comment : null,
         sites: order
           .filter((id) => shots[id])
           .map((id) => {
@@ -164,7 +206,7 @@ export function SiteExamScreen({
               grades: grades[id] ?? {},
               measures: {
                 local: measured.current[img.previewUrl] ?? null,
-                ai: aiResults.current[img.previewUrl] ?? null,
+                ai: aiResults[img.previewUrl] ?? null,
               },
             };
           }),
@@ -175,7 +217,7 @@ export function SiteExamScreen({
   useEffect(() => {
     save.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shots, grades, customer]);
+  }, [shots, grades, customer, summaryText, adviceText]);
 
   // 画像を入れ替えた場所は、選んだ段階を消す（別の画像の評価を残さない）。
   const lastUrls = useRef<Record<string, string | undefined>>({});
@@ -262,9 +304,8 @@ export function SiteExamScreen({
           }}
           aiAllowed={canUseAi(consent)}
           aiBlockedText="AI解析は、お客様の同意（AIによる解析）があるときに使えます。「画像に戻る」を押して、同意の記録で確かめてください。"
-          onAi={(url, items) => {
-            aiResults.current[url] = items;
-          }}
+          ai={aiResults}
+          onAi={(url, result) => setAiResults((prev) => ({ ...prev, [url]: result }))}
         />
       )}
 
@@ -278,6 +319,8 @@ export function SiteExamScreen({
           observedAt={observedAt}
           subjectName={customer?.displayName}
           previous={previousOf(history.data?.exams, save.data?.id)}
+          ai={Object.fromEntries(Object.entries(shots).map(([id, img]) => [id, img ? aiResults[img.previewUrl] ?? null : null]))}
+          comment={comment}
           actions={
             <>
               <button
@@ -301,6 +344,45 @@ export function SiteExamScreen({
           }
           note={
             <>
+              <section aria-label="コメント" className="mb-3 flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text)]">
+                <h2 className="text-xl font-bold text-[var(--heading)]">レポートのコメント</h2>
+                <button
+                  type="button"
+                  data-testid="draft-run"
+                  disabled={!canUseAi(consent) || draft.isPending}
+                  onClick={() => draft.mutate()}
+                  className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
+                >
+                  {draft.isPending ? "AIが書いています…" : summaryText ? "AIでコメントを作り直す" : "AIでコメントを作る"}
+                </button>
+                {!canUseAi(consent) && <p>AIでコメントを作るには、お客様の同意（AIによる解析）が必要です。</p>}
+                {draft.data && !draft.data.configured && <p>AIはまだ設定されていません。</p>}
+                {draft.error && (
+                  <p role="alert" className="text-lg font-medium text-[var(--alert)]">
+                    {describeFirebaseError(draft.error)}
+                  </p>
+                )}
+                <label className="flex flex-col gap-1 text-base font-medium">
+                  今回の所見（直せます）
+                  <textarea
+                    aria-label="今回の所見"
+                    value={summaryText}
+                    onChange={(e) => setSummaryText(e.target.value)}
+                    rows={5}
+                    className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 text-lg leading-relaxed"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-base font-medium">
+                  お手入れの提案（1行に1つ。直せます）
+                  <textarea
+                    aria-label="お手入れの提案"
+                    value={adviceText}
+                    onChange={(e) => setAdviceText(e.target.value)}
+                    rows={4}
+                    className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 text-lg leading-relaxed"
+                  />
+                </label>
+              </section>
               {!customer && <p>お客様を選ぶと、記録に保存できます（「画像」の画面のいちばん上で選びます）。</p>}
               {save.isSuccess && <p>顧客の画面の「肌・頭皮の記録」から、いつでも開けます。</p>}
               {save.error && (

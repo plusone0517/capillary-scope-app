@@ -71,6 +71,8 @@ export function SiteExamHistory({ customerId, subjectName }: { customerId: strin
           subjectName={subjectName}
           previous={previous ? toMaps(previous) : null}
           {...{ images: toMaps(open).images, grades: toMaps(open).grades }}
+          ai={Object.fromEntries(open.sites.map((x) => [x.siteId, x.ai]))}
+          comment={open.comment}
         />
       )}
     </section>

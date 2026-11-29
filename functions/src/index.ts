@@ -499,9 +499,19 @@ interface AiSiteItem {
   reason: string;
 }
 
+/** 画像の中で具体的に見えたこと（場所つき）。 */
+interface AiSiteFinding {
+  text: string;
+  location: { x: number; y: number } | null;
+}
+
 interface AnalyzeSiteImageResult {
   configured: boolean;
   items: AiSiteItem[];
+  /** 具体的に見えたこと（最大4件）。 */
+  findings: AiSiteFinding[];
+  /** その場所の傾向（1〜2文）。 */
+  tendency: string;
 }
 
 function buildSitePrompt(target: "skin" | "scalp", siteName: string): string {
@@ -509,16 +519,29 @@ function buildSitePrompt(target: "skin" | "scalp", siteName: string): string {
   const list = SITE_ITEMS[target]
     .map((i) => `- ${i.id}（${i.label}）: ${i.grades.map((g) => `${g.id}=${g.label}`).join(" / ")}`)
     .join("\n");
+  const look =
+    target === "skin"
+      ? "キメ（溝の細かさ・そろい方・流れている向き）、毛穴（数・大きさ・集まっている場所・黒ずみやつまり）、赤み（場所と広がり）、細かい皮むけ、てかり、うぶ毛、色のむら"
+      : "毛穴1つあたりの毛の本数、毛の太さと、太い毛・細い毛の混ざり方、毛の無い毛穴、毛穴のまわりの色やつまり、頭皮の色、皮むけ（フケのようなもの）、てかり";
   return [
-    `添付の画像は、マイクロスコープで${what}（${siteName || "場所は不明"}）を拡大して撮ったものです。`,
-    "次の項目それぞれについて、画像の見え方にいちばん近い段階を1つ選んでください（項目のID（説明）: 段階のID=段階の言い方）。",
-    list,
+    `添付の画像は、マイクロスコープで${what}（${siteName || "場所は不明"}）を拡大して撮ったものです。経験のある観察者として、この画像を具体的に読み取ってください。`,
     "",
-    "画像がぼけている・反射が強い・その項目が写っていないなど、画像から判断できない項目は、段階を na にしてください。無理に選ばないでください。",
-    "色は、照明で画像全体の色みが変わることがあります。全体の色みではなく、まわりと比べた違いで判断してください。",
-    "各項目に、そう見える理由（画像のどこがどう見えるか）を、短い日本語の1文で付けてください。",
-    "これは診断ではありません。病名、原因、良し悪しの判断、お手入れの助言は書かないでください。見たままだけを書いてください。",
-    '出力は次の形式の JSON のみとしてください: {"items": [{"item": "項目のID", "grade": "段階のID", "reason": "理由"}]}',
+    "1) items: 次の項目それぞれについて、画像の見え方にいちばん近い段階を1つ選び、そう判断した理由を書いてください（項目のID（説明）: 段階のID=段階の言い方）。",
+    list,
+    "理由は、画像のどこに何がどう見えるかを具体的に書いてください（例：「右上に、黒っぽい毛穴が5〜6個かたまっています」）。「〜が見られます」だけの、どの画像にも当てはまる文は書かないでください。",
+    "画像がぼけている・反射が強い・その項目が写っていないときは、段階を na にして、理由にそのことを書いてください。無理に選ばないでください。",
+    "",
+    `2) findings: この画像で目についたことを、大事な順に最大4件。見るところの例：${look}。`,
+    "それぞれ、何がどう見えるかを1文で書き、その場所を location で示してください。location は {\"x\": 数値, \"y\": 数値}（x は左端0・右端100、y は上端0・下端100）。画像全体のことなら null。",
+    "",
+    "3) tendency: この場所の傾向を1〜2文でまとめてください（例：「乾燥に傾いていて、キメが浅くなっています」「皮脂が多めで、毛穴が開きぎみです」）。",
+    "",
+    "書き方の決まり：",
+    "- 色は、照明で画像全体の色みが変わることがあります。全体の色みではなく、まわりと比べた違いで判断してください。",
+    "- 病名や、病気がある・ないの判断は書かないでください。「〜の傾向」「〜ぎみ」という言い方にしてください。",
+    "- お手入れの助言は、ここでは書かないでください。",
+    "- やさしい日本語で、です・ます調で書いてください。",
+    '出力は次の形式の JSON のみとしてください: {"items": [{"item": "項目のID", "grade": "段階のID", "reason": "理由"}], "findings": [{"text": "見えたこと", "location": {"x": 50, "y": 30}}], "tendency": "傾向"}',
   ].join("\n");
 }
 
@@ -558,7 +581,7 @@ export const analyzeSiteImage = onCall<
     } catch {
       apiKey = "";
     }
-    if (!apiKey) return { configured: false, items: [] };
+    if (!apiKey) return { configured: false, items: [], findings: [], tendency: "" };
 
     const model = process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
     const sampling: Record<string, unknown> =
@@ -577,7 +600,7 @@ export const analyzeSiteImage = onCall<
             {
               role: "system",
               content:
-                "あなたはマイクロスコープの画像の観察を補助するアシスタントです。診断や病名の断定は行わず、決められた項目について、画像の見え方にいちばん近い段階の候補を提示するだけです。",
+                "あなたは、マイクロスコープで肌と頭皮を数多く見てきた観察者です。画像を具体的に読み取り、見えたことを場所とともに伝えます。診断や病名の断定は行いません。",
             },
             {
               role: "user",
@@ -623,7 +646,144 @@ export const analyzeSiteImage = onCall<
         reason: typeof reason === "string" ? reason.slice(0, MAX_REASON_LENGTH) : "",
       });
     }
-    return { configured: true, items };
+    const findings: AiSiteFinding[] = [];
+    const rawFindings = (parsed as { findings?: unknown }).findings;
+    if (Array.isArray(rawFindings)) {
+      for (const raw of rawFindings) {
+        if (findings.length >= MAX_CANDIDATES) break;
+        if (typeof raw !== "object" || raw === null) continue;
+        const { text, location } = raw as Record<string, unknown>;
+        if (typeof text !== "string" || text.trim() === "") continue;
+        findings.push({ text: text.slice(0, MAX_REASON_LENGTH), location: parseLocation(location) });
+      }
+    }
+    const rawTendency = (parsed as { tendency?: unknown }).tendency;
+    const tendency = typeof rawTendency === "string" ? rawTendency.slice(0, MAX_REASON_LENGTH) : "";
+    return { configured: true, items, findings, tendency };
+  },
+);
+
+/* ---------- 肌・頭皮のレポートのコメントの下書き ---------- */
+
+interface DraftSiteReportRequest {
+  target: "skin" | "scalp";
+  /** 場所ごとの結果（スタッフが選んだ段階と、AIが見たこと）。氏名・ID は受け取らない。 */
+  sites: { name: string; grades: string[]; findings: string[]; tendency: string }[];
+  /** 前回から変わった項目（あれば）。「Tゾーン 毛穴の目立ち：目立つ → やや目立つ」の形。 */
+  changes?: string[];
+}
+
+interface DraftSiteReportResult {
+  configured: boolean;
+  /** 総合のコメント。 */
+  summary: string;
+  /** お手入れの提案（2〜3件）。 */
+  advice: string[];
+}
+
+const cleanList = (raw: unknown, max: number, len: number): string[] =>
+  Array.isArray(raw)
+    ? raw.filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, max).map((x) => x.slice(0, len))
+    : [];
+
+/**
+ * 肌・頭皮のレポートに載せるコメントの下書き。下書きを返すだけで、保存はしない
+ * （画面の編集できる欄に入り、スタッフが確かめてからレポートに載る）。
+ */
+export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteReportResult>>(
+  { region: REGION, secrets: [openAiApiKey], timeoutSeconds: 120 },
+  async (request) => {
+    await requireActiveStaff(request.auth?.uid);
+    const target = request.data?.target;
+    if (target !== "skin" && target !== "scalp") {
+      throw new HttpsError("invalid-argument", "対象（肌・頭皮）の指定が必要です。");
+    }
+    const rawSites = request.data?.sites;
+    if (!Array.isArray(rawSites) || rawSites.length === 0 || rawSites.length > 6) {
+      throw new HttpsError("invalid-argument", "場所ごとの結果が必要です。");
+    }
+    const sites = rawSites.map((site) => ({
+      name: typeof site?.name === "string" ? site.name.slice(0, MAX_LABEL_LENGTH) : "",
+      grades: cleanList(site?.grades, 8, MAX_LABEL_LENGTH),
+      findings: cleanList(site?.findings, 4, MAX_REASON_LENGTH),
+      tendency: typeof site?.tendency === "string" ? site.tendency.slice(0, MAX_REASON_LENGTH) : "",
+    }));
+    const changes = cleanList(request.data?.changes, 12, 100);
+
+    let apiKey = "";
+    try {
+      apiKey = openAiApiKey.value();
+    } catch {
+      apiKey = "";
+    }
+    if (!apiKey) return { configured: false, summary: "", advice: [] };
+
+    const what = target === "skin" ? "肌" : "頭皮";
+    const lines = sites.map(
+      (site) =>
+        `■${site.name}\n  評価：${site.grades.join("、") || "なし"}\n  見えたこと：${site.findings.join(" ") || "なし"}\n  傾向：${site.tendency || "なし"}`,
+    );
+    const prompt = [
+      `マイクロスコープで${what}を観察した結果です。お客様にお渡しするレポートのコメントを書いてください。`,
+      ...lines,
+      changes.length > 0 ? `前回から変わった項目：${changes.join(" / ")}` : "前回の記録はありません。",
+      "",
+      "summary（総合のコメント）: 4〜6文。この方の今回の結果だけに当てはまる内容にしてください。どの場所で何が目立ったか、場所どうしの違い（例：額と鼻は皮脂が多め、ほおは乾燥ぎみ）、全体としてどんな傾向か、前回から変わった項目があればその事実、を流れる文章で書きます。箇条書きにしないでください。",
+      `advice（お手入れの提案）: 2〜3件。今回の結果に合わせた、今日からできる具体的な内容にしてください（${
+        target === "skin"
+          ? "洗い方、保湿のしかた、紫外線対策、場所によるお手入れの使い分けなど"
+          : "洗い方、すすぎ、乾かし方、頭皮への触れ方など"
+      }）。「〜してみましょう」「〜がおすすめです」という提案の言い方で、それぞれ1〜2文。`,
+      "",
+      "書き方の決まり：",
+      "- 病名や、病気がある・ないの判断は書かないでください。",
+      "- 「治る」「改善する」「効果がある」「予防できる」のような、結果を約束する言い方はしないでください。",
+      "- 商品名・成分名・サプリメント・薬はすすめないでください。",
+      "- 赤みが強い・毛の変化が大きいなど、気になる点があるときは、「続くときは皮膚科で相談できます」と1文添えてください。",
+      "- 不安をあおる言い方、注意書きや免責のような文は書かないでください。落ち着いた、やさしい日本語（です・ます調）で。",
+      '出力は次の形式の JSON のみとしてください: {"summary": "総合のコメント", "advice": ["提案1", "提案2"]}',
+    ].join("\n");
+
+    const model = process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
+    const sampling: Record<string, unknown> =
+      /^gpt-[56]/.test(model) || /^o[0-9]/.test(model) ? { reasoning_effort: "low" } : { temperature: 0.3 };
+    let response: Response;
+    try {
+      response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model,
+          ...sampling,
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content:
+                "あなたは、肌と頭皮の観察結果を、お客様に分かりやすく伝える担当者です。結果にもとづいて具体的に書き、診断や効能の断定はしません。",
+            },
+            { role: "user", content: prompt },
+          ],
+        }),
+      });
+    } catch {
+      throw new HttpsError("internal", "コメントの下書きに失敗しました。時間をおいてもう一度お試しください。");
+    }
+    if (!response.ok) {
+      throw new HttpsError("internal", "コメントの下書きに失敗しました。時間をおいてもう一度お試しください。");
+    }
+    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    let parsed: { summary?: unknown; advice?: unknown };
+    try {
+      parsed = JSON.parse(data.choices?.[0]?.message?.content ?? "");
+    } catch {
+      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
+    }
+    return {
+      configured: true,
+      summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, MAX_DRAFT_LENGTH) : "",
+      advice: cleanList(parsed.advice, 3, 300),
+    };
   },
 );
 

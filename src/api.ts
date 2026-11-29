@@ -255,7 +255,17 @@ export type ImageInput = {
 
 /** 肌・頭皮の画像のAI解析（試作）の結果。項目 → 段階の候補と理由。 */
 export type SiteAiItem = { item: string; grade: string; reason: string };
-export type AnalyzeSiteImageResult = { configured: boolean; items: SiteAiItem[] };
+export type SiteAiFinding = { text: string; location: { x: number; y: number } | null };
+export type AnalyzeSiteImageResult = {
+  configured: boolean;
+  items: SiteAiItem[];
+  /** 画像の中で具体的に見えたこと（場所つき、最大4件）。 */
+  findings: SiteAiFinding[];
+  /** その場所の傾向（1〜2文）。 */
+  tendency: string;
+};
+/** レポートに載せるコメント（AIの下書きを、スタッフが確かめて直したもの）。 */
+export type SiteComment = { summary: string; advice: string[] };
 
 /** 肌・頭皮の観察（試作）の、保存するときの1か所ぶん。 */
 export type SiteExamSiteInput = {
@@ -276,6 +286,8 @@ export type SiteExamInput = {
   sites: SiteExamSiteInput[];
   /** 同意の記録（AIによる解析に画像を送ってよいか、など）。 */
   consent?: ConsentState;
+  /** レポートに載せるコメント。 */
+  comment?: SiteComment | null;
 };
 
 /** 保存してある、肌・頭皮の観察。 */
@@ -285,7 +297,8 @@ export type SiteExamRecord = {
   target: "skin" | "scalp";
   observedAt: string;
   guideVersion: string | null;
-  sites: { siteId: string; imageUrl: string; grades: Record<string, string> }[];
+  sites: { siteId: string; imageUrl: string; grades: Record<string, string>; ai: AnalyzeSiteImageResult | null }[];
+  comment: SiteComment | null;
 };
 
 /**
@@ -1529,6 +1542,7 @@ export const api = {
         guideVersion: args.guideVersion,
         sites,
         consent: consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT),
+        comment: args.comment ?? null,
         createdBy: currentUid(),
         createdAt: serverTimestamp(),
       });
@@ -1557,11 +1571,19 @@ export const api = {
       const data = d.data();
       if (args.target && data.target !== args.target) continue;
       const sites = [];
-      for (const site of (data.sites ?? []) as { siteId: string; storagePath: string; grades?: Record<string, string> }[]) {
+      for (const site of (data.sites ?? []) as {
+        siteId: string;
+        storagePath: string;
+        grades?: Record<string, string>;
+        measures?: { ai?: AnalyzeSiteImageResult | null } | null;
+      }[]) {
+        const ai = site.measures?.ai;
         sites.push({
           siteId: site.siteId,
           imageUrl: await downloadUrl(site.storagePath),
           grades: site.grades ?? {},
+          // 古い記録は、AIの結果が項目の並びだけだった。その形は使わない。
+          ai: ai && !Array.isArray(ai) && Array.isArray(ai.findings) ? ai : null,
         });
       }
       exams.push({
@@ -1571,6 +1593,7 @@ export const api = {
         observedAt: data.observedAt,
         guideVersion: data.guideVersion ?? null,
         sites,
+        comment: data.comment && typeof data.comment.summary === "string" ? data.comment : null,
       });
     }
     exams.sort((a, b) => b.observedAt.localeCompare(a.observedAt));
@@ -1709,6 +1732,29 @@ export const api = {
     return {
       configured: Boolean(res.data?.configured),
       items: Array.isArray(res.data?.items) ? res.data.items : [],
+      findings: Array.isArray(res.data?.findings) ? res.data.findings : [],
+      tendency: typeof res.data?.tendency === "string" ? res.data.tendency : "",
+    };
+  },
+
+  /**
+   * 肌・頭皮のレポートのコメントの下書き。Functions の draftSiteReport に、場所ごとの結果だけを送る
+   * （氏名・ID・画像は送らない）。下書きを返すだけで、保存はしない。
+   */
+  async draftSiteReport(args: {
+    target: "skin" | "scalp";
+    sites: { name: string; grades: string[]; findings: string[]; tendency: string }[];
+    changes: string[];
+  }): Promise<{ configured: boolean } & SiteComment> {
+    const fn = httpsCallable<typeof args, { configured: boolean; summary: string; advice: string[] }>(
+      functions,
+      "draftSiteReport",
+    );
+    const res = await fn(args);
+    return {
+      configured: Boolean(res.data?.configured),
+      summary: typeof res.data?.summary === "string" ? res.data.summary : "",
+      advice: Array.isArray(res.data?.advice) ? res.data.advice : [],
     };
   },
 
