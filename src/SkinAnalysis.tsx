@@ -68,6 +68,7 @@ export function AnalysisStep({
   onGrades,
   research,
   onBack,
+  onNext,
 }: {
   kind: "skin" | "scalp";
   /** 画像のある場所だけでなく、全部の場所（画像の無い場所は選べない）。 */
@@ -78,6 +79,8 @@ export function AnalysisStep({
   onGrades: (next: Record<string, SiteGrades>) => void;
   research: boolean;
   onBack: () => void;
+  /** レポートへ進む。 */
+  onNext: () => void;
 }) {
   const withImage = sites.filter((s) => shots[s.id]).map((s) => s.id);
   const [active, setActive] = useState<string>(
@@ -241,10 +244,11 @@ export function AnalysisStep({
           </p>
           <button
             type="button"
-            disabled
-            className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
+            disabled={chosen === 0}
+            onClick={onNext}
+            className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:opacity-40"
           >
-            次へ：レポート（これから作ります）
+            次へ：レポート
           </button>
           <button
             type="button"

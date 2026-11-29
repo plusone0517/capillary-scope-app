@@ -1,7 +1,7 @@
 // 肌・頭皮モード（試作）：撮る場所を案内し、場所ごとに1枚ずつ撮る。
 // 肌は顔の図（Tゾーン・Uゾーン・鼻）、頭皮は一覧（生えぎわ・頭頂部・後頭部）で案内する。
 //
-// 進める順は、画像の読み込み → 解析 → レポート（2026-11-29、ユーザーの方針）。いまは2つめの「解析」まで（SkinAnalysis.tsx）。
+// 進める順は、画像の読み込み → 解析 → レポート（2026-11-29、ユーザーの方針）。解析は SkinAnalysis.tsx、レポートは SiteReport.tsx。
 // 撮った画像はまだ記録に保存しない（解析とレポートはこれから作る）。
 // 撮った画像は「画像を保存する」で端末に保存できる（解析の作り込みに使う画像を集めるため）。
 // 肌は、角質のめくれ（乾燥のサイン）が見えなくなるので、オイルを使わずに撮る。
@@ -16,6 +16,7 @@ import {
 import type { CapturedImage } from "./camera";
 import { scalpItems, skinItems, type SiteGrades } from "./examItems";
 import type { SimpleGo } from "./SimpleExam";
+import { ReportStep } from "./SiteReport";
 import { AnalysisStep } from "./SkinAnalysis";
 import { SiteList, SkinFaceMap } from "./SkinGuide";
 import { scalpSites } from "./scalpSites";
@@ -110,8 +111,10 @@ export function SiteExamScreen({
   const [picked, setPicked] = useState<string | null>(null);
   // 大きく見ている画像の場所（一覧の画像を押したとき）。
   const [viewing, setViewing] = useState<string | null>(null);
-  // 進み具合：0＝画像、1＝解析（レポートはこれから）。
-  const [step, setStep] = useState<0 | 1>(0);
+  // 進み具合：0＝画像、1＝解析、2＝レポート。
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  // 観察の日時（この画面を開いたとき）。レポートに出す。
+  const [observedAt] = useState(() => new Date().toISOString());
   // 解析で選んだ段階（場所 → 項目 → 段階）。
   const [grades, setGrades] = useState<Record<string, SiteGrades>>({});
   const items = kind === "skin" ? skinItems : scalpItems;
@@ -170,7 +173,7 @@ export function SiteExamScreen({
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">{exam.title}</h1>
         <ExamSteps active={step} />
         <button
@@ -192,6 +195,22 @@ export function SiteExamScreen({
           onGrades={setGrades}
           research={research}
           onBack={() => setStep(0)}
+          onNext={() => {
+            setStep(2);
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      )}
+
+      {step === 2 && (
+        <ReportStep
+          kind={kind}
+          sites={exam.sites}
+          shots={shots}
+          items={items}
+          grades={grades}
+          observedAt={observedAt}
+          onBack={() => setStep(1)}
         />
       )}
 

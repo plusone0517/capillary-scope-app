@@ -196,6 +196,8 @@
   #report-print .r-compare-img { max-height: 50mm; }
   #report-print .r-figure img { max-height: none; object-fit: fill; }
   .no-print { display: none !important; }
+  /* 画面の高さいっぱいに広げる指定は、印刷では外す（短いレポートのあとに白紙のページが出ないように）。 */
+  .min-h-screen { min-height: 0 !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
   /* ----- 枚数を少なくする印刷（控え用）。html の data-print="compact" のとき。 ----- */
