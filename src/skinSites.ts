@@ -7,8 +7,9 @@
 
 export type SkinSiteId = "t_zone" | "u_zone" | "nose";
 
-export type SkinSite = {
-  id: SkinSiteId;
+/** 撮る場所の案内（肌・頭皮で共通の形）。 */
+export type GuideSite<Id extends string = string> = {
+  id: Id;
   /** 表示の番号（撮る順）。 */
   number: number;
   name: string;
@@ -17,6 +18,8 @@ export type SkinSite = {
   /** その場所で主に見るもの。 */
   looksAt: string;
 };
+
+export type SkinSite = GuideSite<SkinSiteId>;
 
 export const skinSites: SkinSite[] = [
   { id: "t_zone", number: 1, name: "Tゾーン", where: "額の中央", looksAt: "毛穴、キメ" },
@@ -72,6 +75,6 @@ export const skinZonePath: Record<SkinFace, Record<SkinSiteId, string>> = {
 };
 
 /** まだ撮っていない、次の場所。全部撮り終えていれば null。 */
-export function nextSite(order: SkinSiteId[], shot: Partial<Record<SkinSiteId, unknown>>): SkinSiteId | null {
+export function nextSite<Id extends string>(order: Id[], shot: Partial<Record<Id, unknown>>): Id | null {
   return order.find((id) => !shot[id]) ?? null;
 }

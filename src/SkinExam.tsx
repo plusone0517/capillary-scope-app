@@ -1,4 +1,5 @@
-// 肌モード（試作）：顔の図で撮る場所（Tゾーン・Uゾーン・鼻）を案内し、場所ごとに1枚ずつ撮る。
+// 肌・頭皮モード（試作）：撮る場所を案内し、場所ごとに1枚ずつ撮る。
+// 肌は顔の図（Tゾーン・Uゾーン・鼻）、頭皮は一覧（生えぎわ・頭頂部・後頭部）で案内する。
 //
 // いまは撮影の案内までの試作で、撮った画像はまだ保存しない（解析とレポートはこれから作る）。
 // 撮った画像は「画像を保存する」で端末に保存できる（解析の作り込みに使う画像を集めるため）。
@@ -13,15 +14,36 @@ import {
 } from "./CapturePanel";
 import type { CapturedImage } from "./camera";
 import type { SimpleGo } from "./SimpleExam";
-import { SkinFaceMap } from "./SkinGuide";
+import { SiteList, SkinFaceMap } from "./SkinGuide";
+import { scalpSites } from "./scalpSites";
 import {
   nextSite,
   skinFaceLabels,
-  skinSiteById,
-  skinSiteOrder,
+  skinSites,
+  type GuideSite,
   type SkinFace,
   type SkinSiteId,
 } from "./skinSites";
+
+export type SiteExamKind = "skin" | "scalp";
+
+const EXAMS: Record<
+  SiteExamKind,
+  { title: string; filePrefix: string; sites: GuideSite[]; howTo: (site: GuideSite) => string }
+> = {
+  skin: {
+    title: "肌の観察（試作）",
+    filePrefix: "hada",
+    sites: skinSites,
+    howTo: (site) => `${site.where}に、スコープを軽く当てます。オイルは使いません。`,
+  },
+  scalp: {
+    title: "頭皮の観察（試作）",
+    filePrefix: "touhi",
+    sites: scalpSites,
+    howTo: (site) => `${site.where}の髪を分けて、地肌にスコープを軽く当てます。オイルは使いません。`,
+  },
+};
 
 const FACE_KEY = "capillary-skin:face";
 
@@ -43,15 +65,15 @@ function saveChoice(key: string, value: string) {
   }
 }
 
-function fileNameOf(id: SkinSiteId, img: CapturedImage): string {
+function fileNameOf(prefix: string, site: GuideSite, img: CapturedImage): string {
   const ext = img.mimeType === "image/png" ? "png" : "jpg";
-  return `hada-${skinSiteById[id].number}-${id.replace("_", "")}.${ext}`;
+  return `${prefix}-${site.number}-${site.id.replace("_", "")}.${ext}`;
 }
 
-function download(id: SkinSiteId, img: CapturedImage) {
+function download(prefix: string, site: GuideSite, img: CapturedImage) {
   const a = document.createElement("a");
   a.href = `data:${img.mimeType};base64,${img.dataBase64}`;
-  a.download = fileNameOf(id, img);
+  a.download = fileNameOf(prefix, site, img);
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -68,16 +90,27 @@ const choiceButton = (on: boolean): React.CSSProperties => ({
   fontWeight: on ? 700 : 400,
 });
 
-export function SkinNewScreen({ go }: { go: SimpleGo }) {
+export function SiteExamScreen({
+  go,
+  kind,
+  research,
+}: {
+  go: SimpleGo;
+  kind: SiteExamKind;
+  /** 研究のとき。いまは一般と同じ画面で、研究用の項目はこれから足す。 */
+  research: boolean;
+}) {
+  const exam = EXAMS[kind];
   const [face, setFace] = useState<SkinFace>(() => loadChoice(FACE_KEY, ["female", "male"], "female"));
-  const [shots, setShots] = useState<Partial<Record<SkinSiteId, CapturedImage>>>({});
+  const [shots, setShots] = useState<Partial<Record<string, CapturedImage>>>({});
   // 丸や「撮り直す」で選んだ場所（選んでいなければ、まだ撮っていない最初の場所）。
-  const [picked, setPicked] = useState<SkinSiteId | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
 
-  const order = skinSiteOrder;
+  const order = exam.sites.map((s) => s.id);
+  const siteById = (id: string) => exam.sites.find((s) => s.id === id)!;
   const current = picked && order.includes(picked) ? picked : nextSite(order, shots);
   const done = order.filter((id) => shots[id]);
-  const currentSite = current ? skinSiteById[current] : null;
+  const currentSite = current ? siteById(current) : null;
 
   // 撮影の部品には画像を持たせず、撮った1枚を「いま撮る場所」に割り当てる。
   const cap = useCapturePanel({
@@ -104,7 +137,7 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">肌の観察（試作）</h1>
+        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">{exam.title}</h1>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -118,10 +151,13 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-6 lg:overflow-y-auto lg:pr-1">
           <p className="order-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-4 py-3 text-base leading-relaxed text-[var(--text)]">
             試作です。撮った画像はまだ記録に保存されません（「画像を保存する」で、この端末に保存できます）。
+            {research && "研究用の項目は、これから追加します。"}
           </p>
 
           <section aria-label="撮る場所" className="order-2 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">1. 撮る場所</h2>
+            {kind === "skin" ? (
+              <>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="顔の図">
               <span className="text-base text-[var(--dim)]">顔の図：</span>
               {(Object.keys(skinFaceLabels) as SkinFace[]).map((f) => (
@@ -139,7 +175,17 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
                 </button>
               ))}
             </div>
-            <SkinFaceMap face={face} order={order} current={current} done={done} onPick={setPicked} />
+            <SkinFaceMap
+                  face={face}
+                  order={order as SkinSiteId[]}
+                  current={current as SkinSiteId | null}
+                  done={done as SkinSiteId[]}
+                  onPick={setPicked}
+                />
+              </>
+            ) : (
+              <SiteList sites={exam.sites} current={current} done={done} onPick={setPicked} />
+            )}
             <div
               data-testid="skin-current"
               className="rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3"
@@ -150,7 +196,7 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
                     {currentSite.number}　{currentSite.name}　を撮ります
                   </p>
                   <p className="text-lg leading-relaxed text-[var(--text)]">
-                    {currentSite.where}に、スコープを軽く当てます。オイルは使いません。
+                    {exam.howTo(currentSite)}
                   </p>
                   <p className="text-base text-[var(--dim)]">ここで見るもの：{currentSite.looksAt}</p>
                   <p className="mt-1 text-base text-[var(--dim)]">
@@ -177,7 +223,7 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
             <h2 className="text-xl font-bold text-[var(--text)]">3. 撮った画像</h2>
             <ul className="flex flex-col gap-2">
               {order.map((id) => {
-                const site = skinSiteById[id];
+                const site = siteById(id);
                 const img = shots[id];
                 return (
                   <li
@@ -212,7 +258,7 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
                         <button
                           type="button"
                           style={{ ...choiceButton(false), minHeight: 44, padding: "0 12px" }}
-                          onClick={() => download(id, img)}
+                          onClick={() => download(exam.filePrefix, site, img)}
                           aria-label={`${site.name}の画像を保存する`}
                         >
                           保存
@@ -229,7 +275,7 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
               onClick={() => {
                 for (const id of done) {
                   const img = shots[id];
-                  if (img) download(id, img);
+                  if (img) download(exam.filePrefix, siteById(id), img);
                 }
               }}
               className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"

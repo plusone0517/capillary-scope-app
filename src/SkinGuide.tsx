@@ -2,6 +2,7 @@
 // いま撮る場所は大きい青の丸、撮り終えた場所はチェックつきの丸にする。
 
 import {
+  type GuideSite,
   skinFaceImage,
   skinFaceLabels,
   skinMarkerPosition,
@@ -119,5 +120,76 @@ export function SkinFaceMap({
       })}
       </div>
     </div>
+  );
+}
+
+/** 図の無いモード（頭皮）の案内：撮る場所を番号つきの一覧で出す。押すと、その場所を撮る場所にする。 */
+export function SiteList({
+  sites,
+  current,
+  done,
+  onPick,
+}: {
+  sites: GuideSite[];
+  current: string | null;
+  done: string[];
+  onPick?: (id: string) => void;
+}) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {sites.map((site) => {
+        const isCurrent = site.id === current;
+        const isDone = done.includes(site.id);
+        return (
+          <li key={site.id}>
+            <button
+              type="button"
+              data-testid="skin-marker"
+              data-site={site.id}
+              data-state={isCurrent ? "current" : isDone ? "done" : "todo"}
+              aria-label={`${site.number} ${site.name}${isCurrent ? "（いま撮る場所）" : isDone ? "（撮影済み）" : ""}`}
+              onClick={() => onPick?.(site.id)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                width: "100%",
+                minHeight: 52,
+                padding: "6px 12px",
+                textAlign: "left",
+                borderRadius: "var(--radius)",
+                border: `2px solid ${isCurrent ? "var(--accent)" : "var(--border)"}`,
+                background: isCurrent ? "rgba(29,95,168,0.10)" : "var(--surface)",
+                color: "var(--text)",
+                fontSize: 18,
+                fontWeight: isCurrent ? 700 : 400,
+              }}
+            >
+              <span
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 34,
+                  height: 34,
+                  flexShrink: 0,
+                  borderRadius: "9999px",
+                  background: isCurrent ? "var(--accent)" : isDone ? "var(--heading)" : "var(--paper)",
+                  color: isCurrent || isDone ? "#ffffff" : "var(--heading)",
+                  fontSize: 16,
+                  fontWeight: 700,
+                }}
+              >
+                {isDone && !isCurrent ? "✓" : site.number}
+              </span>
+              <span>
+                {site.name}
+                <span style={{ marginLeft: 8, fontSize: 15, fontWeight: 400, color: "var(--dim)" }}>{site.where}</span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

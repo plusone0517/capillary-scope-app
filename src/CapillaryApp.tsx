@@ -22,7 +22,7 @@ import {
 import { CompareScreen } from "./CompareView";
 import { FlowMeasure } from "./FlowMeasure";
 import { SimpleNewScreen } from "./SimpleExam";
-import { SkinNewScreen } from "./SkinExam";
+import { SiteExamScreen } from "./SkinExam";
 import { TrialDataScreen } from "./TrialData";
 import { useVideoStill, VideoStillNote } from "./VideoStill";
 import { FindingsForm, emptyFindings, type FindingsState } from "./FindingsForm";
@@ -70,65 +70,96 @@ type View =
   | { kind: "compare"; beforeId: string; afterId: string };
 
 /**
- * アプリ全体のモード。
- * - simple（一般検査）：入力は名前だけ。撮影 → AI解析 → 28種の結果 →
+ * 観察の対象（血管・肌・頭皮）と、モード（一般・研究）。上のメニューで別々に切り替える
+ * （2026-11-29、ユーザーの指示「血管と肌と頭皮でボタンをつくって、それぞれ一般と研究で切り替え」）。
+ *
+ * モード:
+ * - simple（一般）：入力は名前だけ。撮影 → AI解析 → 28種の結果 →
  *   レポートを最小の操作で進める。
- * - research（研究用）：室温・安静時間などの撮影条件、所見の詳細入力、
+ * - research（研究）：室温・安静時間などの撮影条件、所見の詳細入力、
  *   試験データ・CSV など、従来の詳細な機能をすべて使う。
- * 旧「試験モード」はこの2モード制に置き換えた（ONだった端末は研究用へ移行）。
+ * 肌・頭皮は試作で、いまは一般と研究で同じ画面（研究用の項目はこれから）。
+ * 旧「試験モード」はこの2モード制に置き換えた（ONだった端末は研究へ移行）。
  */
-export type AppMode = "simple" | "research" | "skin";
+export type AppMode = "simple" | "research";
+export type AppTarget = "capillary" | "skin" | "scalp";
 
 const MODE_KEY = "capillary-app:mode";
+const TARGET_KEY = "capillary-app:target";
 /** 旧・試験モードの設定キー（移行の読み取り専用）。 */
 const LEGACY_TRIAL_MODE_KEY = "capillary-app:trial-mode";
 
 function loadMode(): AppMode {
   try {
     const saved = window.localStorage.getItem(MODE_KEY);
-    if (saved === "simple" || saved === "research" || saved === "skin") return saved;
-    // 移行：旧・試験モードが ON だった端末は研究用モードにする。
+    if (saved === "simple" || saved === "research") return saved;
+    // 移行：旧・試験モードが ON だった端末は研究モードにする。
     if (window.localStorage.getItem(LEGACY_TRIAL_MODE_KEY) === "on") {
       return "research";
     }
   } catch {
-    // 読めない場合は既定の一般検査にする。
+    // 読めない場合は既定の一般にする。
   }
   return "simple";
 }
 
-/** 一般検査／研究用の切り替え。ナビに置く。 */
-function ModeToggle({
-  mode,
+function loadTarget(): AppTarget {
+  try {
+    const saved = window.localStorage.getItem(TARGET_KEY);
+    if (saved === "capillary" || saved === "skin" || saved === "scalp") return saved;
+    // 移行：対象を分ける前は、モードの欄に「肌」が入っていた。
+    if (window.localStorage.getItem(MODE_KEY) === "skin") return "skin";
+  } catch {
+    // 読めない場合は既定の血管にする。
+  }
+  return "capillary";
+}
+
+const TARGET_OPTIONS: { value: AppTarget; label: string }[] = [
+  { value: "capillary", label: "血管" },
+  { value: "skin", label: "肌" },
+  { value: "scalp", label: "頭皮" },
+];
+
+const MODE_OPTIONS: { value: AppMode; label: string }[] = [
+  { value: "simple", label: "一般" },
+  { value: "research", label: "研究" },
+];
+
+/** 横に並べた切り替え（対象・モードで共通）。ナビに置く。 */
+function Segment<T extends string>({
+  label,
+  value,
+  options,
   onChange,
+  activeColor,
 }: {
-  mode: AppMode;
-  onChange: (next: AppMode) => void;
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (next: T) => void;
+  /** 選んでいるボタンの色。対象は操作の青、モードは基調のネイビーにして見分ける。 */
+  activeColor: string;
 }) {
-  const options: { value: AppMode; label: string }[] = [
-    { value: "simple", label: "一般検査" },
-    { value: "research", label: "研究用" },
-    // 肌モードは試作（撮る場所の案内まで）。解析とレポートはこれから作る。
-    { value: "skin", label: "肌（試作）" },
-  ];
   return (
     <div
       role="group"
-      aria-label="モード切替"
+      aria-label={label}
       className="flex shrink-0 items-center rounded-full border-2 border-[var(--border)] bg-[var(--surface)] p-0.5"
     >
       {options.map((opt) => {
-        const active = mode === opt.value;
+        const active = value === opt.value;
         return (
           <button
             key={opt.value}
             type="button"
             aria-pressed={active}
             onClick={() => onChange(opt.value)}
-            className={`min-h-11 whitespace-nowrap rounded-full px-3 text-sm font-bold sm:px-4 sm:text-base ${
-              active
-                ? "bg-[var(--accent)] text-white"
-                : "text-[var(--dim)] hover:bg-[var(--paper)]"
+            // 余白はインラインで決める（styles.css の button の指定は Tailwind のクラスより強い）。
+            // せまい画面で、対象とモードが1段に並ぶ幅にしてある。
+            style={{ padding: "0 14px", ...(active ? { background: activeColor, color: "#ffffff" } : {}) }}
+            className={`min-h-11 whitespace-nowrap rounded-full text-base font-bold ${
+              active ? "" : "text-[var(--dim)] hover:bg-[var(--paper)]"
             }`}
           >
             {opt.label}
@@ -142,20 +173,25 @@ function ModeToggle({
 /* ================= 共通ナビ・ステップ表示 ================= */
 
 /**
- * 全画面共通のナビ（画面上部に追随）。主要メニューと現在地、
- * モード（一般検査／研究用）の切り替えをここに集約する。
+ * 全画面共通のナビ（画面上部に追随）。対象（血管・肌・頭皮）の切り替え、
+ * 主要メニューと現在地、モード（一般・研究）の切り替えをここに集約する。
+ * 幅のせまい画面では2段：上に対象とモード、下に主要メニュー。
  */
 function AppNav({
   view,
   go,
   mode,
   onModeChange,
+  target,
+  onTargetChange,
   wide,
 }: {
   view: View;
   go: (v: View) => void;
   mode: AppMode;
   onModeChange: (next: AppMode) => void;
+  target: AppTarget;
+  onTargetChange: (next: AppTarget) => void;
   wide: boolean;
 }) {
   const itemClass = (active: boolean) =>
@@ -171,7 +207,19 @@ function AppNav({
           wide ? "max-w-[1680px]" : "max-w-6xl"
         }`}
       >
-        <nav aria-label="主要メニュー" className="flex items-center gap-1.5 sm:gap-2">
+        <div className="order-1">
+          <Segment
+            label="観察の対象"
+            value={target}
+            options={TARGET_OPTIONS}
+            onChange={onTargetChange}
+            activeColor="var(--accent)"
+          />
+        </div>
+        <nav
+          aria-label="主要メニュー"
+          className="order-3 flex w-full items-center gap-1.5 sm:order-2 sm:w-auto sm:gap-2 sm:border-l sm:border-[var(--border)] sm:pl-3"
+        >
           <button
             type="button"
             aria-current={view.kind === "list" ? "page" : undefined}
@@ -199,8 +247,14 @@ function AppNav({
             新しい観察
           </button>
         </nav>
-        <div className="ml-auto shrink-0">
-          <ModeToggle mode={mode} onChange={onModeChange} />
+        <div className="order-2 ml-auto shrink-0 sm:order-3">
+          <Segment
+            label="モード"
+            value={mode}
+            options={MODE_OPTIONS}
+            onChange={onModeChange}
+            activeColor="var(--heading)"
+          />
         </div>
       </div>
     </div>
@@ -1646,13 +1700,21 @@ export function CapillaryApp() {
     setView(v);
     window.scrollTo({ top: 0 });
   };
-  const changeMode = (next: AppMode) => {
-    setMode(next);
+  const [target, setTarget] = useState<AppTarget>(() => loadTarget());
+  const remember = (key: string, value: string) => {
     try {
-      window.localStorage.setItem(MODE_KEY, next);
+      window.localStorage.setItem(key, value);
     } catch {
       // 保存できなくても、この画面を開いている間は切り替えが効く。
     }
+  };
+  const changeMode = (next: AppMode) => {
+    setMode(next);
+    remember(MODE_KEY, next);
+  };
+  const changeTarget = (next: AppTarget) => {
+    setTarget(next);
+    remember(TARGET_KEY, next);
   };
 
   // 観察の入力・編集画面は分割レイアウトで画像を大きく見せるため幅を広げる。
@@ -1667,6 +1729,8 @@ export function CapillaryApp() {
         go={go}
         mode={mode}
         onModeChange={changeMode}
+        target={target}
+        onTargetChange={changeTarget}
         wide={wideView}
       />
       <main
@@ -1674,8 +1738,9 @@ export function CapillaryApp() {
       >
         {view.kind === "list" && <ListScreen go={go} mode={mode} />}
         {view.kind === "new" &&
-          (mode === "skin" ? (
-            <SkinNewScreen go={go} />
+          (target !== "capillary" ? (
+            // key：対象を切り替えたら、撮った画像を持ち越さない。
+            <SiteExamScreen key={target} go={go} kind={target} research={mode === "research"} />
           ) : mode === "simple" ? (
             <SimpleNewScreen go={go} customerId={view.customerId} />
           ) : (
