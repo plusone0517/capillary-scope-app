@@ -8,7 +8,7 @@
 //   - この端末の中での読み取り … 肌の「毛穴の目立ち」「赤み」だけ（skinMeasure.ts。しきい値は暫定）。
 // 両方あるときは、AIの候補を使う。
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
 import { MarkedImage } from "./SiteReport";
 import type { CapturedImage } from "./camera";
@@ -380,9 +380,11 @@ export function AnalysisStep({
           style={{ background: "var(--video-bg, #0f1b2d)" }}
         >
           {image ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center">
-              <MarkedImage src={image.previewUrl} alt={`${site.name}の画像`} findings={aiResult?.findings ?? []} maxHeight="70dvh" />
-            </div>
+            <FittedImage>
+              {(maxHeight) => (
+                <MarkedImage src={image.previewUrl} alt={`${site.name}の画像`} findings={aiResult?.findings ?? []} maxHeight={maxHeight} />
+              )}
+            </FittedImage>
           ) : (
             <p className="flex flex-1 items-center justify-center p-8 text-base text-white/75">画像がありません</p>
           )}
@@ -391,6 +393,35 @@ export function AnalysisStep({
           </figcaption>
         </figure>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 右の画像の枠。パソコン・iPad の横長の画面（1024px以上）では、枠の高さが決まっているので、
+ * その高さを測って画像の最大の高さにする（画像が下の場所の名前の帯にかぶらないように）。
+ * それより狭い画面では、画面の高さの7割まで。
+ */
+function FittedImage({ children }: { children: (maxHeight: string) => React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [maxHeight, setMaxHeight] = useState("70dvh");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const update = () => setMaxHeight(wide.matches && el.clientHeight > 0 ? `${el.clientHeight}px` : "70dvh");
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    wide.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      wide.removeEventListener("change", update);
+    };
+  }, []);
+  return (
+    <div ref={ref} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      {children(maxHeight)}
     </div>
   );
 }
