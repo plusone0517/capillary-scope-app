@@ -183,7 +183,7 @@
   /* 大きな文字では、長いかたまり（形の説明など）はページをまたいでよい。
      またがせないのは、図・画像・数値の枠・1行ずつの項目だけ（大きな空白ができないように）。 */
   #report-print figure, #report-print .r-card, #report-print .r-chart, #report-print dl > div { break-inside: avoid; }
-  /* 今回の目安と、短い形の説明（一般向け）は、ページをまたがせない。 */
+  /* 今回の目安は、ページをまたがせない（形の説明は長いので、またいでよい）。 */
   #report-print .r-nobreak { break-inside: avoid; }
   #report-print p { orphans: 2; widows: 2; }
   #report-print h3 { break-after: avoid; }

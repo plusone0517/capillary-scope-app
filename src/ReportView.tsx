@@ -5,8 +5,9 @@
 //   → ⑨撮影の条件 → ⑩同意の記録
 // 記録の無い項目は、その項目だけを出さない（並びは変えない）。⓪①②⑤⑨は必ず出す。
 // 結論から読めるようにする（2026-11-29、ユーザーの指摘「読んでもなに？」から）。
-// 形の説明は「見え方」と「分かっていること」だけ（reportGuide.ts）。臓器や体質と結びつける文・
-// 「原因」と言い切る文は、研究用の表示のときだけ出す。
+// 形の説明は、見え方／この一覧での見方（名前どおりの読み方）／研究で分かっていること
+// （文献で確かめた形だけ）／生活のヒント（reportGuide.ts）。「原因」と言い切る文などの
+// もとの説明は、研究用の表示のときだけ出す。
 // 数値の変化は事実の表示に留め、良し悪しの判定文は出さない。
 // 印刷時は #report-print だけがA4レイアウトで出る（theme.css の @media print）。
 
@@ -531,8 +532,7 @@ export function ReportBody({
               return (
                 <article
                   key={code}
-                  // 短い説明（一般向け）は、印刷でページをまたがせない。研究用の長い説明はまたいでよい。
-                  className={`r-keep ${trialMode ? "" : "r-nobreak "}rounded-[var(--radius)] border border-[var(--border)]`}
+                  className="r-keep rounded-[var(--radius)] border border-[var(--border)]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[var(--accent)] px-4 py-2">
                     <h3 className="r-pattern text-lg font-bold text-white">
@@ -558,7 +558,36 @@ export function ReportBody({
                       {shape ? (
                         <>
                           <p className="r-body">{shape.seen}</p>
-                          <p className="r-body">{shape.known}</p>
+                          {shape.level === "consult" ? (
+                            <>
+                              {shape.known && (
+                                <p className="r-small" data-testid="shape-known">
+                                  {shape.known}
+                                </p>
+                              )}
+                              <p className="r-small font-bold" data-testid="shape-tip">
+                                {shape.view}
+                                {shape.tip}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="r-small" data-testid="shape-view">
+                                <span className="font-bold">この一覧での見方：</span>
+                                {shape.view}
+                              </p>
+                              {shape.known && (
+                                <p className="r-small" data-testid="shape-known">
+                                  <span className="font-bold">研究で分かっていること：</span>
+                                  {shape.known}
+                                </p>
+                              )}
+                              <p className="r-small" data-testid="shape-tip">
+                                <span className="font-bold">生活のヒント：</span>
+                                {shape.tip}
+                              </p>
+                            </>
+                          )}
                         </>
                       ) : (
                         <p className="r-body">{pattern.feature}</p>

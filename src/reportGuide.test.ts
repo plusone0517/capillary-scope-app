@@ -13,11 +13,12 @@ const input = (over: Partial<ReportGuideInput> = {}): ReportGuideInput => ({
 });
 
 describe("形ごとの文", () => {
-  it("28種すべてに文があり、余分な形は無い", () => {
+  it("28種すべてに、見え方・この一覧での見方・生活のヒントがあり、余分な形は無い", () => {
     expect(Object.keys(shapeGuideByCode).sort()).toEqual(capillaryPatterns.map((p) => p.code).sort());
-    for (const g of Object.values(shapeGuideByCode)) {
-      expect(g.seen.length).toBeGreaterThan(5);
-      expect(g.known.length).toBeGreaterThan(5);
+    for (const [code, g] of Object.entries(shapeGuideByCode)) {
+      expect(g.seen.length, code).toBeGreaterThan(5);
+      expect(g.view.length, code).toBeGreaterThan(5);
+      expect(g.tip.length, code).toBeGreaterThan(5);
     }
   });
 
@@ -30,11 +31,42 @@ describe("形ごとの文", () => {
     }
   });
 
-  it("病名・臓器・体質と結びつける言葉、「原因」と言い切る言葉を書かない", () => {
-    const banned =
-      /強皮症|糖尿病|高血圧|膠原病|エリテマトーデス|リウマチ|肝|腎|心臓|心不全|アレルギー|ホルモン|貧血|炎症|瘀血|未病|原因|異常|悪化|悪い|老化/;
+  it("「この一覧での見方」は、研究の裏づけがあるようには書かない", () => {
     for (const [code, g] of Object.entries(shapeGuideByCode)) {
-      expect(`${g.seen}${g.known}`, code).not.toMatch(banned);
+      expect(g.view, code).not.toMatch(/報告|統計|研究|調査|データ/);
+      expect(g.view, code).toMatch(/見る形です。$|見ます。$|確かめておきたい形です。$/);
+    }
+  });
+
+  it("「研究で分かっていること」には、名前どおりの読み方（食べ物・臓器の働き・体質）を混ぜない", () => {
+    // 水分・糖分・脂質・塩分と形の関係を調べた研究は見つかっていない。
+    const banned = /とり過ぎ|摂り過ぎ|水分|塩分|脂質|糖分|肝臓|心臓が|ホルモン|アレルギー|貧血|炎症|免疫|弾力|めぐり/;
+    for (const [code, g] of Object.entries(shapeGuideByCode)) {
+      if (g.known) expect(g.known, code).not.toMatch(banned);
+    }
+  });
+
+  it("言い切り・効能の言葉を書かない（原因は〜、治る、良くなる、効果、診断）", () => {
+    const banned = /原因|治[るりしす]|良くな|改善|効果|予防でき|診断|病気です|異常です|悪化|悪い/;
+    for (const [code, g] of Object.entries(shapeGuideByCode)) {
+      expect(`${g.seen}${g.view}${g.known ?? ""}${g.tip}${g.action ?? ""}`, code).not.toMatch(banned);
+    }
+  });
+
+  it("医療機関へ相談の形のヒントは相談の案内だけ。ほかの形には短い言い方がある", () => {
+    for (const [code, g] of Object.entries(shapeGuideByCode)) {
+      if (g.level === "consult") {
+        expect(g.tip, code).toContain("医療機関に相談しましょう");
+        expect(g.action, code).toBeUndefined();
+      } else {
+        expect(g.action, code).toBeTruthy();
+      }
+    }
+  });
+
+  it("臓器の名前がつく形のヒントには、健診の数値で確かめることか、症状が続くときの相談が入っている", () => {
+    for (const code of ["liver_decline", "cardiac_decline", "renal_decline", "sugar_excess", "lipid_excess", "anemia", "autoimmune_lupus", "inflammation"]) {
+      expect(shapeGuideByCode[code]!.tip, code).toMatch(/健診|医療機関に相談/);
     }
   });
 });
@@ -45,8 +77,23 @@ describe("今回の目安", () => {
     expect(g.level).toBe("watch");
     expect(g.headline).toBe("継続して観察しましょう");
     expect(g.text).toContain("「蛇行」「伸長型」「配列の乱れ型」に近い形が見られました。");
-    expect(g.text).toContain("受診をおすすめする形は、今回は記録されていません。");
     expect(g.text).toContain("本数は今回数えていません。");
+    expect(g.text).toContain(
+      "生活では、まず「塩分を控えめに」「睡眠を十分に」「たばことお酒を控えめに」から始めてみましょう。",
+    );
+  });
+
+  it("生活のヒントは、同じものを1回だけ、3つまで。正常と医療機関へ相談の形の分は入れない", () => {
+    const same = buildReportGuide(input({ patterns: ["sugar_excess", "dilated_loop"] })).text;
+    expect(same.match(/「甘い飲み物と間食を減らす」/g)).toHaveLength(1);
+    const many = buildReportGuide(
+      input({ patterns: ["normal", "tortuous", "liver_decline", "sugar_excess", "anemia"] }),
+    ).text;
+    expect(many).toContain("「塩分を控えめに」「お酒を減らして休肝日を」「甘い飲み物と間食を減らす」から");
+    expect(many).not.toContain("鉄分");
+    expect(many).not.toContain("今の生活リズムを続ける");
+    const consult = buildReportGuide(input({ patterns: ["tortuous", "giant"] })).text;
+    expect(consult).not.toContain("生活では、まず");
   });
 
   it("正常だけのときは、今の状態を保つ", () => {
@@ -82,7 +129,6 @@ describe("今回の目安", () => {
     const g = buildReportGuide(input({ density: 6 }));
     expect(g.level).toBe("watch");
     expect(g.text).not.toContain("に近い形");
-    expect(g.text).not.toContain("受診をおすすめする形は");
   });
 
   it("知らない形のコードは数えない", () => {

@@ -219,6 +219,11 @@ describe("レポートの標準の並び", () => {
     expect(alert.textContent).toContain("医療機関への受診をおすすめします");
     expect(alert.textContent).toContain("このうち「微小出血」は、医療機関で確かめておきたい形です。");
     expect(alert.textContent).toContain("微小出血あり");
+    // 医療機関へ相談の形は、見方とヒントの見出しを付けず、相談の案内だけを書く。
+    expect(screen.getAllByTestId("shape-view")).toHaveLength(1);
+    expect(screen.getAllByTestId("shape-tip")[1]!.textContent).toBe(
+      "医療機関で確かめておきたい形です。このレポートを持って、一度医療機関に相談しましょう。",
+    );
     const [first, second] = screen.getAllByRole("heading", { level: 2 });
     expect(first.textContent?.trim()).toBe("今回の目安");
     expect(alert.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -252,17 +257,27 @@ describe("レポートの書き方（結論から読める）", () => {
     );
   });
 
-  it("形の説明は「見え方」と「分かっていること」だけで、原因・症状・未病の文は出さない", () => {
-    render(<ReportBody obs={obs({ patterns: ["tortuous", "disarray"] })} />);
+  it("形ごとに、見え方・この一覧での見方・研究で分かっていること・生活のヒントを出す。もとの説明は出さない", () => {
+    render(<ReportBody obs={obs({ patterns: ["tortuous", "liver_decline", "congestion"] })} />);
     const text = document.getElementById("report-print")!.textContent ?? "";
     expect(text).toContain("ゆるやかにうねるループが見られます。");
-    expect(text).toContain("健康な方にもよく見られ、年齢とともに増える形です。");
-    expect(text).toContain("研究でまだ確かめられていません。");
+    expect(screen.getAllByTestId("shape-view").map((el) => el.textContent)).toEqual([
+      "この一覧での見方：血圧の負担が血管にかかっている傾向として見る形です。",
+      "この一覧での見方：肝臓に負担がかかっている傾向として見る形です。",
+      "この一覧での見方：血の戻りが悪く、めぐりが滞っている傾向として見る形です。",
+    ]);
+    // 研究で分かっていることは、文献で確かめた形にだけ出す（うっ血・血流停滞には無い）。
+    const known = screen.getAllByTestId("shape-known").map((el) => el.textContent);
+    expect(known).toHaveLength(2);
+    expect(known[0]).toContain("糖尿病のある方に多いと報告されています。健康な方でも4割ほどに見られ");
+    const tips = screen.getAllByTestId("shape-tip").map((el) => el.textContent);
+    expect(tips[1]).toContain("生活のヒント：お酒の量を減らして休肝日をつくり");
+    expect(tips[2]).toContain("水分もこまめにとりましょう");
     expect(text).not.toContain("原因：");
     expect(text).not.toContain("重なりやすい症状");
     expect(text).not.toContain("未病の見方");
-    expect(text).not.toMatch(/糖尿病|高血圧/);
     expect(screen.getAllByTestId("shape-level").map((el) => el.textContent)).toEqual([
+      "継続して観察",
       "継続して観察",
       "継続して観察",
     ]);
