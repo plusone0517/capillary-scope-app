@@ -1,4 +1,4 @@
-// 肌モード（試作）：顔の図で撮る場所を案内し、場所ごとに1枚ずつ撮る。
+// 肌モード（試作）：顔の図で撮る場所（Tゾーン・Uゾーン・鼻）を案内し、場所ごとに1枚ずつ撮る。
 //
 // いまは撮影の案内までの試作で、撮った画像はまだ保存しない（解析とレポートはこれから作る）。
 // 撮った画像は「画像を保存する」で端末に保存できる（解析の作り込みに使う画像を集めるため）。
@@ -16,17 +16,14 @@ import type { SimpleGo } from "./SimpleExam";
 import { SkinFaceMap } from "./SkinGuide";
 import {
   nextSite,
-  sitesOfCourse,
-  skinCourseLabels,
   skinFaceLabels,
   skinSiteById,
-  type SkinCourse,
+  skinSiteOrder,
   type SkinFace,
   type SkinSiteId,
 } from "./skinSites";
 
 const FACE_KEY = "capillary-skin:face";
-const COURSE_KEY = "capillary-skin:course";
 
 function loadChoice<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -48,7 +45,7 @@ function saveChoice(key: string, value: string) {
 
 function fileNameOf(id: SkinSiteId, img: CapturedImage): string {
   const ext = img.mimeType === "image/png" ? "png" : "jpg";
-  return `hada-${skinSiteById[id].number}-${id}.${ext}`;
+  return `hada-${skinSiteById[id].number}-${id.replace("_", "")}.${ext}`;
 }
 
 function download(id: SkinSiteId, img: CapturedImage) {
@@ -73,12 +70,11 @@ const choiceButton = (on: boolean): React.CSSProperties => ({
 
 export function SkinNewScreen({ go }: { go: SimpleGo }) {
   const [face, setFace] = useState<SkinFace>(() => loadChoice(FACE_KEY, ["female", "male"], "female"));
-  const [course, setCourse] = useState<SkinCourse>(() => loadChoice(COURSE_KEY, ["quick", "full"], "full"));
   const [shots, setShots] = useState<Partial<Record<SkinSiteId, CapturedImage>>>({});
   // 丸や「撮り直す」で選んだ場所（選んでいなければ、まだ撮っていない最初の場所）。
   const [picked, setPicked] = useState<SkinSiteId | null>(null);
 
-  const order = sitesOfCourse(course);
+  const order = skinSiteOrder;
   const current = picked && order.includes(picked) ? picked : nextSite(order, shots);
   const done = order.filter((id) => shots[id]);
   const currentSite = current ? skinSiteById[current] : null;
@@ -126,23 +122,6 @@ export function SkinNewScreen({ go }: { go: SimpleGo }) {
 
           <section aria-label="撮る場所" className="order-2 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">1. 撮る場所</h2>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="コース">
-              {(Object.keys(skinCourseLabels) as SkinCourse[]).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={course === c}
-                  style={choiceButton(course === c)}
-                  onClick={() => {
-                    setCourse(c);
-                    setPicked(null);
-                    saveChoice(COURSE_KEY, c);
-                  }}
-                >
-                  {skinCourseLabels[c]}
-                </button>
-              ))}
-            </div>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="顔の図">
               <span className="text-base text-[var(--dim)]">顔の図：</span>
               {(Object.keys(skinFaceLabels) as SkinFace[]).map((f) => (

@@ -1,4 +1,4 @@
-// 肌モード（試作）の撮影ガイド：顔の図に、撮る場所を番号つきの丸で出す。
+// 肌モード（試作）の撮影ガイド：顔の図に、ゾーンの範囲と、撮る場所（番号つきの丸）を出す。
 // いま撮る場所は大きい青の丸、撮り終えた場所はチェックつきの丸にする。
 
 import {
@@ -6,6 +6,7 @@ import {
   skinFaceLabels,
   skinMarkerPosition,
   skinSiteById,
+  skinZonePath,
   type SkinFace,
   type SkinSiteId,
 } from "./skinSites";
@@ -51,6 +52,28 @@ export function SkinFaceMap({
         className="absolute inset-0 h-full w-full object-cover"
         draggable={false}
       />
+      {/* ゾーンの範囲。いま撮る場所のゾーンだけ濃く見せる。 */}
+      <svg
+        viewBox="0 0 100 100"
+        aria-hidden="true"
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+      >
+        {order.map((id) => {
+          const on = id === current;
+          return (
+            <path
+              key={id}
+              data-testid="skin-zone"
+              data-site={id}
+              d={skinZonePath[face][id]}
+              fill={on ? "rgba(29,95,168,0.30)" : "rgba(29,95,168,0.08)"}
+              stroke={on ? "rgba(29,95,168,0.95)" : "rgba(29,95,168,0.35)"}
+              strokeWidth={on ? 0.7 : 0.4}
+              strokeLinejoin="round"
+            />
+          );
+        })}
+      </svg>
       {order.map((id) => {
         const site = skinSiteById[id];
         const p = skinMarkerPosition[face][id];
