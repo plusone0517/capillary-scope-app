@@ -90,8 +90,11 @@ import {
   sameConsent,
   type ConsentState,
 } from "./consent";
+import type { AuditLogRecord } from "./auditLog";
 import type {
   AuditAction,
+  AuditLog,
+  AuditTargetType,
   GasType,
   Intervention,
   InterventionTiming,
@@ -651,23 +654,49 @@ function currentUid(): string {
   return uid;
 }
 
+/**
+ * 操作ログを残す（だれが・いつ・何をしたか）。ログは追記だけで、書き換え・削除はできない（ルール）。
+ * salonIds は、このログを見られるサロン。スタッフ・責任者は自分のサロン（ルールで決まる）。
+ * 管理者の操作は、対象のお客様のサロンを入れる（そのサロンの責任者が、メディプロが見たことも分かるように）。
+ * 氏名・メモの本文などの中身はログに入れない。
+ */
 async function writeAudit(
   action: AuditAction,
-  targetType: "observation" | "report" | "claim" | "patient",
+  targetType: AuditTargetType,
   targetId: string,
-  detail?: string,
+  opts: { detail?: unknown; patientId?: string | null; salonIds?: string[] } = {},
 ): Promise<void> {
   try {
+    const access = getAccess();
+    let salonIds = ownSalonIds(access);
+    if (isAdminAccess(access)) {
+      if (opts.salonIds) salonIds = opts.salonIds;
+      else if (opts.patientId) salonIds = await patientSalonIds(opts.patientId);
+    }
     await addDoc(collection(db, "auditLogs"), {
       actorUid: currentUid(),
+      actorName: access.name || auth.currentUser?.email || "",
       action,
       targetType,
       targetId,
+      salonIds,
       at: serverTimestamp(),
-      ...(detail ? { detail } : {}),
+      ...(opts.patientId ? { patientId: opts.patientId } : {}),
+      ...(opts.detail !== undefined ? { detail: opts.detail } : {}),
     });
   } catch {
     // 監査ログの失敗で本体の操作を止めない。
+  }
+}
+
+/** お客様の salonIds（ログ用。読めなければ空）。 */
+async function patientSalonIds(patientId: string): Promise<string[]> {
+  try {
+    const cached = patientCache.get(patientId);
+    const p = cached ?? ((await getDoc(doc(db, "patients", patientId))).data() as Patient | undefined);
+    return Array.isArray(p?.salonIds) ? (p!.salonIds as string[]) : [];
+  } catch {
+    return [];
   }
 }
 
@@ -1408,6 +1437,51 @@ export const api = {
     return { customer: toCustomer(args.id, patient), observations };
   },
 
+  /** 見た・ログインした、などの操作ログを残す（画面から呼ぶ）。 */
+  async logAccess(args: {
+    action: Extract<AuditAction, "auth.login" | "customer.view" | "report.view" | "siteExam.view" | "export.csv">;
+    targetType: AuditTargetType;
+    targetId: string;
+    patientId?: string | null;
+    detail?: unknown;
+  }): Promise<void> {
+    await writeAudit(args.action, args.targetType, args.targetId, {
+      patientId: args.patientId ?? null,
+      ...(args.detail !== undefined ? { detail: args.detail } : {}),
+    });
+  },
+
+  /** 操作ログを新しい順に読む。管理者は全部、責任者は自分のサロンのログだけ。 */
+  async listAuditLogs(args: { sinceDays: number; max: number }): Promise<{ logs: AuditLogRecord[] }> {
+    const since = Timestamp.fromMillis(Date.now() - args.sinceDays * 24 * 60 * 60 * 1000);
+    const access = getAccess();
+    const scope = isAdminAccess(access)
+      ? []
+      : access.salonId
+        ? [where("salonIds", "array-contains", access.salonId)]
+        : null;
+    if (scope === null) return { logs: [] };
+    const snap = await getDocs(
+      query(collection(db, "auditLogs"), ...scope, where("at", ">=", since), orderBy("at", "desc"), fsLimit(args.max)),
+    );
+    return {
+      logs: snap.docs.map((d) => {
+        const v = d.data() as AuditLog;
+        return {
+          id: d.id,
+          at: v.at?.toDate ? v.at.toDate().toISOString() : "",
+          actorUid: v.actorUid,
+          actorName: v.actorName ?? null,
+          action: v.action,
+          targetType: v.targetType,
+          targetId: v.targetId,
+          patientId: v.patientId ?? (v.targetType === "patient" ? v.targetId : null),
+          detail: v.detail ?? null,
+        };
+      }),
+    };
+  },
+
   async createCustomer(args: CustomerInput): Promise<{ id: string }> {
     await assertCustomerSavable(args);
     // 会員番号があるときは、ほかのサロンに同じお客様がいないかを確かめる
@@ -1434,6 +1508,7 @@ export const api = {
       createdAt: serverTimestamp(),
     });
     patientCache.delete(ref.id);
+    await writeAudit("customer.create", "patient", ref.id, { patientId: ref.id, salonIds: ownSalonIds() });
     return { id: ref.id };
   },
 
@@ -1452,6 +1527,7 @@ export const api = {
       salonId: access.salonId,
     };
     await updateDoc(doc(db, "patients", args.id), { memos: arrayUnion(memo), updatedAt: serverTimestamp() });
+    await writeAudit("customer.memoAdd", "patient", args.id, { patientId: args.id });
     patientCache.delete(args.id);
     return { memo };
   },
@@ -1468,6 +1544,7 @@ export const api = {
       memos: memos.filter((m) => m.id !== args.memoId),
       updatedAt: serverTimestamp(),
     });
+    await writeAudit("customer.memoDelete", "patient", args.id, { patientId: args.id });
     patientCache.delete(args.id);
     return { ok: true };
   },
@@ -1498,6 +1575,7 @@ export const api = {
   async updateCustomer(args: CustomerInput & { id: string }): Promise<{ ok: true }> {
     await assertCustomerSavable(args, args.id);
     await updateDoc(doc(db, "patients", args.id), customerDocFromInput(args));
+    await writeAudit("customer.update", "patient", args.id, { patientId: args.id });
     patientCache.delete(args.id);
     return { ok: true };
   },
@@ -1594,7 +1672,7 @@ export const api = {
       }
       throw e;
     }
-    await writeAudit("observation.create", "observation", obsRef.id);
+    await writeAudit("observation.create", "observation", obsRef.id, { patientId });
     return { id: obsRef.id };
   },
 
@@ -1624,7 +1702,7 @@ export const api = {
       update.consent = consentDocFromState(args.consent);
     }
     await updateDoc(ref, update);
-    await writeAudit("observation.update", "observation", args.id);
+    await writeAudit("observation.update", "observation", args.id, { patientId });
     return { ok: true };
   },
 
@@ -1819,7 +1897,7 @@ export const api = {
         updatedAt: serverTimestamp(),
       });
     }
-    await writeAudit("report.finalize", "report", reportInfo.id);
+    await writeAudit("report.finalize", "report", reportInfo.id, { patientId: data.patientId ?? null });
 
     try {
       const issue = httpsCallable<
@@ -1863,7 +1941,10 @@ export const api = {
       await deleteStorageQuietly(media.storagePath);
       imageOwnerCache.delete(media.storagePath);
     }
-    // AuditAction に削除の種別がないため、削除の監査ログは書かない。
+    await writeAudit("observation.delete", "observation", args.id, {
+      patientId: data.patientId ?? null,
+      salonIds: Array.isArray((data as unknown as { salonIds?: unknown }).salonIds) ? ((data as unknown as { salonIds: string[] }).salonIds) : undefined,
+    });
     return { ok: true };
   },
 
@@ -1900,7 +1981,7 @@ export const api = {
       for (const media of uploaded) await deleteStorageQuietly(media.storagePath);
       throw e;
     }
-    await writeAudit("siteExam.create", "report", ref.id);
+    await writeAudit("siteExam.create", "report", ref.id, { patientId: args.customerId });
     return { id: ref.id };
   },
 

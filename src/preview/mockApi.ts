@@ -2,6 +2,7 @@
 // 本番ビルドには含まれない。ログインや Firebase なしで全画面を開き、
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
+import type { AuditLogRecord } from "../auditLog";
 import { getAccess } from "../access";
 import { summarizeVisits, type VisitEvent } from "../visits";
 import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput, SalonRecord, SiteExamRecord, StaffRecord } from "../api";
@@ -141,6 +142,17 @@ const customers: CustomerRecord[] = [
   { id: "p-3", displayName: "鈴木 美咲", nameKana: "すずき みさき", birthDate: "1982-01-25", sex: "female", memberNumber: "RM-10000003", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [] },
   { id: "p-4", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1990-07-30", sex: "female", memberNumber: "RM-10000004", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [] },
 ];
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
+const auditLogs: AuditLogRecord[] = [
+  { id: "log-a", at: hoursAgo(0.5), actorUid: "staff-s1", actorName: "佐藤 美咲", action: "customer.view", targetType: "patient", targetId: "p-1", patientId: "p-1", detail: null },
+  { id: "log-b", at: hoursAgo(0.6), actorUid: "staff-s1", actorName: "佐藤 美咲", action: "observation.create", targetType: "observation", targetId: "o-1", patientId: "p-1", detail: null },
+  { id: "log-c", at: hoursAgo(1), actorUid: "staff-s1", actorName: "佐藤 美咲", action: "auth.login", targetType: "session", targetId: "staff-s1", patientId: null, detail: null },
+  { id: "log-d", at: hoursAgo(26), actorUid: "staff-m1", actorName: "責任者 一郎", action: "customer.memoAdd", targetType: "patient", targetId: "p-1", patientId: "p-1", detail: null },
+  { id: "log-e", at: hoursAgo(28), actorUid: "staff-m1", actorName: "責任者 一郎", action: "staff.create", targetType: "staff", targetId: "staff-s1", patientId: null, detail: null },
+  { id: "log-f", at: hoursAgo(50), actorUid: "preview-staff", actorName: "確認用スタッフ", action: "observation.delete", targetType: "observation", targetId: "o-x", patientId: "p-2", detail: null },
+  { id: "log-g", at: hoursAgo(24 * 12), actorUid: "staff-s1", actorName: "佐藤 美咲", action: "customer.create", targetType: "patient", targetId: "p-3", patientId: "p-3", detail: null },
+];
+
 const customerOf = (patientId: string) => customers.find((c) => c.id === patientId) ?? null;
 
 function record(over: Partial<ObservationRecord> & { id: string }): ObservationRecord {
@@ -509,6 +521,24 @@ export const api: typeof RealApi = {
     const c = customers.find((x) => x.id === args.id);
     if (c) customers[customers.indexOf(c)] = { ...c, memos: c.memos.filter((m) => m.id !== args.memoId) };
     return { ok: true };
+  },
+  async logAccess(args) {
+    auditLogs.unshift({
+      id: `log-${auditLogs.length + 1}`,
+      at: new Date().toISOString(),
+      actorUid: "preview-staff",
+      actorName: "確認用スタッフ",
+      action: args.action,
+      targetType: args.targetType,
+      targetId: args.targetId,
+      patientId: args.patientId ?? (args.targetType === "patient" ? args.targetId : null),
+      detail: args.detail ?? null,
+    });
+  },
+  async listAuditLogs(args) {
+    await wait(200);
+    const since = Date.now() - args.sinceDays * 86400000;
+    return { logs: auditLogs.filter((l) => Date.parse(l.at) >= since).slice(0, args.max) };
   },
   async listCustomerVisits() {
     await wait(300);

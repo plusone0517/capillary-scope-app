@@ -251,11 +251,21 @@ export interface Claim {
 }
 
 export type AuditAction =
+  | "auth.login"
+  | "customer.view"
+  | "customer.create"
+  | "customer.update"
+  | "customer.memoAdd"
+  | "customer.memoDelete"
+  | "report.view"
+  | "siteExam.view"
   | "observation.create"
   | "observation.update"
   | "observation.finalize"
+  | "observation.delete"
   | "report.finalize"
   | "siteExam.create"
+  | "export.csv"
   | "staff.create"
   | "staff.update"
   | "customer.share"
@@ -264,11 +274,19 @@ export type AuditAction =
   | "claim.revoke"
   | "claim.consume";
 
+export type AuditTargetType = "observation" | "report" | "claim" | "patient" | "staff" | "salon" | "session" | "trial";
+
 export interface AuditLog {
   actorUid: string;
+  /** 操作したスタッフの名前（2026-11-29 から。旧いログには無い）。 */
+  actorName?: string;
   action: AuditAction;
-  targetType: "observation" | "report" | "claim" | "patient";
+  targetType: AuditTargetType;
   targetId: string;
+  /** 対象のお客様（顧客・観察・レポートのとき）。 */
+  patientId?: string;
+  /** このログを見られるサロン（責任者は自分のサロンのログだけ見られる）。旧いログには無い＝管理者だけ。 */
+  salonIds?: string[];
   at: Timestamp;
-  detail?: string;
+  detail?: unknown;
 }

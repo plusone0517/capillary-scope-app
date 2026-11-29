@@ -3,6 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useAccessLog } from "./useAccessLog";
 import { api, describeFirebaseError, type SiteExamRecord } from "./api";
 import { scalpItems, skinItems } from "./examItems";
 import { formatDateTime } from "./ReportView";
@@ -26,6 +27,7 @@ export function SiteExamHistory({ customerId, subjectName }: { customerId: strin
   });
   const exams = list.data?.exams ?? [];
   const open = exams.find((e) => e.id === openId) ?? null;
+  useAccessLog(open ? { action: "siteExam.view", targetType: "report", targetId: open.id, patientId: customerId } : null);
   // 前回＝同じ対象で、この回より前の、いちばん新しい記録。
   const previous = open
     ? exams.find((e) => e.target === open.target && e.observedAt < open.observedAt) ?? null

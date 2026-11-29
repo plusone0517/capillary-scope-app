@@ -3,6 +3,7 @@
 // 対応環境は Windows PC（Chrome/Edge）と iPad（Safari）。
 
 import { useEffect, useRef, useState } from "react";
+import { useAccessLog } from "./useAccessLog";
 import { CustomerDetailScreen, CustomerListScreen } from "./CustomerScreens";
 import { usePreselectedCustomer } from "./CustomerPicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1028,6 +1029,7 @@ function ReportScreen({
     queryFn: () => api.getObservation({ id }),
   });
   const obs = detail.data?.observation ?? null;
+  useAccessLog(obs ? { action: "report.view", targetType: "observation", targetId: id, patientId: obs.patientId ?? null } : null);
   const qrDataUrl = useQrDataUrl(obs?.reportId ?? "", obs?.receiveToken ?? null);
 
   // 同じ対象者の履歴から直前の観察を探す（ビフォアアフター比較用）。

@@ -115,10 +115,19 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // 監査ログ。スタッフは自分の操作の追記のみ可。改変・削除は不可。
+    // 操作ログ（監査ログ）。スタッフは自分の操作の追記だけ。書き換え・削除はだれもできない。
+    // 読めるのは管理者（全部）と、サロンの責任者（自分のサロンが salonIds に入っているログだけ）。
+    // salonIds（このログを見られるサロン）は、スタッフ・責任者なら自分のサロンだけ。管理者は対象のお客様のサロンを入れてよい。
     match /auditLogs/{logId} {
-      allow read: if isAdmin();
-      allow create: if isActiveStaff() && request.resource.data.actorUid == request.auth.uid;
+      allow read: if isAdmin()
+        || (hasSalon() && staffDoc().role == 'manager' && mySalon() in resource.data.salonIds);
+      allow create: if isActiveStaff()
+        && request.resource.data.actorUid == request.auth.uid
+        && (
+          isAdmin()
+          || (hasSalon() && request.resource.data.get('salonIds', []) == [mySalon()])
+          || (!hasSalon() && request.resource.data.get('salonIds', []).size() == 0)
+        );
       allow update, delete: if false;
     }
 

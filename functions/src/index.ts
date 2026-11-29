@@ -129,11 +129,11 @@ return newClaimRef;
 });
 
 await db.collection("auditLogs").add({
-actorUid: request.auth!.uid,
+...auditBase(caller, [caller.salonId, ...((reportSnap.data()?.salonIds as string[] | undefined) ?? [])]),
 action: "claim.issue",
 targetType: "claim",
 targetId: claimRef.id,
-at: FieldValue.serverTimestamp(),
+patientId: reportSnap.data()?.patientId ?? null,
 detail: `reportId=${reportId}`,
 });
 
@@ -1085,6 +1085,19 @@ interface StaffInfo {
   uid: string;
   role: StaffRole;
   salonId: string | null;
+  name: string;
+}
+
+/**
+ * 操作ログの共通の項目。salonIds は、このログを見られるサロン（責任者は自分のサロンのログだけ見る）。
+ */
+function auditBase(caller: StaffInfo, salonIds: (string | null | undefined)[]) {
+  return {
+    actorUid: caller.uid,
+    actorName: caller.name,
+    salonIds: [...new Set(salonIds.filter((x): x is string => typeof x === "string" && x !== ""))],
+    at: FieldValue.serverTimestamp(),
+  };
 }
 
 async function loadStaff(uid: string | undefined): Promise<StaffInfo> {
@@ -1095,7 +1108,12 @@ async function loadStaff(uid: string | undefined): Promise<StaffInfo> {
     throw new HttpsError("permission-denied", "スタッフ登録がありません。");
   }
   const role: StaffRole = data.role === "admin" || data.role === "manager" ? data.role : "staff";
-  return { uid, role, salonId: typeof data.salonId === "string" && data.salonId ? data.salonId : null };
+  return {
+    uid,
+    role,
+    salonId: typeof data.salonId === "string" && data.salonId ? data.salonId : null,
+    name: typeof data.displayName === "string" ? data.displayName : typeof data.email === "string" ? data.email : "",
+  };
 }
 
 function canSeeRecord(staff: StaffInfo, data: FirebaseFirestore.DocumentData | undefined): boolean {
@@ -1168,11 +1186,10 @@ export const saveStaff = onCall<SaveStaffRequest, Promise<{ uid: string; created
       }
       await ref.update({ displayName, role, salonId, active, updatedAt: FieldValue.serverTimestamp() });
       await db.collection("auditLogs").add({
-        actorUid: caller.uid,
+        ...auditBase(caller, [salonId, before.salonId]),
         action: "staff.update",
         targetType: "staff",
         targetId: data.uid,
-        at: FieldValue.serverTimestamp(),
       });
       return { uid: data.uid, created: false };
     }
@@ -1203,11 +1220,10 @@ export const saveStaff = onCall<SaveStaffRequest, Promise<{ uid: string; created
       updatedAt: FieldValue.serverTimestamp(),
     });
     await db.collection("auditLogs").add({
-      actorUid: caller.uid,
+      ...auditBase(caller, [salonId]),
       action: "staff.create",
       targetType: "staff",
       targetId: uid,
-      at: FieldValue.serverTimestamp(),
     });
     return { uid, created: true };
   },
@@ -1291,12 +1307,12 @@ export const shareCustomer = onCall<ShareCustomerRequest, Promise<ShareCustomerR
       }),
     });
     await db.collection("auditLogs").add({
-      actorUid: caller.uid,
+      ...auditBase(caller, [caller.salonId]),
       action: "customer.share",
       targetType: "patient",
       targetId: target.id,
+      patientId: target.id,
       detail: { salonId: caller.salonId, records },
-      at: FieldValue.serverTimestamp(),
     });
     return { status: "shared", customerId: target.id, records };
   },
@@ -1345,12 +1361,11 @@ export const assignUnassignedToSalon = onCall<
       await batch.commit();
     }
     await db.collection("auditLogs").add({
-      actorUid: caller.uid,
+      ...auditBase(caller, [salonId]),
       action: "salon.assignUnassigned",
       targetType: "salon",
       targetId: salonId,
       detail: { customers, records: refs.length - customers },
-      at: FieldValue.serverTimestamp(),
     });
   }
   return { customers, records: refs.length - customers };

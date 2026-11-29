@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CustomerLedger } from "./CustomerLedger";
+import { AuditLogPanel } from "./AuditLogPanel";
 import { assignableRoles, getAccess, ROLE_LABEL, setAccess } from "./access";
 import {
   api,
@@ -220,7 +221,7 @@ function StaffSection({
       }),
     onSuccess: (_res, v) => {
       // 自分のサロンを変えたときは、新しく作る記録の入れ先もすぐに変える。
-      if (v.uid === selfUid()) setAccess({ role: v.role, salonId: v.salonId });
+      if (v.uid === selfUid()) setAccess({ ...getAccess(), role: v.role, salonId: v.salonId });
       refresh();
     },
   });
@@ -561,7 +562,7 @@ function Unassigned({ salons }: { salons: SalonRecord[] }) {
   );
 }
 
-type ManageTab = "customers" | "staff" | "salons";
+type ManageTab = "customers" | "staff" | "salons" | "logs";
 
 export function ManageScreen({
   onOpenCustomer,
@@ -588,6 +589,7 @@ export function ManageScreen({
     { id: "customers", label: "顧客台帳" },
     ...(canStaff ? [{ id: "staff" as const, label: "スタッフ" }] : []),
     ...(admin ? [{ id: "salons" as const, label: "サロン" }] : []),
+    ...(canStaff ? [{ id: "logs" as const, label: "操作ログ" }] : []),
   ];
 
   return (
@@ -621,8 +623,9 @@ export function ManageScreen({
           ))}
         </div>
       )}
+      {tab === "logs" && canStaff && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
       {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}
-      {(salons.error || staff.error) && tab !== "customers" && (
+      {(salons.error || staff.error) && (tab === "staff" || tab === "salons") && (
         <Alert>{describeFirebaseError(salons.error ?? staff.error)}</Alert>
       )}
       {tab === "staff" && salons.data && staff.data && (

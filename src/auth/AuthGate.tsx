@@ -4,6 +4,8 @@
 // - 未ログイン → ログイン画面だけを出す（アプリ本体は描画しない）。
 // - ログイン済みでも staff/{uid} が無い、または active でない場合は
 //   「スタッフ登録がありません」の画面だけを出す（アプリ本体は描画しない）。
+import { api } from "../api";
+import { takeJustLoggedIn } from "./loginFlag";
 import {
   createContext,
   useContext,
@@ -50,8 +52,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setState({ status: "inactiveStaff", user, staff });
           return;
         }
-        setAccess({ role: staff.role, salonId: staff.salonId ?? null });
+        setAccess({ role: staff.role, salonId: staff.salonId ?? null, name: staff.displayName || user.email || "" });
         setState({ status: "ready", user, staff });
+        // ログインした直後だけ、ログインの記録を残す（画面を開き直しただけでは残さない）。
+        if (takeJustLoggedIn()) void api.logAccess({ action: "auth.login", targetType: "session", targetId: user.uid });
       } catch {
         // staff ドキュメントを読めない場合も本体は出さない。
         setState({ status: "noStaffRecord", user });

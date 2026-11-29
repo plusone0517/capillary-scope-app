@@ -10,7 +10,7 @@
 
 import type { StaffRole } from "./types/models";
 
-export type Access = { role: StaffRole; salonId: string | null };
+export type Access = { role: StaffRole; salonId: string | null; name?: string };
 
 let current: Access = { role: "staff", salonId: null };
 

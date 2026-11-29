@@ -186,7 +186,10 @@ export function TrialDataScreen({ onBack }: { onBack: () => void }) {
               <button
                 type="button"
                 disabled={rows.length === 0}
-                onClick={() => downloadCsv(selected, rows)}
+                onClick={() => {
+                  downloadCsv(selected, rows);
+                  void api.logAccess({ action: "export.csv", targetType: "trial", targetId: selected, detail: { rows: rows.length } });
+                }}
                 className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white disabled:opacity-40"
               >
                 CSVで書き出す

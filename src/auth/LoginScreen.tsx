@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase";
 import { LogoMark } from "../Logo";
+import { markJustLoggedIn } from "./loginFlag";
 
 export function LoginScreen() {
   const [email, setEmail] = useState("");
@@ -15,6 +16,7 @@ export function LoginScreen() {
     setError(null);
     setSubmitting(true);
     try {
+      markJustLoggedIn();
       await signInWithEmailAndPassword(auth, email, password);
       // 成功後は AuthProvider 側の状態変化で本体へ切り替わる。
     } catch {

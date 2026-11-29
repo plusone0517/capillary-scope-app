@@ -1,6 +1,7 @@
 // 顧客の一覧と、顧客1人の画面（基本情報＋これまでの観察）。
 import { SiteExamHistory } from "./SiteExamHistory";
 import { useState } from "react";
+import { useAccessLog } from "./useAccessLog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type ObservationListItem } from "./api";
 import { CustomerForm } from "./CustomerForm";
@@ -313,6 +314,9 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
     queryKey: ["customer", id],
     queryFn: () => api.getCustomer({ id }),
   });
+  useAccessLog(
+    detail.data?.customer ? { action: "customer.view", targetType: "patient", targetId: id, patientId: id } : null,
+  );
   const update = useMutation({
     mutationFn: (v: Parameters<typeof api.createCustomer>[0]) => api.updateCustomer({ ...v, id }),
     onSuccess: () => {
