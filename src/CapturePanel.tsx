@@ -154,7 +154,7 @@ function readSavedDeviceId(): string {
   }
 }
 
-function saveDeviceId(id: string): void {
+export function saveDeviceId(id: string): void {
   try {
     if (id) localStorage.setItem(CAMERA_STORAGE_KEY, id);
     else localStorage.removeItem(CAMERA_STORAGE_KEY);

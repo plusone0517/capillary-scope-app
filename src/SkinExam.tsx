@@ -13,6 +13,7 @@ import {
   CaptureControls,
   CaptureIntro,
   CaptureMediaDisplay,
+  saveDeviceId,
   useCapturePanel,
 } from "./CapturePanel";
 import type { CapturedImage } from "./camera";
@@ -369,6 +370,30 @@ export function SiteExamScreen({
                     >
                       カメラを開始
                     </button>
+                  )}
+                  {/* カメラを選ぶ欄は、撮影ボタンのすぐ下にも置く（下の「カメラの設定」まで行かなくても選べるように）。 */}
+                  {cap.devices.length > 0 && (
+                    <label className="flex flex-col gap-1 text-base text-[var(--text)]">
+                      使うカメラ（スコープは「Anyty」などの名前で出ます）
+                      <select
+                        aria-label="使うカメラを選ぶ"
+                        data-testid="site-camera-select"
+                        className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)]"
+                        value={cap.deviceId}
+                        onChange={(e) => {
+                          cap.setDeviceId(e.target.value);
+                          saveDeviceId(e.target.value);
+                          if (cap.cameraOn) void cap.startStream(e.target.value);
+                        }}
+                      >
+                        <option value="">自動（スコープを優先）</option>
+                        {cap.devices.map((d, i) => (
+                          <option key={d.deviceId || `cam-${i}`} value={d.deviceId}>
+                            {d.label || `カメラ ${i + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   )}
                   <button
                     type="button"
