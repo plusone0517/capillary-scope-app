@@ -364,15 +364,12 @@ export const analyzeImagePatterns = onCall<
 
     const model = process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
     // 推論系モデル（gpt-5 / gpt-6 系）は Chat Completions で temperature を
-    // 受け付けないため、reasoning_effort に置き換える。
-    const sampling: Record<string, unknown> =
-      /^gpt-[56]/.test(model) || /^o[0-9]/.test(model)
-        ? { reasoning_effort: "none" }
-        : { temperature: 0 };
+    // 受け付けないため、reasoning_effort に置き換える（深さは visionSampling を参照）。
+    const sampling = visionSampling(model);
 
     let response: Response;
     try {
-      response = await fetch("https://api.openai.com/v1/chat/completions", {
+      response = await postVision(sampling, (samplingNow) => fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -382,7 +379,7 @@ export const analyzeImagePatterns = onCall<
           model,
           // 再現性のため揺らぎを抑える（同じ画像には同じ応答が返りやすくし、
           // 誰が検査しても同じ回答に近づける）。
-          ...sampling,
+          ...samplingNow,
           response_format: { type: "json_object" },
           messages: [
             {
@@ -404,7 +401,7 @@ export const analyzeImagePatterns = onCall<
             },
           ],
         }),
-      });
+      }));
     } catch {
       throw new HttpsError(
         "internal",
@@ -596,17 +593,16 @@ export const analyzeSiteImage = onCall<
     if (!apiKey) return { configured: false, items: [], findings: [], tendency: "" };
 
     const model = process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
-    const sampling: Record<string, unknown> =
-      /^gpt-[56]/.test(model) || /^o[0-9]/.test(model) ? { reasoning_effort: "none" } : { temperature: 0 };
+    const sampling = visionSampling(model);
 
     let response: Response;
     try {
-      response = await fetch("https://api.openai.com/v1/chat/completions", {
+      response = await postVision(sampling, (samplingNow) => fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           model,
-          ...sampling,
+          ...samplingNow,
           response_format: { type: "json_object" },
           messages: [
             {
@@ -623,7 +619,7 @@ export const analyzeSiteImage = onCall<
             },
           ],
         }),
-      });
+      }));
     } catch {
       throw new HttpsError("internal", "AI解析に失敗しました。時間をおいてもう一度お試しください。");
     }
@@ -1080,6 +1076,30 @@ export const draftReportText = onCall<
 // salonIds を書き換えるのは、ここ（Functions）と管理者だけ（ルールで止めてある）。
 
 type StaffRole = "admin" | "manager" | "staff";
+
+/**
+ * 画像の判定で、AIにどれだけ考えさせるか（2026-11-30、ユーザーの指示で none → medium）。
+ * 環境変数 OPENAI_VISION_EFFORT で変えられる（none / low / medium / high）。
+ */
+function visionSampling(model: string): Record<string, unknown> {
+  if (!(/^gpt-[56]/.test(model) || /^o[0-9]/.test(model))) return { temperature: 0 };
+  return { reasoning_effort: process.env.OPENAI_VISION_EFFORT || "medium" };
+}
+
+/**
+ * 判定を送る。モデルがその深さを受け付けない（400）ときは、以前の設定（none）で1回だけ送り直す。
+ */
+async function postVision(
+  sampling: Record<string, unknown>,
+  send: (samplingNow: Record<string, unknown>) => Promise<Response>,
+): Promise<Response> {
+  const first = await send(sampling);
+  if (first.status !== 400 || !("reasoning_effort" in sampling) || sampling.reasoning_effort === "none") return first;
+  const body = await first.clone().text().catch(() => "");
+  if (!/reasoning/i.test(body)) return first;
+  console.warn("reasoning_effort was rejected; retrying with none", body.slice(0, 300));
+  return send({ reasoning_effort: "none" });
+}
 
 interface StaffInfo {
   uid: string;

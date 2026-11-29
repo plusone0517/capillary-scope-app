@@ -2132,7 +2132,7 @@ export const api = {
     const fn = httpsCallable<
       { imageBase64: string; mimeType: string },
       AnalyzeImagePatternsResult
-    >(functions, "analyzeImagePatterns");
+    >(functions, "analyzeImagePatterns", { timeout: 120_000 }); // 考える深さ medium のため、サーバーと同じ120秒まで待つ
     const res = await fn({
       imageBase64: args.image.dataBase64,
       mimeType: args.image.mimeType,
@@ -2156,7 +2156,7 @@ export const api = {
     const fn = httpsCallable<
       { imageBase64: string; mimeType: string; target: string; siteName: string },
       AnalyzeSiteImageResult
-    >(functions, "analyzeSiteImage");
+    >(functions, "analyzeSiteImage", { timeout: 120_000 }); // 考える深さ medium のため、サーバーと同じ120秒まで待つ
     const res = await fn({
       imageBase64: args.image.dataBase64,
       mimeType: args.image.mimeType,

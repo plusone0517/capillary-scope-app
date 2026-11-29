@@ -70,6 +70,7 @@
 - `draftSiteReport`: 肌・頭皮のレポートのコメント（今回の所見・お手入れの提案）の下書き。場所ごとの結果だけを受け取る（2026-11-29 追加）。
 - `draftReportText`: 所見のまとめ＋アドバイスの下書き生成。生成文は編集可能な欄に入るだけ（自動確定・自動保存はしない）。プロンプトに文体ルール（上記「医療・表現の線引き」）を明記済み。
 - モデル: 既定は **`gpt-6-luna`**（2026-11-28 に gpt-4o から変更）。環境変数 `OPENAI_VISION_MODEL` / `OPENAI_TEXT_MODEL` で差し替え可能。
+  - **画像の判定（`analyzeImagePatterns`・`analyzeSiteImage`）の考える深さは medium**（2026-11-30、ユーザーの指示。その前は none）。`visionSampling` で決め、環境変数 `OPENAI_VISION_EFFORT` で変えられる。モデルが受け付けない（400）ときは none で1回だけ送り直す（`postVision`）。画面側の待ち時間は120秒（サーバーと同じ）。費用の見込みは血管の検査1回で約1〜2円（none のときは約0.5円）。下書きの2つは low のまま。
   - 注意: gpt-5 / gpt-6 系の推論モデルは Chat Completions で `temperature` を受け付けない。コード側でモデル名を見て `reasoning_effort`（解析=none、下書き=low）に置き換える実装にしてある。新モデルへ変えるときはこの分岐を確認すること。
 - APIキー: Secret Manager の `OPENAI_API_KEY`（ユーザーがコンソールで登録）。**キーの値をチャット・コード・このファイルに書かないこと。** 未設定時は例外にせず `{ configured: false }` を返し、画面は「AI解析はまだ設定されていません」表示になる。
 
