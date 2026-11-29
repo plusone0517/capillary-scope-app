@@ -39,30 +39,6 @@ describe("形ごとの文", () => {
   });
 });
 
-describe("形の呼び方", () => {
-  it("臓器・体質・病気を名乗る名前が無い（見た形の呼び方にそろえた）", () => {
-    const banned =
-      /肝|腎|心臓|糖分|脂質|ホルモン|アレルギー|自己免疫|ループス|炎症|貧血|硬化|障害|うっ血|停滞|増殖|機能|体質/;
-    for (const p of capillaryPatterns) expect(p.name, p.code).not.toMatch(banned);
-  });
-
-  it("名前は28種で重ならない。変えた14種には以前の名前が残っている", () => {
-    expect(new Set(capillaryPatterns.map((p) => p.name)).size).toBe(28);
-    const renamed = capillaryPatterns.filter((p) => p.formerName);
-    expect(renamed).toHaveLength(14);
-    for (const p of renamed) expect(p.formerName).not.toBe(p.name);
-  });
-
-  it("番号は変えていない", () => {
-    const at = (n: number) => capillaryPatterns[n - 1]!;
-    expect(at(1).code).toBe("normal");
-    expect(at(5).name).toBe("短いアーチ型");
-    expect(at(5).formerName).toBe("肝臓機能の低下");
-    expect(at(15).name).toBe("蛇行");
-    expect(at(28).name).toBe("伸長型");
-  });
-});
-
 describe("今回の目安", () => {
   it("蛇行・伸長型・配列の乱れ型（本数の記録なし）は、継続して観察", () => {
     const g = buildReportGuide(input({ patterns: ["tortuous", "elongated", "disarray"] }));

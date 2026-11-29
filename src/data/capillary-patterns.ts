@@ -18,13 +18,7 @@
 export type CapillaryPattern = {
   /** パターン28種に対応する英語スラッグ。Firestore の patterns[] に保存する値。 */
   code: string;
-  /**
-   * 形の呼び方。2026-11-29 に、臓器・体質を名乗っていた14種を「見た形」の呼び方に変えた
-   * （ユーザー決定。名前どおりの裏づけが文献で確認できなかったため）。コードと番号は変えていない。
-   */
   name: string;
-  /** 2026-11-29 より前の名前（変えた14種だけ）。研究用の表示で、照らし合わせるために出す。 */
-  formerName?: string;
   /** 形の特徴（パターン図の説明文）。 */
   feature: string;
   /** 原因（なぜその形になるかを、原因として書き切った説明）。 */
@@ -56,8 +50,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "vessel_hardening",
-    name: "太いくねり型",
-    formerName: "血管の硬化",
+    name: "血管の硬化",
     feature: "ループが太くなり、くねりが出る。",
     why: "血管の壁に脂質がたまって厚く硬くなり、内腔が狭まることが原因。流れの抵抗が上がり、弾力を失った部分から太くなり、くねりが出る。",
     symptoms: "肩こり、頭痛、腰の重さと重なりやすい。",
@@ -66,8 +59,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "microcirculation_onset",
-    name: "先細り型",
-    formerName: "微小循環障害の始まり",
+    name: "微小循環障害の始まり",
     feature: "ループの上部が細くなり始めているが、血流は通っている。『瘀血』の始まりとされる形。",
     why: "末梢まで届く血の勢いが落ち、最も遠いループの先端まで圧が届きにくくなることが原因。血液の粘りも加わり、先端から細く見えるようになる。",
     symptoms: "冷え、肩こり、肌のくすみと重なりやすい。",
@@ -76,8 +68,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "allergy_prone",
-    name: "先端だけ見える型",
-    formerName: "アレルギー体質",
+    name: "アレルギー体質",
     feature: "先端部分だけが見え、他はほとんど見えない。",
     why: "アレルギー反応でヒスタミンが出て血管の透過性が上がり、爪郭部が浮腫んで濁ることが原因。血管が組織に隠れ、先端だけが見える。",
     symptoms: "目や皮膚のかゆみ、鼻の症状など、アレルギー症状と重なりやすい。",
@@ -86,8 +77,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "liver_decline",
-    name: "短いアーチ型",
-    formerName: "肝臓機能の低下",
+    name: "肝臓機能の低下",
     feature: "ループが短く、低い弧を描く。",
     why: "肝臓は血漿タンパクを作り血液の性状を保つ場所で、その働きが落ちると末梢の血の勢いが弱まることが原因。ループが伸びきらず、短く低くなる。",
     symptoms: "疲れやすさ、体のだるさ、食欲の低下と重なりやすい。",
@@ -96,8 +86,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "sugar_excess",
-    name: "広がり型",
-    formerName: "糖分の摂り過ぎ",
+    name: "糖分の摂り過ぎ",
     feature: "広がった血管が多く見られる。",
     why: "高血糖で血が粘り、糖化で基底膜が厚くなって内腔が狭まることが原因。流れを保とうと手前の血管が圧で広がる。",
     symptoms: "食後の眠気、のどの渇き、疲れやすさと重なりやすい。",
@@ -106,8 +95,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "lipid_excess",
-    name: "横広がり型",
-    formerName: "脂質の摂り過ぎ",
+    name: "脂質の摂り過ぎ",
     feature: "血管が横に広がり、開いた状態。",
     why: "脂質の多い血は粘りが強く、壁にも脂質がついて内腔が狭まることが原因。行き場のない血で血管が横に広がり、開いて見える。",
     symptoms: "自覚症状は乏しいことが多く、健診での中性脂肪・コレステロールの高さと重なりやすい。",
@@ -116,8 +104,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "cardiac_decline",
-    name: "横走り型",
-    formerName: "心臓機能の低下",
+    name: "心臓機能の低下",
     feature: "横に走る毛細血管が見られる状態。",
     why: "心臓が血を戻す力が弱いと静脈側に血が滞ることが原因。末梢の圧が上がり、迂回路となる横の血管が拡張して目立つようになる。",
     symptoms: "動悸、息切れ、疲れやすさと重なりやすい。",
@@ -126,8 +113,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "hormone_imbalance",
-    name: "にじみ型",
-    formerName: "ホルモンバランスの崩れ",
+    name: "ホルモンバランスの崩れ",
     feature: "血管から赤血球がにじみ出て見える。",
     why: "ホルモンは血管壁の透過性や収縮を調整しており、そのバランスが崩れて壁のすき間が開くことが原因。赤血球がすり抜けて、にじんで見える。",
     symptoms: "むくみ、冷えやのぼせ、気分の変動と重なりやすい。",
@@ -136,8 +122,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "tissue_proliferation",
-    name: "木の枝型",
-    formerName: "組織の異常増殖",
+    name: "組織の異常増殖",
     feature: "枝分かれして増えた、木の枝状の形。",
     why: "炎症や増殖した組織は酸素を大量に必要とし、血管を増やす信号（VEGF）を出すことが原因。既存の血管から芽が出て枝分かれする。",
     symptoms: "指先のこわばり、皮膚のつっぱり感と重なりやすい。",
@@ -191,8 +176,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "congestion",
-    name: "太く暗い密集型",
-    formerName: "うっ血・血流停滞",
+    name: "うっ血・血流停滞",
     feature: "ループが太く暗く、密集する。",
     why: "静脈側の戻りが悪いと、毛細血管に血がたまり込んで押し広げられることが原因。たまった血は酸素が少なく、暗く太く見える。",
     symptoms: "冷え、むくみ、肩こりと重なりやすい。",
@@ -201,8 +185,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "renal_decline",
-    name: "細くまばらな型",
-    formerName: "腎機能の低下",
+    name: "腎機能の低下",
     feature: "ループが細くまばらで、色も薄い。",
     why: "腎臓は赤血球作りを指示するホルモンを出しており、その働きが落ちると貧血で色が薄くなることが原因。尿毒素や高血圧で内皮も傷み、密度が下がる。",
     symptoms: "むくみ、疲れやすさ、息切れと重なりやすい。",
@@ -211,8 +194,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "autoimmune_lupus",
-    name: "長い蛇行型",
-    formerName: "自己免疫の異常（ループス型）",
+    name: "自己免疫の異常（ループス型）",
     feature: "ループが長く伸び、強く蛇行する。全身性エリテマトーデスなど膠原病で見られる形。",
     why: "免疫が自分の血管を攻撃して内皮が傷むことが原因。炎症が続くと血管が伸びて蛇行し、出血や脱落が混ざることもある。",
     symptoms: "関節のこわばり、発疹、疲れやすさと重なりやすい。",
@@ -221,8 +203,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "inflammation",
-    name: "広がりとにじみ型",
-    formerName: "炎症が強いとき",
+    name: "炎症が強いとき",
     feature: "ループが広がり、周囲がにじんで見える。体の中で炎症が起きているときの反応。",
     why: "体の中で炎症が起きると、免疫細胞を集めるために血管が広がり、透過性が上がって血漿が漏れることが原因。周囲がにじんで見える。",
     symptoms: "発熱、痛み、腫れなど、炎症が起きている部位の症状と重なりやすい。",
@@ -231,8 +212,7 @@ export const capillaryPatterns: CapillaryPattern[] = [
   },
   {
     code: "anemia",
-    name: "淡く細い型",
-    formerName: "貧血・血の薄さ",
+    name: "貧血・血の薄さ",
     feature: "ループが淡く細く見える。流れる血液そのものの色が薄い状態。",
     why: "赤血球が減ると、毛細血管の中を流れる血の色が薄くなることが原因。腎機能の低下や鉄不足が背景にあることが多い。",
     symptoms: "顔色の悪さ、めまい、動悸や息切れ、疲れやすさと重なりやすい。",

@@ -410,11 +410,6 @@ export function FindingsForm({
           title={`${openPattern.name}の模式図`}
           className="h-28 w-full rounded border border-[var(--border)]"
         />
-        {openPattern.formerName && (
-          <p className="text-base leading-relaxed text-[var(--dim)]">
-            以前の名前：{openPattern.formerName}
-          </p>
-        )}
         <p className="text-lg leading-relaxed text-[var(--text)]">
           {openPattern.feature}
         </p>

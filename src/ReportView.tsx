@@ -566,9 +566,6 @@ export function ReportBody({
                       {/* 研究用の表示のときだけ、もとの説明（特徴・原因・症状・未病の見方）も出す。 */}
                       {trialMode && (
                         <div data-testid="shape-detail" className="mt-1 border-t border-[var(--border)] pt-1">
-                          {pattern.formerName && (
-                            <p className="r-small">以前の名前：{pattern.formerName}</p>
-                          )}
                           <p className="r-small">{pattern.feature}</p>
                           <p className="r-why">原因：{pattern.why}</p>
                           <p className="r-small">重なりやすい症状：{pattern.symptoms}</p>

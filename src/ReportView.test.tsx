@@ -276,17 +276,6 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(detail.textContent).toContain("未病の見方：");
   });
 
-  it("呼び方を変えた形は、新しい名前で出す。以前の名前は研究用の表示のときだけ出す", () => {
-    const { unmount } = render(<ReportBody obs={obs({ patterns: ["liver_decline"] })} />);
-    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("No.5 短いアーチ型");
-    const text = document.getElementById("report-print")!.textContent ?? "";
-    expect(text).toContain("今回は「短いアーチ型」に近い形が見られました。");
-    expect(text).not.toContain("肝臓");
-    unmount();
-    render(<ReportBody obs={obs({ patterns: ["liver_decline"] })} trialMode />);
-    expect(screen.getByTestId("shape-detail").textContent).toContain("以前の名前：肝臓機能の低下");
-  });
-
   it("自動で組み立てたまとめは出さず、スタッフが書いたまとめだけを出す", () => {
     const { unmount } = render(<ReportBody obs={obs()} />);
     expect(screen.queryByRole("heading", { level: 2, name: "所見のまとめ" })).toBeNull();

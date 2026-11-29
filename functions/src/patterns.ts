@@ -17,47 +17,47 @@ export const PATTERN_SUMMARIES: PatternSummary[] = [
   },
   {
     code: "vessel_hardening",
-    name: "太いくねり型",
+    name: "血管の硬化",
     feature: "ループが太くなり、くねりが出る。",
   },
   {
     code: "microcirculation_onset",
-    name: "先細り型",
+    name: "微小循環障害の始まり",
     feature: "ループの上部が細くなり始めているが、血流は通っている。『瘀血』の始まりとされる形。",
   },
   {
     code: "allergy_prone",
-    name: "先端だけ見える型",
+    name: "アレルギー体質",
     feature: "先端部分だけが見え、他はほとんど見えない。",
   },
   {
     code: "liver_decline",
-    name: "短いアーチ型",
+    name: "肝臓機能の低下",
     feature: "ループが短く、低い弧を描く。",
   },
   {
     code: "sugar_excess",
-    name: "広がり型",
+    name: "糖分の摂り過ぎ",
     feature: "広がった血管が多く見られる。",
   },
   {
     code: "lipid_excess",
-    name: "横広がり型",
+    name: "脂質の摂り過ぎ",
     feature: "血管が横に広がり、開いた状態。",
   },
   {
     code: "cardiac_decline",
-    name: "横走り型",
+    name: "心臓機能の低下",
     feature: "横に走る毛細血管が見られる状態。",
   },
   {
     code: "hormone_imbalance",
-    name: "にじみ型",
+    name: "ホルモンバランスの崩れ",
     feature: "血管から赤血球がにじみ出て見える。",
   },
   {
     code: "tissue_proliferation",
-    name: "木の枝型",
+    name: "組織の異常増殖",
     feature: "枝分かれして増えた、木の枝状の形。",
   },
   {
@@ -87,27 +87,27 @@ export const PATTERN_SUMMARIES: PatternSummary[] = [
   },
   {
     code: "congestion",
-    name: "太く暗い密集型",
+    name: "うっ血・血流停滞",
     feature: "ループが太く暗く、密集する。",
   },
   {
     code: "renal_decline",
-    name: "細くまばらな型",
+    name: "腎機能の低下",
     feature: "ループが細くまばらで、色も薄い。",
   },
   {
     code: "autoimmune_lupus",
-    name: "長い蛇行型",
+    name: "自己免疫の異常（ループス型）",
     feature: "ループが長く伸び、強く蛇行する。全身性エリテマトーデスなど膠原病で見られる形。",
   },
   {
     code: "inflammation",
-    name: "広がりとにじみ型",
+    name: "炎症が強いとき",
     feature: "ループが広がり、周囲がにじんで見える。体の中で炎症が起きているときの反応。",
   },
   {
     code: "anemia",
-    name: "淡く細い型",
+    name: "貧血・血の薄さ",
     feature: "ループが淡く細く見える。流れる血液そのものの色が薄い状態。",
   },
   {
