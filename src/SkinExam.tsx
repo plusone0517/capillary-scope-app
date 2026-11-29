@@ -17,6 +17,8 @@ import {
   useCapturePanel,
 } from "./CapturePanel";
 import type { CapturedImage } from "./camera";
+import { canUseAi, UNCONFIRMED_CONSENT, type ConsentState } from "./consent";
+import { ConsentFields } from "./ConsentFields";
 import { CustomerPicker, usePreselectedCustomer } from "./CustomerPicker";
 import type { CustomerRecord } from "./customer";
 import { SITE_REPORT_GUIDE_VERSION } from "./siteReportGuide";
@@ -132,6 +134,8 @@ export function SiteExamScreen({
   // お客様（選ぶと、レポートにお名前が載り、記録に保存できる。前回の記録とも比べる）。
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
   usePreselectedCustomer(customerId, setCustomer);
+  // 同意の記録。AIによる解析に同意があるときだけ、画像を外のAIへ送る。
+  const [consent, setConsent] = useState<ConsentState>(UNCONFIRMED_CONSENT);
   const queryClient = useQueryClient();
   const history = useQuery({
     queryKey: ["siteExams", customer?.id, kind],
@@ -140,6 +144,8 @@ export function SiteExamScreen({
   });
   // 自動の読み取りの値（画像の previewUrl ごと）。保存するときに記録に添える。
   const measured = useRef<Record<string, SkinMeasures | null>>({});
+  // AIの候補と理由（画像の previewUrl ごと）。同じく記録に添える。
+  const aiResults = useRef<Record<string, unknown>>({});
   const save = useMutation({
     mutationFn: () =>
       api.createSiteExam({
@@ -147,6 +153,7 @@ export function SiteExamScreen({
         target: kind,
         observedAt,
         guideVersion: SITE_REPORT_GUIDE_VERSION,
+        consent,
         sites: order
           .filter((id) => shots[id])
           .map((id) => {
@@ -155,7 +162,10 @@ export function SiteExamScreen({
               siteId: id,
               image: { dataBase64: img.dataBase64, mimeType: img.mimeType },
               grades: grades[id] ?? {},
-              measures: measured.current[img.previewUrl] ?? null,
+              measures: {
+                local: measured.current[img.previewUrl] ?? null,
+                ai: aiResults.current[img.previewUrl] ?? null,
+              },
             };
           }),
       }),
@@ -250,6 +260,11 @@ export function SiteExamScreen({
           onMeasured={(url, m) => {
             measured.current[url] = m;
           }}
+          aiAllowed={canUseAi(consent)}
+          aiBlockedText="AI解析は、お客様の同意（AIによる解析）があるときに使えます。「画像に戻る」を押して、同意の記録で確かめてください。"
+          onAi={(url, items) => {
+            aiResults.current[url] = items;
+          }}
         />
       )}
 
@@ -308,6 +323,14 @@ export function SiteExamScreen({
             <h2 className="text-xl font-bold text-[var(--text)]">お客様</h2>
             <CustomerPicker value={customer} onChange={setCustomer} />
             <p className="text-base text-[var(--dim)]">選ばずに進めることもできます（その場合は、記録に保存できません）。</p>
+            <ConsentFields
+              value={consent}
+              onChange={setConsent}
+              idPrefix="site-consent"
+              className="mt-2"
+              compact
+              customerName={customer?.displayName ?? null}
+            />
           </section>
 
           <section aria-label="撮る場所" className="order-1 flex flex-col gap-3">

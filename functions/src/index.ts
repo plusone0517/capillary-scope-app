@@ -460,6 +460,173 @@ export const analyzeImagePatterns = onCall<
   },
 );
 
+/* ================= 肌・頭皮の画像のAI解析（試作） ================= */
+
+/**
+ * 肌・頭皮の項目と段階（画面側の src/examItems.ts と同じIDにそろえること）。
+ * AI には、この中から段階を1つずつ選ばせる。
+ */
+const SITE_ITEMS: Record<
+  "skin" | "scalp",
+  { id: string; label: string; grades: { id: string; label: string }[] }[]
+> = {
+  skin: [
+    { id: "texture", label: "キメ", grades: [{ id: "low", label: "細かい" }, { id: "mid", label: "ふつう" }, { id: "high", label: "粗い" }] },
+    { id: "pores", label: "毛穴の目立ち", grades: [{ id: "low", label: "目立たない" }, { id: "mid", label: "やや目立つ" }, { id: "high", label: "目立つ" }] },
+    { id: "redness", label: "赤み", grades: [{ id: "low", label: "ない" }, { id: "mid", label: "少しある" }, { id: "high", label: "ある" }] },
+    { id: "dryness", label: "乾燥のサイン（細かい皮むけ・白い粉のような浮き）", grades: [{ id: "low", label: "ない" }, { id: "mid", label: "少しある" }, { id: "high", label: "ある" }] },
+  ],
+  scalp: [
+    { id: "hair_count", label: "毛の本数（1つの毛穴から出ている本数と、毛穴の間のすき間）", grades: [{ id: "low", label: "少ない" }, { id: "mid", label: "ふつう" }, { id: "high", label: "多い" }] },
+    { id: "hair_width", label: "毛の太さ", grades: [{ id: "low", label: "細い" }, { id: "mid", label: "ふつう" }, { id: "high", label: "太い" }] },
+    { id: "hair_variation", label: "太さのばらつき（太い毛と細い毛が混ざっているか）", grades: [{ id: "low", label: "少ない" }, { id: "mid", label: "ややある" }, { id: "high", label: "大きい" }] },
+    { id: "scalp_color", label: "頭皮の色", grades: [{ id: "pale", label: "白っぽい" }, { id: "yellow", label: "黄みがある" }, { id: "red", label: "赤みがある" }] },
+  ],
+};
+
+interface AnalyzeSiteImageRequest {
+  imageBase64: string;
+  mimeType?: string;
+  target: "skin" | "scalp";
+  /** 撮った場所の名前（Tゾーン・頭頂部 など）。 */
+  siteName?: string;
+}
+
+interface AiSiteItem {
+  item: string;
+  /** 段階のID。画像から判断できないときは "na"。 */
+  grade: string;
+  reason: string;
+}
+
+interface AnalyzeSiteImageResult {
+  configured: boolean;
+  items: AiSiteItem[];
+}
+
+function buildSitePrompt(target: "skin" | "scalp", siteName: string): string {
+  const what = target === "skin" ? "顔の肌" : "頭皮";
+  const list = SITE_ITEMS[target]
+    .map((i) => `- ${i.id}（${i.label}）: ${i.grades.map((g) => `${g.id}=${g.label}`).join(" / ")}`)
+    .join("\n");
+  return [
+    `添付の画像は、マイクロスコープで${what}（${siteName || "場所は不明"}）を拡大して撮ったものです。`,
+    "次の項目それぞれについて、画像の見え方にいちばん近い段階を1つ選んでください（項目のID（説明）: 段階のID=段階の言い方）。",
+    list,
+    "",
+    "画像がぼけている・反射が強い・その項目が写っていないなど、画像から判断できない項目は、段階を na にしてください。無理に選ばないでください。",
+    "色は、照明で画像全体の色みが変わることがあります。全体の色みではなく、まわりと比べた違いで判断してください。",
+    "各項目に、そう見える理由（画像のどこがどう見えるか）を、短い日本語の1文で付けてください。",
+    "これは診断ではありません。病名、原因、良し悪しの判断、お手入れの助言は書かないでください。見たままだけを書いてください。",
+    '出力は次の形式の JSON のみとしてください: {"items": [{"item": "項目のID", "grade": "段階のID", "reason": "理由"}]}',
+  ].join("\n");
+}
+
+/**
+ * 肌・頭皮の画像のAI解析（試作）。項目ごとに、いちばん近い段階の候補と理由を返す。
+ * 候補を返すだけで、記録はしない（選ぶのは画面のスタッフ）。氏名・ID は受け取らない。
+ */
+export const analyzeSiteImage = onCall<
+  AnalyzeSiteImageRequest,
+  Promise<AnalyzeSiteImageResult>
+>(
+  { region: REGION, secrets: [openAiApiKey], timeoutSeconds: 120 },
+  async (request) => {
+    await requireActiveStaff(request.auth?.uid);
+
+    const imageBase64 = request.data?.imageBase64;
+    if (typeof imageBase64 !== "string" || imageBase64.length === 0) {
+      throw new HttpsError("invalid-argument", "画像が必要です。");
+    }
+    if (imageBase64.length > MAX_IMAGE_BASE64_LENGTH) {
+      throw new HttpsError("invalid-argument", "画像が大きすぎます。");
+    }
+    const mimeType = request.data?.mimeType ?? "image/jpeg";
+    if (mimeType !== "image/jpeg" && mimeType !== "image/png") {
+      throw new HttpsError("invalid-argument", "画像の形式は JPEG か PNG にしてください。");
+    }
+    const target = request.data?.target;
+    if (target !== "skin" && target !== "scalp") {
+      throw new HttpsError("invalid-argument", "対象（肌・頭皮）の指定が必要です。");
+    }
+    const siteName =
+      typeof request.data?.siteName === "string" ? request.data.siteName.slice(0, MAX_LABEL_LENGTH) : "";
+
+    let apiKey = "";
+    try {
+      apiKey = openAiApiKey.value();
+    } catch {
+      apiKey = "";
+    }
+    if (!apiKey) return { configured: false, items: [] };
+
+    const model = process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
+    const sampling: Record<string, unknown> =
+      /^gpt-[56]/.test(model) || /^o[0-9]/.test(model) ? { reasoning_effort: "none" } : { temperature: 0 };
+
+    let response: Response;
+    try {
+      response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model,
+          ...sampling,
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content:
+                "あなたはマイクロスコープの画像の観察を補助するアシスタントです。診断や病名の断定は行わず、決められた項目について、画像の見え方にいちばん近い段階の候補を提示するだけです。",
+            },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: buildSitePrompt(target, siteName) },
+                { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
+              ],
+            },
+          ],
+        }),
+      });
+    } catch {
+      throw new HttpsError("internal", "AI解析に失敗しました。時間をおいてもう一度お試しください。");
+    }
+    if (!response.ok) {
+      throw new HttpsError("internal", "AI解析に失敗しました。時間をおいてもう一度お試しください。");
+    }
+    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    const content = data.choices?.[0]?.message?.content;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(typeof content === "string" ? content : "");
+    } catch {
+      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
+    }
+    const rawItems = (parsed as { items?: unknown }).items;
+    if (!Array.isArray(rawItems)) {
+      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
+    }
+
+    // 決めてある項目・段階のIDと照合し、知らないID・重複は捨てる。
+    const items: AiSiteItem[] = [];
+    for (const raw of rawItems) {
+      if (typeof raw !== "object" || raw === null) continue;
+      const { item, grade, reason } = raw as Record<string, unknown>;
+      const def = SITE_ITEMS[target].find((i) => i.id === item);
+      if (!def || items.some((x) => x.item === def.id)) continue;
+      if (typeof grade !== "string") continue;
+      if (grade !== "na" && !def.grades.some((g) => g.id === grade)) continue;
+      items.push({
+        item: def.id,
+        grade,
+        reason: typeof reason === "string" ? reason.slice(0, MAX_REASON_LENGTH) : "",
+      });
+    }
+    return { configured: true, items };
+  },
+);
+
 /* ================= AIによるレポート文の下書き（試作） ================= */
 
 /** 下書き文の最大文字数（応答が長くなりすぎた場合の切り捨て）。 */

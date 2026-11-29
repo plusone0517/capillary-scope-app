@@ -3,9 +3,13 @@
 // 場所ごとに、項目（肌：キメ・毛穴の目立ち・赤み・乾燥のサイン／頭皮：毛の本数・太さ・ばらつき・頭皮の色）の
 // 段階を選ぶ。自動の読み取りは「候補」を点線で示すだけで、選ぶのは人（血管のモードと同じ考え方：
 // 自動で選んだ状態にはしない）。「候補をそのまま使う」を押すと、まだ選んでいない項目に候補が入る。
-// 候補が出るのは、いまは肌の「毛穴の目立ち」「赤み」だけ（skinMeasure.ts。しきい値は暫定）。
+// 候補の出どころは2つ:
+//   - 「AI解析をする」… 画像を外部のAIへ送り、全部の項目の候補と理由をもらう（同意があるときだけ）。
+//   - この端末の中での読み取り … 肌の「毛穴の目立ち」「赤み」だけ（skinMeasure.ts。しきい値は暫定）。
+// 両方あるときは、AIの候補を使う。
 
 import { useEffect, useState } from "react";
+import { api, describeFirebaseError, type SiteAiItem } from "./api";
 import type { CapturedImage } from "./camera";
 import {
   NOT_EVALUABLE,
@@ -70,7 +74,16 @@ export function AnalysisStep({
   onBack,
   onNext,
   onMeasured,
+  aiAllowed,
+  aiBlockedText,
+  onAi,
 }: {
+  /** AIによる解析への同意があるか（無いときは、画像を外へ送らない）。 */
+  aiAllowed: boolean;
+  /** AIを使えないときに出す案内。 */
+  aiBlockedText: string;
+  /** AIの結果が出たとき（保存するときに、記録に添えるため）。鍵は画像の previewUrl。 */
+  onAi?: (previewUrl: string, items: SiteAiItem[]) => void;
   /** 読み取りの値が出たとき（保存するときに、記録に添えるため）。鍵は画像の previewUrl。 */
   onMeasured?: (previewUrl: string, measures: SkinMeasures | null) => void;
   kind: "skin" | "scalp";
@@ -112,10 +125,56 @@ export function AnalysisStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, shots]);
 
+  // AIの結果（画像ごと）。
+  const [ai, setAi] = useState<Record<string, SiteAiItem[]>>({});
+  const [aiState, setAiState] = useState<{ running: boolean; note: string | null; error: string | null }>({
+    running: false,
+    note: null,
+    error: null,
+  });
+  const runAi = async () => {
+    if (!aiAllowed || aiState.running) return;
+    setAiState({ running: true, note: null, error: null });
+    try {
+      for (const id of withImage) {
+        const img = shots[id]!;
+        if (ai[img.previewUrl]) continue;
+        const res = await api.analyzeSiteImage({
+          image: { dataBase64: img.dataBase64, mimeType: img.mimeType },
+          target: kind,
+          siteName: sites.find((s) => s.id === id)?.name ?? "",
+        });
+        if (!res.configured) {
+          setAiState({ running: false, note: "AI解析はまだ設定されていません。", error: null });
+          return;
+        }
+        setAi((prev) => ({ ...prev, [img.previewUrl]: res.items }));
+        onAi?.(img.previewUrl, res.items);
+      }
+      setAiState({ running: false, note: null, error: null });
+    } catch (e) {
+      // 本番にAI解析の部品（Functions の analyzeSiteImage）がまだ入っていないとき。
+      const code = (e as { code?: string } | null)?.code ?? "";
+      if (code.includes("not-found") || code.includes("unimplemented")) {
+        setAiState({ running: false, note: null, error: "AI解析の準備がまだ済んでいません（本番への組み込みが必要です）。画像を見て選ぶことはできます。" });
+        return;
+      }
+      setAiState({ running: false, note: null, error: describeFirebaseError(e) });
+    }
+  };
+
   const site = sites.find((s) => s.id === active)!;
   const image = shots[active];
   const measure = image ? measures[image.previewUrl] : undefined;
-  const candidates = kind === "skin" && measure ? skinCandidates(measure) : {};
+  const aiItems = image ? ai[image.previewUrl] : undefined;
+  const aiByItem = Object.fromEntries((aiItems ?? []).map((x) => [x.item, x]));
+  // AIの候補があれば、それを使う（「判断できない」は候補にしない）。無ければ、この端末の中での読み取り。
+  const candidates: Record<string, string> = aiItems
+    ? Object.fromEntries(aiItems.filter((x) => x.grade !== NOT_EVALUABLE).map((x) => [x.item, x.grade]))
+    : kind === "skin" && measure
+      ? skinCandidates(measure)
+      : {};
+  const aiDoneAll = withImage.length > 0 && withImage.every((id) => ai[shots[id]!.previewUrl]);
   const siteGrades = grades[active] ?? {};
   const openCandidates = Object.keys(candidates).filter((item) => !siteGrades[item]);
   const total = withImage.length * items.length;
@@ -166,30 +225,40 @@ export function AnalysisStep({
             data-testid="analysis-candidates"
             className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-4 py-3 text-base leading-relaxed text-[var(--text)]"
           >
-            {kind !== "skin" ? (
-              <p>頭皮の自動の候補は、まだ出ません。画像を見て選んでください。</p>
-            ) : measure === undefined ? (
-              <p>画像を読み取っています…</p>
-            ) : measure === null ? (
-              <p>この画像は読み取れませんでした。画像を見て選んでください。</p>
-            ) : !measure.usable ? (
-              <p>{UNUSABLE_TEXT[measure.reason ?? "glare"]}画像を見て選んでください。</p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <p>
-                  自動の候補を点線で示しています（毛穴の目立ち・赤み。基準は仮の値です）。合っていれば選び、違えば直してください。
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                data-testid="ai-run"
+                disabled={!aiAllowed || aiState.running || aiDoneAll}
+                onClick={() => void runAi()}
+                className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:opacity-40"
+              >
+                {aiState.running ? "AIが解析しています…" : aiDoneAll ? "AI解析が済みました" : "AI解析をする"}
+              </button>
+              {!aiAllowed && <p data-testid="ai-blocked">{aiBlockedText}</p>}
+              {aiState.note && <p>{aiState.note}</p>}
+              {aiState.error && (
+                <p role="alert" className="text-lg font-medium text-[var(--alert)]">
+                  {aiState.error}
                 </p>
-                {openCandidates.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onGrades((prev) => ({ ...prev, [active]: applyCandidates(prev[active], candidates) }))}
-                    style={pill(false, { alignSelf: "flex-start", borderColor: "var(--accent)", fontWeight: 700 })}
-                  >
-                    候補をそのまま使う
-                  </button>
-                )}
-              </div>
-            )}
+              )}
+              {aiItems ? (
+                <p>AIの候補を点線で、理由を各項目の下に示しています。合っていれば選び、違えば直してください。</p>
+              ) : Object.keys(candidates).length > 0 ? (
+                <p>この端末で読み取った候補を点線で示しています（毛穴の目立ち・赤み。基準は仮の値です）。</p>
+              ) : kind === "skin" && measure && !measure.usable ? (
+                <p>{UNUSABLE_TEXT[measure.reason ?? "glare"]}</p>
+              ) : null}
+              {openCandidates.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onGrades((prev) => ({ ...prev, [active]: applyCandidates(prev[active], candidates) }))}
+                  style={pill(false, { alignSelf: "flex-start", borderColor: "var(--accent)", fontWeight: 700 })}
+                >
+                  候補をそのまま使う
+                </button>
+              )}
+            </div>
             {research && measure && (
               <p data-testid="analysis-measures" className="mt-2 text-sm text-[var(--dim)]">
                 読み取りの値：毛穴らしい点 {measure.porePct.toFixed(1)}%／まわりより赤い部分{" "}
@@ -241,6 +310,12 @@ export function AnalysisStep({
                     評価できない
                   </button>
                 </div>
+                {aiByItem[item.id] && (
+                  <p data-testid="ai-reason" className="text-base leading-relaxed text-[var(--dim)]">
+                    AI：{aiByItem[item.id]!.grade === NOT_EVALUABLE ? "画像から判断できません。" : ""}
+                    {aiByItem[item.id]!.reason}
+                  </p>
+                )}
               </div>
             );
           })}

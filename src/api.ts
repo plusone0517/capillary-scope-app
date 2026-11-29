@@ -253,6 +253,10 @@ export type ImageInput = {
   mimeType: "image/jpeg" | "image/png";
 };
 
+/** 肌・頭皮の画像のAI解析（試作）の結果。項目 → 段階の候補と理由。 */
+export type SiteAiItem = { item: string; grade: string; reason: string };
+export type AnalyzeSiteImageResult = { configured: boolean; items: SiteAiItem[] };
+
 /** 肌・頭皮の観察（試作）の、保存するときの1か所ぶん。 */
 export type SiteExamSiteInput = {
   siteId: string;
@@ -270,6 +274,8 @@ export type SiteExamInput = {
   /** レポートの文面の版。 */
   guideVersion: string;
   sites: SiteExamSiteInput[];
+  /** 同意の記録（AIによる解析に画像を送ってよいか、など）。 */
+  consent?: ConsentState;
 };
 
 /** 保存してある、肌・頭皮の観察。 */
@@ -1522,8 +1528,7 @@ export const api = {
         observedAt: args.observedAt,
         guideVersion: args.guideVersion,
         sites,
-        // 事例・研究に使ってよいかは、まだ確かめていない（確かめる画面は血管だけ）。
-        consent: consentDocFromState(UNCONFIRMED_CONSENT),
+        consent: consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT),
         createdBy: currentUid(),
         createdAt: serverTimestamp(),
       });
@@ -1678,6 +1683,32 @@ export const api = {
     return {
       configured: Boolean(res.data?.configured),
       candidates: Array.isArray(res.data?.candidates) ? res.data.candidates : [],
+    };
+  },
+
+  /**
+   * 肌・頭皮の画像のAI解析（試作）。Functions の analyzeSiteImage に、画像と対象・場所の名前だけを送る
+   * （氏名・ID は送らない）。項目ごとの段階の候補と理由が返る。選ぶのは画面のスタッフ。
+   * 呼ぶ前に、画面側で同意（AIによる解析）を確かめること。
+   */
+  async analyzeSiteImage(args: {
+    image: ImageInput;
+    target: "skin" | "scalp";
+    siteName: string;
+  }): Promise<AnalyzeSiteImageResult> {
+    const fn = httpsCallable<
+      { imageBase64: string; mimeType: string; target: string; siteName: string },
+      AnalyzeSiteImageResult
+    >(functions, "analyzeSiteImage");
+    const res = await fn({
+      imageBase64: args.image.dataBase64,
+      mimeType: args.image.mimeType,
+      target: args.target,
+      siteName: args.siteName,
+    });
+    return {
+      configured: Boolean(res.data?.configured),
+      items: Array.isArray(res.data?.items) ? res.data.items : [],
     };
   },
 

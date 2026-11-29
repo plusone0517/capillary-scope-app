@@ -592,6 +592,26 @@ export const api: typeof RealApi = {
       advice: "体を冷やさないようにし、同じ条件で次回も観察していきましょう。",
     };
   },
+  async analyzeSiteImage(args) {
+    await wait(700);
+    return {
+      configured: true,
+      items:
+        args.target === "skin"
+          ? [
+              { item: "texture", grade: "mid", reason: "溝の間隔がところどころ広く、三角形の模様がやや不ぞろいに見えます。" },
+              { item: "pores", grade: "mid", reason: "暗い点が全体に散らばって見えます。" },
+              { item: "redness", grade: "low", reason: "まわりより赤い部分は見当たりません。" },
+              { item: "dryness", grade: "na", reason: "反射があり、細かい皮むけは判断できません。" },
+            ]
+          : [
+              { item: "hair_count", grade: "mid", reason: "1つの毛穴から1〜2本出ています。" },
+              { item: "hair_width", grade: "low", reason: "細い毛が多く見えます。" },
+              { item: "hair_variation", grade: "mid", reason: "太い毛と細い毛が混ざっています。" },
+              { item: "scalp_color", grade: "pale", reason: "頭皮は白っぽく見えます。" },
+            ],
+    };
+  },
   async createSiteExam(args) {
     await wait();
     const id = `site-${siteExams.length + 1}`;
