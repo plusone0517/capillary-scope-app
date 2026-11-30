@@ -149,6 +149,13 @@ const mockExams: Record<
   string,
   { price: number; kind: import("../credit").ProKind; tier: import("../credit").AiTier; step: import("../credit").AiStep }
 > = {};
+function mockTrialSalons(): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem("preview-trial-salons") ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
 type MockCredit = { balances: Record<string, number>; entries: import("../credit").CreditEntry[] };
 const MOCK_CREDIT_KEY = "preview-credit";
 function mockCredit(): MockCredit {
@@ -504,13 +511,27 @@ export const api: typeof RealApi = {
     await wait(300);
     const salonId = getAccess().salonId;
     if (!salonId) throw new Error("サロンに入っていないアカウントでは、クレジットを使えません。");
-    mockCreditApply(salonId, "charge", args.amountYen, null);
+    if (mockTrialSalons().includes(salonId)) mockCreditApply(salonId, "adjust", args.amountYen, null, "ダミーのチャージ（お金は動いていません）");
+    else mockCreditApply(salonId, "charge", args.amountYen, null);
     return { configured: true, url: `${window.location.pathname}${window.location.search ? window.location.search + "&" : "?"}credit=success` };
   },
   // 確認用：本番と同じく、ふだんは決済の準備前（標準は無料）。sessionStorage に preview-credit-on を入れると運用中のふるまいになる。
   async getCreditConfig() {
     await wait(50);
-    return { live: Boolean(sessionStorage.getItem("preview-credit-on")), stepPrices: STEP_PRICE_YEN };
+    const salonId = getAccess().salonId;
+    const trial = Boolean(salonId && mockTrialSalons().includes(salonId));
+    return { live: Boolean(sessionStorage.getItem("preview-credit-on")) || trial, trial, stepPrices: STEP_PRICE_YEN };
+  },
+  async setSalonCreditTrial(args) {
+    await wait(300);
+    const list = mockTrialSalons().filter((x) => x !== args.salonId);
+    if (args.on) list.push(args.salonId);
+    sessionStorage.setItem("preview-trial-salons", JSON.stringify(list));
+    const now = mockCredit().balances[args.salonId] ?? 0;
+    let balance = now;
+    if (args.on && now < 1000) balance = mockCreditApply(args.salonId, "adjust", 1000 - now, null, "試しのはじめのクレジット（ダミー）");
+    if (!args.on && now !== 0) balance = mockCreditApply(args.salonId, "adjust", -now, null, "試しを終えたので0に戻しました（ダミー）");
+    return { trial: args.on, balance };
   },
   async startProExam(args) {
     await wait(200);
@@ -542,7 +563,12 @@ export const api: typeof RealApi = {
   async listSalons() {
     await wait(200);
     const access = getAccess();
-    return { salons: salons.filter((x) => access.role === "admin" || x.id === access.salonId) };
+    const trial = mockTrialSalons();
+    return {
+      salons: salons
+        .filter((x) => access.role === "admin" || x.id === access.salonId)
+        .map((x) => ({ ...x, creditTrial: trial.includes(x.id) })),
+    };
   },
   async saveSalon(args) {
     await wait(300);

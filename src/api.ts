@@ -1180,7 +1180,7 @@ async function toListItem(
   };
 }
 
-export type SalonRecord = { id: string; name: string; active: boolean };
+export type SalonRecord = { id: string; name: string; active: boolean; creditTrial?: boolean };
 
 export type StaffRecord = {
   uid: string;
@@ -1302,13 +1302,13 @@ export const api = {
       const snap = await getDocs(collection(db, "salons"));
       for (const d of snap.docs) {
         const data = d.data() as Salon;
-        salons.push({ id: d.id, name: data.name ?? "", active: data.active !== false });
+        salons.push({ id: d.id, name: data.name ?? "", active: data.active !== false, creditTrial: data.creditTrial === true });
       }
     } else if (access.salonId) {
       const snap = await getDoc(doc(db, "salons", access.salonId));
       if (snap.exists()) {
         const data = snap.data() as Salon;
-        salons.push({ id: snap.id, name: data.name ?? "", active: data.active !== false });
+        salons.push({ id: snap.id, name: data.name ?? "", active: data.active !== false, creditTrial: data.creditTrial === true });
       }
     }
     salons.sort((x, y) => x.name.localeCompare(y.name, "ja"));
@@ -1520,13 +1520,27 @@ export const api = {
   },
 
   /** クレジットの運用が始まっているか（カード決済の準備ができているか）と、料金。準備前は live: false（標準は無料）。 */
-  async getCreditConfig(): Promise<{ live: boolean; stepPrices: Record<AiTier, Record<AiStep, number>> }> {
-    const fn = httpsCallable<void, { live: boolean; stepPrices?: Record<AiTier, Record<AiStep, number>> }>(
-      functions,
-      "getCreditConfig",
-    );
+  async getCreditConfig(): Promise<{ live: boolean; trial: boolean; stepPrices: Record<AiTier, Record<AiStep, number>> }> {
+    const fn = httpsCallable<
+      void,
+      { live: boolean; trial?: boolean; stepPrices?: Record<AiTier, Record<AiStep, number>> }
+    >(functions, "getCreditConfig");
     const res = await fn();
-    return { live: Boolean(res.data?.live), stepPrices: res.data?.stepPrices ?? STEP_PRICE_YEN };
+    return {
+      live: Boolean(res.data?.live),
+      trial: Boolean(res.data?.trial),
+      stepPrices: res.data?.stepPrices ?? STEP_PRICE_YEN,
+    };
+  },
+
+  /** サロンをクレジットの試し（ダミー）にする・やめる（管理者だけ）。始めると1,000円分のダミーが入る。 */
+  async setSalonCreditTrial(args: { salonId: string; on: boolean }): Promise<{ trial: boolean; balance: number }> {
+    const fn = httpsCallable<{ salonId: string; on: boolean }, { trial: boolean; balance: number }>(
+      functions,
+      "setSalonCreditTrial",
+    );
+    const res = await fn(args);
+    return { trial: Boolean(res.data?.trial), balance: Number(res.data?.balance ?? 0) };
   },
 
   /** 解析かレポートの文章の分のクレジットを引いて、引換券をもらう（標準 or 高精度）。 */

@@ -41,7 +41,7 @@ import { createHash, randomBytes} from "node:crypto";
 import { PATTERN_SUMMARIES, PATTERN_CODE_SET } from "./patterns";
 import { markProSuccess, proModel, stripeSecretKey, takeProCall } from "./credits";
 import { buildSuperCapillaryPrompt, buildSuperSitePrompt, SUPER_CAPILLARY_SYSTEM, SUPER_SITE_SYSTEM } from "./superPrompts";
-export { createCreditCheckout, getCreditConfig, refundProExam, startProExam, stripeWebhook } from "./credits";
+export { createCreditCheckout, getCreditConfig, refundProExam, setSalonCreditTrial, startProExam, stripeWebhook } from "./credits";
 
 initializeApp();
 

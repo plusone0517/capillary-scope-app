@@ -52,6 +52,15 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
       void queryClient.invalidateQueries({ queryKey: ["salons"] });
     },
   });
+  // クレジットの試し（ダミー）。始めると1,000円分のダミーが入り、やめると0に戻る。
+  const trial = useMutation({
+    mutationFn: (v: { salonId: string; on: boolean }) => api.setSalonCreditTrial(v),
+    onSuccess: () => {
+      for (const key of ["salons", "credit", "creditLedger", "creditAccounts", "creditConfig"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
+  });
   return (
     <section aria-label="サロン" className={`${card} flex flex-col gap-4`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">サロン</h2>
@@ -109,7 +118,24 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
                       （停止中）
                     </span>
                   )}
+                  {salon.creditTrial && (
+                    <span
+                      data-testid="salon-trial"
+                      className="ml-2 rounded-full px-2 py-0.5 text-sm font-bold"
+                      style={{ background: "#FFFBEB", color: "#92400E", border: "1px solid #B45309" }}
+                    >
+                      クレジットの試し（ダミー）
+                    </span>
+                  )}
                 </span>
+                <button
+                  type="button"
+                  className={plain}
+                  disabled={trial.isPending}
+                  onClick={() => trial.mutate({ salonId: salon.id, on: !salon.creditTrial })}
+                >
+                  {salon.creditTrial ? "試しをやめる（残高を0に）" : "クレジットを試す（ダミー1,000円）"}
+                </button>
                 <button
                   type="button"
                   className={plain}
@@ -164,6 +190,10 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
         </button>
       </form>
       {save.error && <Alert>{describeFirebaseError(save.error)}</Alert>}
+      {trial.error && <Alert>{describeFirebaseError(trial.error)}</Alert>}
+      <p className="text-sm text-[var(--dim)]">
+        「クレジットを試す」を押したサロンだけ、カード決済の準備が無くてもクレジットの仕組みが動きます（1,000円分のダミーが入り、解析すると引かれ、チャージはお金を動かさずに足されます）。自分で試すときは、スタッフのタブで自分の行をそのサロンにしてください。AIの費用は本当にかかります。
+      </p>
     </section>
   );
 }

@@ -62,7 +62,7 @@
 - 一般検査の所見まとめは `observations.summaryNote` に保存（レポートの「所見のまとめ」は summaryNote があるときだけ出す。自動で組み立てた文は「今回の目安」に置き換えた）。
 - Storage パス: `capillary/{patientId}/{observationId}/images|videos/{fileName}`。
 
-## Functions（14関数、asia-northeast1。クレジットの5つは「クレジット（前払い）と2段の料金」の節）
+## Functions（15関数、asia-northeast1。クレジットの6つは「クレジット（前払い）と2段の料金」の節）
 
 - `issueClaimToken` / `verifyAndConsumeClaim`: ルーツマイル側への受け渡し用 QR トークンの発行・検証（段階2で使用予定。有効期限は設計案の90日を定数化済み）。
 - `analyzeImagePatterns`: 画像（base64、氏名・IDは送らない）→ 28種の候補を最大4件 `{code, confidence, reason, location{x,y}}` で返す。**2026-11-29 から、AIの判定を初めの選択として入れる**（ユーザーの指示「同じようにしたい」＝肌・頭皮と同じ「初見はAI、人は差分だけ。主観が入らないように」。その前は「AIは選んだ状態にしない」だった）。一般検査はもともと上位4件を下書きとして選んでいたので、印と記録を足した。研究用の「AIに判定させる（試作）」（以前の名前は「AIに候補を聞く」）は、候補を選択に足す（スタッフが先に選んだ形は残す）。選択中の形に「AI」（AIが選んだまま）／「追加」（スタッフが足した）の印、「AIの判定からスタッフが直した形：n件（外した・足した）」を出す（`src/PatternReviewNote.tsx`）。保存のとき `observations.patternReview`（`aiApplied`・`aiCodes`・`kept`・`added`・`removed`。`src/patternReview.ts`、テストあり）を残す。AIを使わなかった回は残さない（編集で渡さなければ、保存済みの値は消さない）。**AIが受診案内に当たる形（臨床フラグ）を選んだときは、「受診をすすめる内容になるので、画像でよく確かめてください」と出す**（一般検査）。保存はスタッフが「保存してレポートを作成」を押したときだけ（AIが勝手に保存・確定はしない）。
@@ -236,6 +236,7 @@ npx -y firebase-tools deploy --only hosting --project medipro-capillary-scope --
 - データ: `creditAccounts/{salonId}`（`balance`）、`creditLedger`（`salonId`・`type`＝charge/use/refund/adjust・`amount`・`balanceAfter`・`at`・`byName`・`kind`・`tier`・`proExamId`・`stripeSessionId`）、`proExams`。**書けるのは Functions だけ**（ルール）。読めるのは管理者と、そのサロンのスタッフ。残高はサロンごと。サロンに入っていないアカウント（サロン未選択の管理者を含む）は、運用が始まると AI を使えない。
 - 画面: 管理 › 「クレジット」タブ（全員）。残高・チャージ・明細。管理者は全サロンの残高と**未使用残高の合計**（資金決済法：自家型の前払式支払手段。基準日〔3月31日・9月30日〕の未使用残高が1,000万円を超えると届出と供託が要る。合計が8割を超えると赤で知らせる）。
 - 原価の見込み（血管の検査1回）: 標準＝解析 約1〜2円・文章 約0.1〜0.5円、高精度＝解析 約20〜30円・文章 約5〜10円。Stripe の手数料 3.6%。
+- **クレジットの試し（ダミー）**（2026-12-01、ユーザーの指示「今の課金システムはどこまで？クレジット機能を最初1000にしたダミーつくって試したい」）：管理 › サロン の各行の「クレジットを試す（ダミー1,000円）」（`setSalonCreditTrial`、管理者だけ）。`salons.creditTrial` が true のサロンだけ、Stripe のキーが無くても運用中と同じに動く（`liveFor`：標準も有料、引換券の無いAIはサーバーが止める）。始めると残高が1,000円になるまでダミーを足し、やめると残高を0に戻す。チャージは決済の画面を通さず、その場で足す（明細は `type: "adjust"`・`trial: true`・`note` に「ダミー」）。画面には「試し（ダミー）のサロンです」の札（`TrialNotice`）と「ダミーでチャージする（お金は動きません）」のボタン。**AI（OpenAI）の費用は本当にかかる。** 自分で試すときは、管理者の行をそのサロンにする。
 - 確認用の画面は、本番と同じく「運用前」。sessionStorage に `preview-credit-on` を入れると運用中、`preview-ai-fail` で解析が失敗する（戻しの確かめ用）。チャージはその場で足すスタブ。
 - **本番で動かすには（ユーザーの手作業）**: ①`--only functions,firestore` のデプロイ（Stripe のキーがまだ無いときは、Secret Manager の `STRIPE_SECRET_KEY`・`STRIPE_WEBHOOK_SECRET` に `none` を入れてから。`none` のあいだは運用前のまま）②Stripe のアカウント（メディプロ名義）③キーを入れる ④Stripe の管理画面で Webhook を `https://asia-northeast1-medipro-capillary-scope.cloudfunctions.net/stripeWebhook` に、イベント `checkout.session.completed`・`checkout.session.async_payment_succeeded` で登録し、その署名シークレットを `STRIPE_WEBHOOK_SECRET` に入れる。**キーを入れた瞬間に標準も有料になる**ので、各サロンが先にチャージできるよう段取りすること。
 - 確かめた範囲: 確認用の画面で、チャージ→標準で解析（20円）→レポートの文章（10円）→高精度に切り替えて書き直し（50円）、肌の標準解析（20円）→高精度で解析し直し（100円）→コメント（50円）、研究用の判定（20円）・下書き（10円。書き直しは追加なし）、高精度の解析の失敗で100円が戻る（以前の版でも→保存してレポートに載る、肌の標準→高精度で解析し直し→コメント（追加なし）、失敗で戻る、運用前は無料、研究用・肌の既存の流れ）。**本物の Stripe・gpt-6.2-sol では未確認。** 特定商取引法の表記・返金の決まり・利用規約は未作成（専門家の確認も）。

@@ -40,6 +40,7 @@ export function useCredit() {
 /* ---------------- チャージ ---------------- */
 
 export function ChargePanel({ onClose }: { onClose?: () => void }) {
+  const trial = Boolean(useCreditConfig().data?.trial);
   const [amount, setAmount] = useState(1000);
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
@@ -107,7 +108,7 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={primary} disabled={!valid || busy} onClick={go}>
-          {busy ? "決済の画面を開いています…" : "カードで支払う"}
+          {busy ? (trial ? "足しています…" : "決済の画面を開いています…") : trial ? "ダミーでチャージする（お金は動きません）" : "カードで支払う"}
         </button>
         {onClose && (
           <button type="button" className={plain} onClick={onClose}>
@@ -116,7 +117,9 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
         )}
       </div>
       <p className="text-sm text-[var(--dim)]">
-        カードの入力は、決済サービス（Stripe）の画面で行います。カード番号はこのシステムには残りません。チャージしたクレジットは、このサロンのスタッフ全員で使えます。
+        {trial
+          ? "試し（ダミー）のサロンなので、決済の画面は開かず、その場でクレジットが足されます。お金は動きません。"
+          : "カードの入力は、決済サービス（Stripe）の画面で行います。カード番号はこのシステムには残りません。チャージしたクレジットは、このサロンのスタッフ全員で使えます。"}
       </p>
       {error && (
         <p role="alert" className="text-base font-bold" style={{ color: "#C1272D" }}>
@@ -131,6 +134,22 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
 
 export function useCreditConfig() {
   return useQuery({ queryKey: ["creditConfig"], queryFn: () => api.getCreditConfig(), staleTime: 5 * 60 * 1000 });
+}
+
+
+/** 試し（ダミー）のサロンのときに出す知らせ。 */
+export function TrialNotice({ compact }: { compact?: boolean }) {
+  const config = useCreditConfig();
+  if (!config.data?.trial) return null;
+  return (
+    <p
+      data-testid="credit-trial"
+      className="rounded-[var(--radius)] border-2 px-3 py-2 text-base font-bold"
+      style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB" }}
+    >
+      試し（ダミー）のサロンです。{compact ? "お金は動きません。" : "チャージしてもお金は動きません（決済の画面を通らず、その場で足されます）。AIの解析・文章は本物が動きます。"}
+    </p>
+  );
 }
 
 export type AiExam = ReturnType<typeof useAiExam>;
@@ -258,6 +277,7 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
   const paidSteps = (["analysis", "report"] as AiStep[]).filter((st) => exam.paid[st]);
   return (
     <div data-testid="ai-tier" data-live="true" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+      <TrialNotice compact />
       <div role="radiogroup" aria-label="AIの料金" className="grid grid-cols-2 gap-2">
         {(["standard", "pro"] as AiTier[]).map((t) => {
           const on = exam.tier === t;
@@ -404,6 +424,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
   return (
     <section aria-label="クレジット" className="flex flex-col gap-5">
       <h2 className="text-xl font-bold text-[var(--heading)]">クレジット</h2>
+      <TrialNotice />
 
       <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
         {noSalon ? (
@@ -489,6 +510,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
                     <td className="px-3 py-2">
                       {ENTRY_LABEL[e.type] ?? e.type}
                       {entryDetail(e)}
+                      {e.note && <span className="block text-sm text-[var(--dim)]">{e.note}</span>}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-bold" style={e.amount < 0 ? undefined : { color: "#1D5FA8" }}>
                       {e.amount > 0 ? "+" : ""}

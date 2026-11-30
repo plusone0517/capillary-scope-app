@@ -9,6 +9,10 @@
  *   同じ引換券のあいだは、解析し直し・書き直しに追加はかからない。1つも成功しなかった回は refundProExam で戻す。
  * - 残高・明細・引換券は、Functions だけが書く（ルールで画面からの書き込みを止めてある）。
  * - Stripe のキーが入っていない（未設定・"none"）あいだは { configured: false } を返す。
+ * - 試しのサロン（salons/{id}.creditTrial、2026-12-01、ユーザーの指示「最初1000にしたダミーつくって試したい」）：
+ *   Stripe のキーが無くても、そのサロンだけ運用中と同じに動く。チャージは決済の画面を通さず、すぐ足す（お金は動かない）。
+ *   試しを始めると、1,000円分のダミーのクレジットを入れる。やめると、残高を0に戻す。明細には「ダミー」と書く。
+ *   AI（OpenAI）の費用は本当にかかる。
  */
 
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
@@ -96,13 +100,88 @@ function creditLive(): boolean {
   return secretValue(stripeSecretKey) !== "";
 }
 
+/** 試しを始めたときに入れる、ダミーのクレジット（円）。 */
+export const TRIAL_START_YEN = 1000;
+
+async function isTrialSalon(salonId: string | null): Promise<boolean> {
+  if (!salonId) return false;
+  const snap = await getFirestore().doc(`salons/${salonId}`).get();
+  return snap.data()?.creditTrial === true;
+}
+
+/** このサロンでクレジットを使うか（本当の運用中、または試しのサロン）。 */
+async function liveFor(salonId: string | null): Promise<{ live: boolean; trial: boolean }> {
+  const trial = await isTrialSalon(salonId);
+  return { live: creditLive() || trial, trial };
+}
+
 /** 画面が料金と、クレジットの運用が始まっているかを知るため。 */
 export const getCreditConfig = onCall<
   void,
-  Promise<{ live: boolean; stepPrices: Record<AiTier, Record<AiStep, number>> }>
+  Promise<{ live: boolean; trial: boolean; stepPrices: Record<AiTier, Record<AiStep, number>> }>
 >({ region: REGION, secrets: [stripeSecretKey] }, async (request) => {
-  await loadMember(request.auth?.uid);
-  return { live: creditLive(), stepPrices: STEP_PRICE_YEN };
+  const m = await loadMember(request.auth?.uid);
+  const { live, trial } = await liveFor(m.salonId);
+  return { live, trial, stepPrices: STEP_PRICE_YEN };
+});
+
+/** 試しのクレジットの明細を1件足す（残高も合わせる）。 */
+async function addTrialEntry(salonId: string, m: Member, amount: number, note: string): Promise<number> {
+  const db = getFirestore();
+  const accountRef = db.doc(`creditAccounts/${salonId}`);
+  const ledgerRef = db.collection("creditLedger").doc();
+  return db.runTransaction(async (tx) => {
+    const account = await tx.get(accountRef);
+    const now = (account.data()?.balance as number | undefined) ?? 0;
+    const after = amount === -Infinity ? 0 : now + amount;
+    const delta = after - now;
+    tx.set(accountRef, { balance: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    if (delta !== 0) {
+      tx.set(ledgerRef, {
+        salonId,
+        type: "adjust",
+        amount: delta,
+        balanceAfter: after,
+        at: FieldValue.serverTimestamp(),
+        byUid: m.uid,
+        byName: m.name,
+        note,
+        trial: true,
+      });
+    }
+    return after;
+  });
+}
+
+/**
+ * 試しのサロンにする・やめる（管理者だけ）。始めるとダミーの 1,000円分を入れる（残高が1,000円より少ないとき、1,000円まで）。
+ * やめると、残高を0に戻す（ダミーのクレジットを残さない）。
+ */
+export const setSalonCreditTrial = onCall<
+  { salonId: string; on: boolean },
+  Promise<{ trial: boolean; balance: number }>
+>({ region: REGION }, async (request) => {
+  const m = await loadMember(request.auth?.uid);
+  const me = await getFirestore().doc(`staff/${m.uid}`).get();
+  if (me.data()?.role !== "admin") throw new HttpsError("permission-denied", "試しの設定は管理者だけができます。");
+  const salonId = String(request.data?.salonId ?? "");
+  const on = request.data?.on === true;
+  const salonRef = getFirestore().doc(`salons/${salonId}`);
+  const salon = await salonRef.get();
+  if (!salonId || !salon.exists) throw new HttpsError("not-found", "サロンが見つかりません。");
+  await salonRef.set({ creditTrial: on, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  let balance: number;
+  if (on) {
+    const account = await getFirestore().doc(`creditAccounts/${salonId}`).get();
+    const now = (account.data()?.balance as number | undefined) ?? 0;
+    balance =
+      now < TRIAL_START_YEN
+        ? await addTrialEntry(salonId, m, TRIAL_START_YEN - now, "試しのはじめのクレジット（ダミー）")
+        : now;
+  } else {
+    balance = await addTrialEntry(salonId, m, -Infinity, "試しを終えたので0に戻しました（ダミー）");
+  }
+  return { trial: on, balance };
 });
 
 /* ---------------- チャージ（カード決済の画面を開く） ---------------- */
@@ -133,10 +212,15 @@ export const createCreditCheckout = onCall<
       `チャージは${CHARGE_MIN_YEN.toLocaleString()}円から${CHARGE_MAX_YEN.toLocaleString()}円まで、${CHARGE_STEP_YEN.toLocaleString()}円単位です。`,
     );
   }
+  const origin = RETURN_ORIGINS.includes(String(request.data?.returnOrigin)) ? String(request.data?.returnOrigin) : RETURN_ORIGINS[0];
+  // 試しのサロンは、決済の画面を通さず、その場でダミーのクレジットを足す（お金は動かない）。
+  if (await isTrialSalon(salonId)) {
+    await addTrialEntry(salonId, m, amount, "ダミーのチャージ（お金は動いていません）");
+    return { configured: true, url: `${origin}/?credit=success` };
+  }
   const key = secretValue(stripeSecretKey);
   if (!key) return { configured: false, url: null };
 
-  const origin = RETURN_ORIGINS.includes(String(request.data?.returnOrigin)) ? String(request.data?.returnOrigin) : RETURN_ORIGINS[0];
   const salonSnap = await getFirestore().doc(`salons/${salonId}`).get();
   const salonName = typeof salonSnap.data()?.name === "string" ? salonSnap.data()!.name : "";
 
@@ -310,7 +394,9 @@ export async function takeProCall(
   step: AiStep,
 ): Promise<{ id: string; tier: AiTier } | null> {
   if (proExamId === undefined || proExamId === null || proExamId === "") {
-    if (creditLive()) {
+    const salonSnap = uid ? await getFirestore().doc(`staff/${uid}`).get() : null;
+    const callerSalon = (salonSnap?.data()?.salonId as string | undefined) || null;
+    if ((await liveFor(callerSalon)).live) {
       throw new HttpsError(
         "failed-precondition",
         "AI解析にはクレジットが必要です。標準か高精度を選んで、もう一度お試しください。",

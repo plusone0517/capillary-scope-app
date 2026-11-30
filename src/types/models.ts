@@ -34,6 +34,8 @@ export interface Staff {
 export interface Salon {
   name: string;
   active: boolean;
+  /** クレジットの試し（ダミー）のサロン。書けるのは Functions の setSalonCreditTrial だけ。 */
+  creditTrial?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
