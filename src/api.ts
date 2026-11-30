@@ -95,6 +95,7 @@ import {
   type ConsentState,
 } from "./consent";
 import type { AuditLogRecord } from "./auditLog";
+import { isValidCharge, type CreditEntry, type ProKind } from "./credit";
 import type {
   AuditAction,
   AuditLog,
@@ -1452,6 +1453,83 @@ export const api = {
     return { customer: toCustomer(args.id, patient), observations };
   },
 
+  /* ---------------- クレジット（前払い）と高精度の解析 ---------------- */
+
+  /** 自分のサロンの残高。サロンに入っていない（管理者で未選択など）ときは salonId が null。 */
+  async getCredit(): Promise<{ salonId: string | null; balance: number | null }> {
+    const access = getAccess();
+    if (!access.salonId) return { salonId: null, balance: null };
+    const snap = await getDoc(doc(db, "creditAccounts", access.salonId));
+    const b = snap.data()?.balance;
+    return { salonId: access.salonId, balance: typeof b === "number" ? b : 0 };
+  },
+
+  /** すべてのサロンの残高（管理者だけ）。 */
+  async listCreditAccounts(): Promise<{ accounts: { salonId: string; balance: number }[] }> {
+    const snap = await getDocs(collection(db, "creditAccounts"));
+    return {
+      accounts: snap.docs.map((d) => ({
+        salonId: d.id,
+        balance: typeof d.data().balance === "number" ? (d.data().balance as number) : 0,
+      })),
+    };
+  },
+
+  /** クレジットの明細（新しい順）。管理者は全サロン、ほかは自分のサロンだけ。 */
+  async listCreditLedger(args: { max?: number } = {}): Promise<{ entries: CreditEntry[] }> {
+    const access = getAccess();
+    const max = args.max ?? 200;
+    const scope = isAdminAccess(access)
+      ? []
+      : access.salonId
+        ? [where("salonId", "==", access.salonId)]
+        : null;
+    if (scope === null) return { entries: [] };
+    const snap = await getDocs(query(collection(db, "creditLedger"), ...scope, orderBy("at", "desc"), fsLimit(max)));
+    return {
+      entries: snap.docs.map((d) => {
+        const v = d.data() as Record<string, unknown>;
+        const at = v.at as { toDate?: () => Date } | undefined;
+        return {
+          id: d.id,
+          salonId: String(v.salonId ?? ""),
+          type: (v.type as CreditEntry["type"]) ?? "adjust",
+          amount: typeof v.amount === "number" ? v.amount : 0,
+          balanceAfter: typeof v.balanceAfter === "number" ? v.balanceAfter : 0,
+          at: at?.toDate ? at.toDate().toISOString() : "",
+          byName: typeof v.byName === "string" ? v.byName : "",
+          kind: (v.kind as CreditEntry["kind"]) ?? null,
+          note: typeof v.note === "string" ? v.note : "",
+        };
+      }),
+    };
+  },
+
+  /** カード決済の画面（Stripe）を開くためのアドレスをもらう。準備前は configured: false。 */
+  async startCreditCheckout(args: { amountYen: number }): Promise<{ configured: boolean; url: string | null }> {
+    if (!isValidCharge(args.amountYen)) throw new Error("チャージは1,000円単位で、1,000円から100,000円までです。");
+    const fn = httpsCallable<{ amountYen: number; returnOrigin: string }, { configured: boolean; url: string | null }>(
+      functions,
+      "createCreditCheckout",
+    );
+    const res = await fn({ amountYen: args.amountYen, returnOrigin: window.location.origin });
+    return { configured: Boolean(res.data?.configured), url: res.data?.url ?? null };
+  },
+
+  /** 高精度の解析を始める（検査1回分のクレジットを引き、引換券をもらう）。 */
+  async startProExam(args: { kind: ProKind }): Promise<{ proExamId: string; balance: number }> {
+    const fn = httpsCallable<{ kind: ProKind }, { proExamId: string; balance: number; price: number }>(functions, "startProExam");
+    const res = await fn({ kind: args.kind });
+    return { proExamId: res.data.proExamId, balance: res.data.balance };
+  },
+
+  /** 1枚も解析できなかった高精度の回を取り消して、クレジットを戻す。 */
+  async refundProExam(args: { proExamId: string }): Promise<{ refunded: boolean }> {
+    const fn = httpsCallable<{ proExamId: string }, { refunded: boolean; balance: number | null }>(functions, "refundProExam");
+    const res = await fn({ proExamId: args.proExamId });
+    return { refunded: Boolean(res.data?.refunded) };
+  },
+
   /** 見た・ログインした、などの操作ログを残す（画面から呼ぶ）。 */
   async logAccess(args: {
     action: Extract<AuditAction, "auth.login" | "customer.view" | "report.view" | "siteExam.view" | "export.csv">;
@@ -2196,14 +2274,17 @@ export const api = {
    */
   async analyzeImagePatterns(args: {
     image: ImageInput;
+    /** 高精度の解析の引換券（startProExam でもらう）。あるときだけ上位のモデルで解析し、クレジットを使う。 */
+    proExamId?: string | null;
   }): Promise<AnalyzeImagePatternsResult> {
     const fn = httpsCallable<
-      { imageBase64: string; mimeType: string },
+      { imageBase64: string; mimeType: string; proExamId?: string },
       AnalyzeImagePatternsResult
     >(functions, "analyzeImagePatterns", { timeout: 120_000 }); // 考える深さ medium のため、サーバーと同じ120秒まで待つ
     const res = await fn({
       imageBase64: args.image.dataBase64,
       mimeType: args.image.mimeType,
+      ...(args.proExamId ? { proExamId: args.proExamId } : {}),
     });
     return {
       configured: Boolean(res.data?.configured),
@@ -2220,9 +2301,11 @@ export const api = {
     image: ImageInput;
     target: "skin" | "scalp";
     siteName: string;
+    /** 高精度の解析の引換券。 */
+    proExamId?: string | null;
   }): Promise<AnalyzeSiteImageResult> {
     const fn = httpsCallable<
-      { imageBase64: string; mimeType: string; target: string; siteName: string },
+      { imageBase64: string; mimeType: string; target: string; siteName: string; proExamId?: string },
       AnalyzeSiteImageResult
     >(functions, "analyzeSiteImage", { timeout: 120_000 }); // 考える深さ medium のため、サーバーと同じ120秒まで待つ
     const res = await fn({
@@ -2230,6 +2313,7 @@ export const api = {
       mimeType: args.image.mimeType,
       target: args.target,
       siteName: args.siteName,
+      ...(args.proExamId ? { proExamId: args.proExamId } : {}),
     });
     return {
       configured: Boolean(res.data?.configured),

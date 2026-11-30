@@ -62,7 +62,7 @@
 - 一般検査の所見まとめは `observations.summaryNote` に保存（レポートの「所見のまとめ」は summaryNote があるときだけ出す。自動で組み立てた文は「今回の目安」に置き換えた）。
 - Storage パス: `capillary/{patientId}/{observationId}/images|videos/{fileName}`。
 
-## Functions（9関数、asia-northeast1）
+## Functions（13関数、asia-northeast1。クレジットの4つは「クレジット（前払い）と高精度の解析」の節）
 
 - `issueClaimToken` / `verifyAndConsumeClaim`: ルーツマイル側への受け渡し用 QR トークンの発行・検証（段階2で使用予定。有効期限は設計案の90日を定数化済み）。
 - `analyzeImagePatterns`: 画像（base64、氏名・IDは送らない）→ 28種の候補を最大4件 `{code, confidence, reason, location{x,y}}` で返す。**2026-11-29 から、AIの判定を初めの選択として入れる**（ユーザーの指示「同じようにしたい」＝肌・頭皮と同じ「初見はAI、人は差分だけ。主観が入らないように」。その前は「AIは選んだ状態にしない」だった）。一般検査はもともと上位4件を下書きとして選んでいたので、印と記録を足した。研究用の「AIに判定させる（試作）」（以前の名前は「AIに候補を聞く」）は、候補を選択に足す（スタッフが先に選んだ形は残す）。選択中の形に「AI」（AIが選んだまま）／「追加」（スタッフが足した）の印、「AIの判定からスタッフが直した形：n件（外した・足した）」を出す（`src/PatternReviewNote.tsx`）。保存のとき `observations.patternReview`（`aiApplied`・`aiCodes`・`kept`・`added`・`removed`。`src/patternReview.ts`、テストあり）を残す。AIを使わなかった回は残さない（編集で渡さなければ、保存済みの値は消さない）。**AIが受診案内に当たる形（臨床フラグ）を選んだときは、「受診をすすめる内容になるので、画像でよく確かめてください」と出す**（一般検査）。保存はスタッフが「保存してレポートを作成」を押したときだけ（AIが勝手に保存・確定はしない）。
@@ -202,6 +202,21 @@ npx -y firebase-tools deploy --only hosting --project medipro-capillary-scope --
 - 同意の文面の「記録する内容」に、電話・メール・住所（登録した場合）と応対のメモを足し、使いみちに「ご来店のご案内やご連絡」を足した（版 `draft-2026-11-29d`）。
 - ルールの変更は無い（いまの `patients` の更新のルールで書ける）。
 - 未対応: 連絡先からの一斉連絡（メール・LINE）、台帳のCSV出力、予約の管理、メモの検索。
+
+## クレジット（前払い）と高精度の解析（2026-11-30）
+
+ユーザーの指示：「上位版のモード切り替えで、クレジット消費。カードでチャージしたらクレジットが入り、解析したら引かれる」。決めたこと: **前払い、1,000円単位、1クレジット＝1円、高精度は検査1回200円、チャージはスタッフ全員ができる**。
+
+- **高精度の解析**＝上位のAI（既定 `gpt-6.2-sol`、考える深さ low。環境変数 `OPENAI_PRO_MODEL`・`OPENAI_PRO_EFFORT`）。血管の一般検査と、肌・頭皮の解析の「AI解析をする」の上に切り替え（`ProModeToggle`、`src/ProMode.tsx`）。既定はオフ（ふつうの解析は今までどおり無料・gpt-6-luna）。**研究用の「AIに判定させる」にはまだ付けていない。**
+- 流れ: 切り替えをオンにして解析 → `startProExam`（Functions）が残高から200円引き、引換券（`proExams/{id}`、30分・画像の枚数の上限つき）を返す → 画像ごとの解析に `proExamId` を付けると上位のモデルで動く（`takeProCall`）→ 1枚でも解析できたら使ったことになる（`markProSuccess`）。**1枚も解析できなかった回は `refundProExam` で200円を戻す**（画面が自動で呼ぶ）。残高が足りないときは解析を始めない。
+- 肌・頭皮で、ふつうのAIで解析済みの場所も、高精度にすると解析し直す。前のAIの段階でスタッフが直していないものは、上位のAIの段階に入れ替える。
+- **チャージ**: Stripe Checkout（カード）。`createCreditCheckout`（1,000〜100,000円、1,000円単位。戻り先は決めたアドレスだけ）→ 支払いが済むと `stripeWebhook` が残高を足す（明細のIDを `charge_{Stripeのセッション}` にして、同じ支払いを2回足さない。金額と通貨が合うときだけ）。**カード番号はこのシステムに入らない。** 戻ってきたら `?credit=success|cancel` のお知らせ（`CreditReturnNotice`）。
+- データ: `creditAccounts/{salonId}`（`balance`）、`creditLedger`（`salonId`・`type`＝charge/use/refund/adjust・`amount`・`balanceAfter`・`at`・`byName`・`kind`・`proExamId`・`stripeSessionId`）、`proExams`。**書けるのは Functions だけ**（ルール）。読めるのは管理者と、そのサロンのスタッフ。残高はサロンごと。サロンに入っていないアカウント（サロン未選択の管理者を含む）は使えない。
+- 画面: 管理 › 「クレジット」タブ（全員）。残高・チャージ・明細。管理者は全サロンの残高と**未使用残高の合計**（資金決済法：自家型の前払式支払手段。基準日〔3月31日・9月30日〕の未使用残高が1,000万円を超えると届出と供託が要る。合計が8割を超えると赤で知らせる）。
+- 値段・単位は画面（`src/credit.ts`）とサーバー（`functions/src/credits.ts`）の両方にある。変えるときは両方そろえる。
+- 原価の見込み: sol（low）で血管の検査1回 約20〜30円、Stripe の手数料 3.6%。
+- **本番で動かすには（ユーザーの手作業）**: ①Stripe のアカウント（メディプロ名義）②Secret Manager に `STRIPE_SECRET_KEY` と `STRIPE_WEBHOOK_SECRET`（まだ無いときは `none` を入れておけばデプロイでき、チャージは「準備がまだ」と出る）③`--only functions,firestore` のデプロイ ④Stripe の管理画面で Webhook を `https://asia-northeast1-medipro-capillary-scope.cloudfunctions.net/stripeWebhook` に、イベント `checkout.session.completed`・`checkout.session.async_payment_succeeded` で登録し、その署名シークレットを `STRIPE_WEBHOOK_SECRET` に入れ直す。入るまでは、切り替えに「高精度の解析の準備がまだ済んでいません」と出て、オンにできない。
+- 確かめた範囲: 確認用の画面（チャージはその場で足すスタブ）で、チャージ→高精度で解析→200円減る→失敗したら戻る→肌の高精度→明細→管理者の合計まで。**本物の Stripe・gpt-6.2-sol では未確認。** 特定商取引法の表記・返金の決まり・利用規約は未作成（専門家の確認も）。
 
 ## レポートのお渡しの記録（2026-11-30）
 

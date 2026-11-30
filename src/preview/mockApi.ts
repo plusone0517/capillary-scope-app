@@ -143,6 +143,47 @@ const customers: CustomerRecord[] = [
   { id: "p-3", displayName: "鈴木 美咲", nameKana: "すずき みさき", birthDate: "1982-01-25", sex: "female", memberNumber: "RM-10000003", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [], deliveries: [] },
   { id: "p-4", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1990-07-30", sex: "female", memberNumber: "RM-10000004", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [], deliveries: [] },
 ];
+
+type MockCredit = { balances: Record<string, number>; entries: import("../credit").CreditEntry[] };
+const MOCK_CREDIT_KEY = "preview-credit";
+function mockCredit(): MockCredit {
+  try {
+    const raw = sessionStorage.getItem(MOCK_CREDIT_KEY);
+    if (raw) return JSON.parse(raw) as MockCredit;
+  } catch {
+    // 読めないときは最初から。
+  }
+  return { balances: {}, entries: [] };
+}
+function mockCreditApply(
+  salonId: string,
+  type: import("../credit").CreditEntryType,
+  amount: number,
+  kind: import("../credit").ProKind | null,
+  note = "",
+): number {
+  const c = mockCredit();
+  const after = (c.balances[salonId] ?? 0) + amount;
+  c.balances[salonId] = after;
+  c.entries.unshift({
+    id: `c-${Date.now()}-${c.entries.length}`,
+    salonId,
+    type,
+    amount,
+    balanceAfter: after,
+    at: new Date().toISOString(),
+    byName: "確認用スタッフ",
+    kind,
+    note,
+  });
+  try {
+    sessionStorage.setItem(MOCK_CREDIT_KEY, JSON.stringify(c));
+  } catch {
+    // 保存できなくても、この画面の中では動く。
+  }
+  return after;
+}
+
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
 const auditLogs: AuditLogRecord[] = [
   { id: "log-a", at: hoursAgo(0.5), actorUid: "staff-s1", actorName: "佐藤 美咲", action: "customer.view", targetType: "patient", targetId: "p-1", patientId: "p-1", detail: null },
@@ -431,6 +472,46 @@ export const api: typeof RealApi = {
         .sort((a, b) => b.observedAt.localeCompare(a.observedAt))
         .map(toItem),
     };
+  },
+  // クレジット：確認用。チャージの画面を開き直しても残るよう、この画面の間だけ sessionStorage に持つ。
+  // チャージは、カード決済の画面へ行かず、その場で足して ?credit=success に戻す。
+  async getCredit() {
+    await wait(100);
+    const access = getAccess();
+    if (!access.salonId) return { salonId: null, balance: null };
+    return { salonId: access.salonId, balance: mockCredit().balances[access.salonId] ?? 0 };
+  },
+  async listCreditAccounts() {
+    await wait(100);
+    return { accounts: Object.entries(mockCredit().balances).map(([salonId, balance]) => ({ salonId, balance })) };
+  },
+  async listCreditLedger() {
+    await wait(150);
+    const access = getAccess();
+    const all = mockCredit().entries;
+    return { entries: access.role === "admin" ? all : all.filter((e) => e.salonId === access.salonId) };
+  },
+  async startCreditCheckout(args) {
+    await wait(300);
+    const salonId = getAccess().salonId;
+    if (!salonId) throw new Error("サロンに入っていないアカウントでは、クレジットを使えません。");
+    mockCreditApply(salonId, "charge", args.amountYen, null);
+    return { configured: true, url: `${window.location.pathname}${window.location.search ? window.location.search + "&" : "?"}credit=success` };
+  },
+  async startProExam(args) {
+    await wait(200);
+    const salonId = getAccess().salonId;
+    if (!salonId) throw new Error("サロンに入っていないアカウントでは、クレジットを使えません。");
+    const now = mockCredit().balances[salonId] ?? 0;
+    if (now < 200) throw new Error(`クレジットが足りません（残り${now.toLocaleString()}円、高精度の解析は1回200円）。チャージしてください。`);
+    const balance = mockCreditApply(salonId, "use", -200, args.kind);
+    return { proExamId: `pro-${Date.now()}`, balance };
+  },
+  async refundProExam() {
+    await wait(150);
+    const salonId = getAccess().salonId;
+    if (salonId) mockCreditApply(salonId, "refund", 200, null, "解析できなかったため戻しました");
+    return { refunded: true };
   },
   async getMyAccess() {
     const access = getAccess();
@@ -771,6 +852,8 @@ export const api: typeof RealApi = {
   },
   async analyzeImagePatterns() {
     await wait(900);
+    // 確認用：sessionStorage に preview-ai-fail を入れると、解析が失敗する（クレジットが戻るかを見るため）。
+    if (sessionStorage.getItem("preview-ai-fail")) throw new Error("確認用：解析に失敗しました。");
     return {
       configured: true,
       candidates: [
@@ -789,6 +872,7 @@ export const api: typeof RealApi = {
   },
   async analyzeSiteImage(args) {
     await wait(700);
+    if (sessionStorage.getItem("preview-ai-fail")) throw new Error("確認用：解析に失敗しました。");
     return {
       configured: true,
       findings:

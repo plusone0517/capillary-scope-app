@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAccessLog } from "./useAccessLog";
 import { ReportDeliveryBox } from "./ReportDelivery";
+import { CreditReturnNotice } from "./ProMode";
 import { CustomerDetailScreen, CustomerListScreen } from "./CustomerScreens";
 import { usePreselectedCustomer } from "./CustomerPicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1777,6 +1778,7 @@ export function CapillaryApp() {
       <main
         className={`mx-auto w-full px-4 pb-10 pt-4 sm:px-6 ${wideView ? "max-w-[1680px]" : "max-w-6xl"}`}
       >
+        <CreditReturnNotice />
         {view.kind === "list" && <ListScreen go={go} mode={mode} />}
         {view.kind === "new" &&
           (target !== "capillary" ? (

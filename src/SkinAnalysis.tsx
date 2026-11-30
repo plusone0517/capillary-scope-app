@@ -10,6 +10,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
+import { ProModeToggle, useProRun } from "./ProMode";
+import { PRO_PRICE_YEN } from "./credit";
 import { MarkedImage } from "./SiteReport";
 import type { CapturedImage } from "./camera";
 import {
@@ -135,29 +137,52 @@ export function AnalysisStep({
     note: null,
     error: null,
   });
+  const pro = useProRun(kind);
   const runAi = async () => {
     if (!aiAllowed || aiState.running) return;
     setAiState({ running: true, note: null, error: null });
+    // 高精度（クレジットを使う）のときは、先に検査1回分を引く。足りなければここで止める。
+    let proExamId: string | null = null;
+    try {
+      proExamId = await pro.begin();
+    } catch (e) {
+      setAiState({ running: false, note: null, error: describeFirebaseError(e) });
+      return;
+    }
+    let succeeded = 0;
     try {
       for (const id of withImage) {
         const img = shots[id]!;
-        if (ai[img.previewUrl]) continue;
+        // 高精度のときは、ふつうのAIで解析済みの場所も、上位のAIで解析し直す。
+        if (!proExamId && ai[img.previewUrl]) continue;
         const res = await api.analyzeSiteImage({
           image: { dataBase64: img.dataBase64, mimeType: img.mimeType },
           target: kind,
           siteName: sites.find((s) => s.id === id)?.name ?? "",
+          proExamId,
         });
         if (!res.configured) {
+          await pro.finish(proExamId, succeeded > 0);
           setAiState({ running: false, note: "AI解析はまだ設定されていません。", error: null });
           return;
         }
+        succeeded += 1;
+        // 前にふつうのAIで入れた段階のうち、スタッフが直していないものは、上位のAIの判定に入れ替える。
+        const before = aiGradesOf(items, ai[img.previewUrl]?.items);
         onAi(img.previewUrl, res);
         // AIの判定を、初めの評価として入れる（まだ選んでいない項目だけ。スタッフが選んだものは変えない）。
         const fromAi = aiGradesOf(items, res.items);
-        onGrades((prev) => ({ ...prev, [id]: applyCandidates(prev[id], fromAi) }));
+        onGrades((prev) => {
+          const kept = { ...(prev[id] ?? {}) };
+          for (const [item, g] of Object.entries(before)) if (kept[item] === g) delete kept[item];
+          return { ...prev, [id]: applyCandidates(kept, fromAi) };
+        });
       }
+      await pro.finish(proExamId, succeeded > 0);
       setAiState({ running: false, note: null, error: null });
     } catch (e) {
+      // 1か所も解析できなかった高精度の回は、クレジットを戻す。
+      await pro.finish(proExamId, succeeded > 0);
       // 本番にAI解析の部品（Functions の analyzeSiteImage）がまだ入っていないとき。
       const code = (e as { code?: string } | null)?.code ?? "";
       if (code.includes("not-found") || code.includes("unimplemented")) {
@@ -234,14 +259,21 @@ export function AnalysisStep({
             className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-4 py-3 text-base leading-relaxed text-[var(--text)]"
           >
             <div className="flex flex-col gap-2">
+              <ProModeToggle on={pro.on} onChange={pro.setOn} disabled={aiState.running} />
               <button
                 type="button"
                 data-testid="ai-run"
-                disabled={!aiAllowed || aiState.running || aiDoneAll}
+                disabled={!aiAllowed || aiState.running || (aiDoneAll && !pro.on)}
                 onClick={() => void runAi()}
                 className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:opacity-40"
               >
-                {aiState.running ? "AIが解析しています…" : aiDoneAll ? "AI解析が済みました" : "AI解析をする"}
+                {aiState.running
+                  ? "AIが解析しています…"
+                  : pro.on
+                    ? `高精度でAI解析をする（${PRO_PRICE_YEN}円）`
+                    : aiDoneAll
+                      ? "AI解析が済みました"
+                      : "AI解析をする"}
               </button>
               {!aiAllowed && <p data-testid="ai-blocked">{aiBlockedText}</p>}
               {aiState.note && <p>{aiState.note}</p>}

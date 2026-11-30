@@ -31,6 +31,8 @@ import {
 } from "./consent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type AiPatternCandidate } from "./api";
+import { ProModeToggle, useProRun } from "./ProMode";
+import { PRO_PRICE_YEN } from "./credit";
 import {
   CaptureControls,
   CaptureIntro,
@@ -127,6 +129,7 @@ export function SimpleNewScreen({
 
   /* ================= AI解析 ================= */
 
+  const pro = useProRun("capillary");
   const [aiPhase, setAiPhase] = useState<
     "idle" | "working" | "done" | "not-configured" | "error"
   >("idle");
@@ -188,6 +191,16 @@ export function SimpleNewScreen({
       return;
     }
 
+    // 高精度（クレジットを使う）のときは、先に検査1回分を引いて引換券をもらう。足りなければここで止める。
+    let proExamId: string | null = null;
+    try {
+      proExamId = await pro.begin();
+    } catch (e) {
+      setAiPhase("error");
+      setAiNote(describeFirebaseError(e));
+      return;
+    }
+
     setAiPhase("working");
     setAiProgress({ done: 0, total: targets.length });
     const perImage: { previewUrl: string; candidates: AiPatternCandidate[] }[] =
@@ -198,8 +211,10 @@ export function SimpleNewScreen({
       try {
         const res = await api.analyzeImagePatterns({
           image: { dataBase64: target.dataBase64, mimeType: target.mimeType },
+          proExamId,
         });
         if (!res.configured) {
+          await pro.finish(proExamId, false);
           setAiPhase("not-configured");
           setAiProgress(null);
           return;
@@ -215,11 +230,15 @@ export function SimpleNewScreen({
       setAiProgress({ done: i + 1, total: targets.length });
     }
     setAiProgress(null);
+    // 1枚も解析できなかった高精度の回は、クレジットを戻す。
+    await pro.finish(proExamId, perImage.length > 0);
 
     if (perImage.length === 0) {
       setAiPhase("error");
       setAiNote(
-        "AI解析ができませんでした。通信状態を確認して、もう一度お試しください。",
+        proExamId
+          ? "AI解析ができませんでした。高精度の分のクレジットは戻しました。通信状態を確認して、もう一度お試しください。"
+          : "AI解析ができませんでした。通信状態を確認して、もう一度お試しください。",
       );
       return;
     }
@@ -396,6 +415,7 @@ export function SimpleNewScreen({
             <p className="text-base leading-relaxed text-[var(--dim)]">
               動画と画像から28種の形を判定し、選択に入れます。画像と見比べて、違うところだけ直してください。
             </p>
+            <ProModeToggle on={pro.on} onChange={pro.setOn} disabled={aiPhase === "working"} />
             <button
               type="button"
               disabled={
@@ -408,7 +428,9 @@ export function SimpleNewScreen({
                 ? aiProgress
                   ? `AIが解析しています…（${aiProgress.done}/${aiProgress.total}枚）`
                   : "AIが解析しています…"
-                : "AI解析をする"}
+                : pro.on
+                  ? `高精度でAI解析をする（${PRO_PRICE_YEN}円）`
+                  : "AI解析をする"}
             </button>
             {!canUseAi(consent) && (
               <p role="status" className="text-base text-[var(--text)]">

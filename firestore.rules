@@ -115,6 +115,20 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // クレジット（前払い）。残高・明細・高精度の引換券は Functions だけが書く。
+    // 読めるのは管理者（全サロン）と、そのサロンのスタッフ（役割を問わない）。
+    match /creditAccounts/{salonId} {
+      allow read: if isAdmin() || (hasSalon() && mySalon() == salonId);
+      allow write: if false;
+    }
+    match /creditLedger/{entryId} {
+      allow read: if isAdmin() || (hasSalon() && resource.data.salonId == mySalon());
+      allow write: if false;
+    }
+    match /proExams/{examId} {
+      allow read, write: if false;
+    }
+
     // 操作ログ（監査ログ）。スタッフは自分の操作の追記だけ。書き換え・削除はだれもできない。
     // 読めるのは管理者（全部）と、サロンの責任者（自分のサロンが salonIds に入っているログだけ）。
     // salonIds（このログを見られるサロン）は、スタッフ・責任者なら自分のサロンだけ。管理者は対象のお客様のサロンを入れてよい。

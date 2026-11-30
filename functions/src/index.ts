@@ -39,6 +39,8 @@ import { onCall, HttpsError} from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { createHash, randomBytes} from "node:crypto";
 import { PATTERN_SUMMARIES, PATTERN_CODE_SET } from "./patterns";
+import { markProSuccess, proModel, takeProCall } from "./credits";
+export { createCreditCheckout, refundProExam, startProExam, stripeWebhook } from "./credits";
 
 initializeApp();
 
@@ -272,6 +274,8 @@ interface AnalyzeImageRequest {
   imageBase64: string;
   /** 省略時は image/jpeg として扱う。 */
   mimeType?: string;
+  /** 高精度の解析の引換券（startProExam で受け取る）。あるときだけ上位のモデルで解析する。 */
+  proExamId?: string;
 }
 
 interface AiPatternCandidate {
@@ -290,6 +294,8 @@ interface AnalyzeImageResult {
   /** APIキーが設定済みかどうか。false のとき candidates は空。 */
   configured: boolean;
   candidates: AiPatternCandidate[];
+  /** 解析に使ったモデル（研究用の表示・記録用）。 */
+  model?: string;
 }
 
 function buildAnalysisPrompt(): string {
@@ -362,10 +368,12 @@ export const analyzeImagePatterns = onCall<
       return { configured: false, candidates: [] };
     }
 
-    const model = process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
+    // 高精度の引換券があるときは上位のモデル（クレジットを使う）。無いときはふつうのモデル。
+    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, "capillary");
+    const model = pro ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
     // 推論系モデル（gpt-5 / gpt-6 系）は Chat Completions で temperature を
     // 受け付けないため、reasoning_effort に置き換える（深さは visionSampling を参照）。
-    const sampling = visionSampling(model);
+    const sampling = pro ? { reasoning_effort: proModel().effort } : visionSampling(model);
 
     let response: Response;
     try {
@@ -460,7 +468,8 @@ export const analyzeImagePatterns = onCall<
       });
     }
 
-    return { configured: true, candidates };
+    await markProSuccess(pro);
+    return { configured: true, candidates, model };
   },
 );
 
@@ -498,6 +507,8 @@ interface AnalyzeSiteImageRequest {
   target: "skin" | "scalp";
   /** 撮った場所の名前（Tゾーン・頭頂部 など）。 */
   siteName?: string;
+  /** 高精度の解析の引換券（startProExam で受け取る）。 */
+  proExamId?: string;
 }
 
 interface AiSiteItem {
@@ -520,6 +531,8 @@ interface AnalyzeSiteImageResult {
   findings: AiSiteFinding[];
   /** その場所の傾向（1〜2文）。 */
   tendency: string;
+  /** 解析に使ったモデル。 */
+  model?: string;
 }
 
 function buildSitePrompt(target: "skin" | "scalp", siteName: string): string {
@@ -592,8 +605,9 @@ export const analyzeSiteImage = onCall<
     }
     if (!apiKey) return { configured: false, items: [], findings: [], tendency: "" };
 
-    const model = process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
-    const sampling = visionSampling(model);
+    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target);
+    const model = pro ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
+    const sampling = pro ? { reasoning_effort: proModel().effort } : visionSampling(model);
 
     let response: Response;
     try {
@@ -667,7 +681,8 @@ export const analyzeSiteImage = onCall<
     }
     const rawTendency = (parsed as { tendency?: unknown }).tendency;
     const tendency = typeof rawTendency === "string" ? rawTendency.slice(0, MAX_REASON_LENGTH) : "";
-    return { configured: true, items, findings, tendency };
+    await markProSuccess(pro);
+    return { configured: true, items, findings, tendency, model };
   },
 );
 
@@ -1093,12 +1108,18 @@ async function postVision(
   sampling: Record<string, unknown>,
   send: (samplingNow: Record<string, unknown>) => Promise<Response>,
 ): Promise<Response> {
+  const rejected = async (res: Response): Promise<boolean> =>
+    res.status === 400 && /reasoning/i.test(await res.clone().text().catch(() => ""));
   const first = await send(sampling);
-  if (first.status !== 400 || !("reasoning_effort" in sampling) || sampling.reasoning_effort === "none") return first;
-  const body = await first.clone().text().catch(() => "");
-  if (!/reasoning/i.test(body)) return first;
-  console.warn("reasoning_effort was rejected; retrying with none", body.slice(0, 300));
-  return send({ reasoning_effort: "none" });
+  if (!("reasoning_effort" in sampling) || !(await rejected(first))) return first;
+  // その深さを受け付けないモデル：none で送り直す。none も受け付けない（sol・astra など）ときは、深さを指定せずに送る。
+  if (sampling.reasoning_effort !== "none") {
+    console.warn("reasoning_effort was rejected; retrying with none");
+    const second = await send({ reasoning_effort: "none" });
+    if (!(await rejected(second))) return second;
+  }
+  console.warn("reasoning_effort none was rejected; retrying without it");
+  return send({});
 }
 
 interface StaffInfo {
