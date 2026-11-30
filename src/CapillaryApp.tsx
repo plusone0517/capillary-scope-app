@@ -968,9 +968,9 @@ function NewScreen({
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
               }
               aiTierSlot={<AiTierSelector exam={aiExam} />}
-              aiLabel={(base) => aiButtonLabel(aiExam, base)}
+              aiLabel={(base, step) => aiButtonLabel(aiExam, base, step)}
               onAskAi={() =>
-                withAiExam(aiExam, async (proExamId) => {
+                withAiExam(aiExam, "analysis", async (proExamId) => {
                   // 対象は編集中のドラフトの主画像1枚。画像だけを送る。
                   const img = images[primaryIndex] ?? images[0];
                   if (!img) throw new Error("画像がありません。");
@@ -981,7 +981,7 @@ function NewScreen({
                 })
               }
               onDraftReport={() =>
-                withAiExam(aiExam, (proExamId) => api.draftReportText({ ...draftArgsFromForm(form), proExamId }))
+                withAiExam(aiExam, "report", (proExamId) => api.draftReportText({ ...draftArgsFromForm(form), proExamId }))
               }
             />
           </div>
@@ -1570,9 +1570,9 @@ function EditScreen({
                   ?.url ?? null
               }
               aiTierSlot={<AiTierSelector exam={aiExam} />}
-              aiLabel={(base) => aiButtonLabel(aiExam, base)}
+              aiLabel={(base, step) => aiButtonLabel(aiExam, base, step)}
               onAskAi={() =>
-                withAiExam(aiExam, async (proExamId) => {
+                withAiExam(aiExam, "analysis", async (proExamId) => {
                   // 対象は保存済みの主画像1枚（id = Storage パス）。
                   // Storage から読み出して base64 化し、画像だけを送る。
                   const primary =
@@ -1583,7 +1583,7 @@ function EditScreen({
                 })
               }
               onDraftReport={() =>
-                withAiExam(aiExam, (proExamId) => api.draftReportText({ ...draftArgsFromForm(form), proExamId }))
+                withAiExam(aiExam, "report", (proExamId) => api.draftReportText({ ...draftArgsFromForm(form), proExamId }))
               }
             />
           </div>

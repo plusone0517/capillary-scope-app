@@ -370,7 +370,7 @@ export const analyzeImagePatterns = onCall<
     }
 
     // 高精度の引換券があるときは上位のモデル（クレジットを使う）。無いときはふつうのモデル。
-    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, "capillary");
+    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, "capillary", "analysis");
     const high = pro?.tier === "pro";
     const model = high ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
     // 推論系モデル（gpt-5 / gpt-6 系）は Chat Completions で temperature を
@@ -607,7 +607,7 @@ export const analyzeSiteImage = onCall<
     }
     if (!apiKey) return { configured: false, items: [], findings: [], tendency: "" };
 
-    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target);
+    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target, "analysis");
     const high = pro?.tier === "pro";
     const model = high ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
     const sampling = high ? { reasoning_effort: proModel().effort } : visionSampling(model);
@@ -737,7 +737,7 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
       tendency: typeof site?.tendency === "string" ? site.tendency.slice(0, MAX_REASON_LENGTH) : "",
     }));
     const changes = cleanList(request.data?.changes, 12, 100);
-    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target);
+    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target, "report");
     const high = pro?.tier === "pro";
 
     let apiKey = "";
@@ -1022,7 +1022,7 @@ export const draftReportText = onCall<
       }
     }
 
-    const pro = await takeProCall(request.auth?.uid, data.proExamId, "capillary");
+    const pro = await takeProCall(request.auth?.uid, data.proExamId, "capillary", "report");
     const high = pro?.tier === "pro";
 
     let apiKey = "";

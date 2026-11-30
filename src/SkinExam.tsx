@@ -160,7 +160,7 @@ export function SiteExamScreen({
   const aiExam = useAiExam(kind);
   const draft = useMutation({
     mutationFn: async () => {
-      const proExamId = await aiExam.ensure();
+      const proExamId = await aiExam.ensure("report");
       try {
         const res = await draftSite(proExamId);
         await aiExam.release(proExamId, res.configured);
@@ -378,7 +378,7 @@ export function SiteExamScreen({
                 >
                   {draft.isPending
                     ? "AIが書いています…"
-                    : aiButtonLabel(aiExam, summaryText ? "AIでコメントを作り直す" : "AIでコメントを作る")}
+                    : aiButtonLabel(aiExam, summaryText ? "AIでコメントを作り直す" : "AIでコメントを作る", "report")}
                 </button>
                 {!canUseAi(consent) && <p>AIでコメントを作るには、お客様の同意（AIによる解析）が必要です。</p>}
                 {draft.data && !draft.data.configured && <p>AIはまだ設定されていません。</p>}

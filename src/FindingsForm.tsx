@@ -1,6 +1,7 @@
 // 所見入力フォーム（撮影の型どおりの項目）。
 // 新規作成と編集で共用する。値の保持は親コンポーネント側。
 
+import type { AiStep } from "./credit";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
 import { useEffect, useState } from "react";
 import { DensityFieldsPanel, type FieldImage } from "./DensityFieldsPanel";
@@ -236,7 +237,7 @@ export function FindingsForm({
   /** AIの料金の段（標準・高精度）の選択。AIのボタンの上に出す。 */
   aiTierSlot?: React.ReactNode;
   /** AIのボタンに出す言い方（料金つき）。 */
-  aiLabel?: (base: string) => string;
+  aiLabel?: (base: string, step: AiStep) => string;
 }) {
   const set = (patch: Partial<FindingsState>) => onChange({ ...value, ...patch });
 
@@ -652,7 +653,7 @@ export function FindingsForm({
               >
                 {aiStatus === "loading"
                   ? "AIに聞いています…"
-                  : aiLabel ? aiLabel("AIに判定させる") : "AIに判定させる"}
+                  : aiLabel ? aiLabel("AIに判定させる", "analysis") : "AIに判定させる"}
               </button>
               {!aiImageAvailable && (
                 <p className="text-base text-[var(--dim)]">
@@ -856,7 +857,7 @@ export function FindingsForm({
               >
                 {draftStatus === "loading"
                   ? "AIが下書きを作っています…"
-                  : aiLabel ? aiLabel("AIで下書きを作る") : "AIで下書きを作る"}
+                  : aiLabel ? aiLabel("AIで下書きを作る", "report") : "AIで下書きを作る"}
               </button>
             </div>
             <p className="text-sm leading-relaxed text-[var(--dim)]">

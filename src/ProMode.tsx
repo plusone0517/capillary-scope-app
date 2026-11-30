@@ -1,6 +1,6 @@
 // 高精度の解析（クレジットを使う）とチャージの画面（2026-11-30、ユーザーの指示）。
-// ・AiTierSelector：AI解析のボタンの上に置く、料金の段（標準30円・高精度150円）の選択。残高と「チャージする」つき。
-// ・useAiExam：検査1回分の支払い（解析とレポートの下書きで同じ引換券）。1つも動かなかったら戻す。
+// ・AiTierSelector：AI解析のボタンの上に置く、料金の段（標準・高精度）の選択。残高と「チャージする」つき。
+// ・useAiExam：検査1回の支払い。解析とレポートの文章で別々に引く（同じ段のあいだは、やり直しに追加なし）。1つも動かなかったら戻す。
 // ・ChargePanel：1,000円単位でチャージ（カード決済は Stripe の画面。カード番号はこのシステムに入らない）。
 // ・CreditReturnNotice：カード決済の画面から戻ったときのお知らせ。
 // ・CreditPanel：管理 › クレジット（残高・明細。管理者は全サロンの残高と未使用残高の合計）。
@@ -12,16 +12,17 @@ import { getAccess } from "./access";
 import {
   CHARGE_PRESETS,
   ENTRY_LABEL,
+  entryDetail,
   isValidCharge,
-  KIND_LABEL,
   PREPAID_NOTICE_YEN,
-  PRO_PRICE_YEN,
   proExamsLeft,
+  STEP_LABEL,
+  STEP_PRICE_YEN,
   TIER_LABEL,
   TIER_MODEL_LABEL,
   TIER_NOTE,
-  TIER_PRICE_YEN,
   yen,
+  type AiStep,
   type AiTier,
   type ProKind,
 } from "./credit";
@@ -101,7 +102,7 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
       </label>
       <p className="text-base text-[var(--text)]" data-testid="charge-summary">
         {valid
-          ? `${yen(chosen)}をチャージします。標準なら${proExamsLeft(chosen, "standard")}回、高精度なら${proExamsLeft(chosen)}回分です。`
+          ? `${yen(chosen)}をチャージします。解析だけなら、標準で${proExamsLeft(chosen, "standard")}回、高精度で${proExamsLeft(chosen)}回分です（レポートの文章は別に、標準${yen(STEP_PRICE_YEN.standard.report)}・高精度${yen(STEP_PRICE_YEN.pro.report)}）。`
           : "1,000円単位で、1,000円から100,000円までの額にしてください。"}
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -135,16 +136,16 @@ export function useCreditConfig() {
 export type AiExam = ReturnType<typeof useAiExam>;
 
 /**
- * 検査1回分のAIの支払い。解析とレポートの下書きで同じ引換券を使う（同じ検査で2回は引かない）。
+ * 検査1回のAIの支払い。解析とレポートの文章で、別々に引換券をもらう（解析だけなら解析の分だけ）。
  * ・クレジットの運用前（カード決済の準備前）は、引換券なしの無料の標準で動く（ensure は null）。
- * ・運用中は、選んだ段で初めてAIを使うときに1回分を引く。段を変えたら、もう1回分を引く。
- * ・その回のAIが1つも成功しなかったら、release(false) で戻す（サーバーも、成功した回は戻さない）。
+ * ・運用中は、選んだ段でその手順を初めて使うときに引く。同じ段のあいだは、解析し直し・書き直しに追加は無い。段を変えたら、その手順の分をもう一度引く。
+ * ・その回のAIが1つも成功しなかったら、release(id, false) で戻す（サーバーも、成功した回は戻さない）。
  */
 export function useAiExam(kind: ProKind) {
   const queryClient = useQueryClient();
   const config = useCreditConfig();
   const [tier, setTier] = useState<AiTier>("standard");
-  const [paid, setPaid] = useState<{ id: string; tier: AiTier } | null>(null);
+  const [paid, setPaid] = useState<Partial<Record<AiStep, { id: string; tier: AiTier }>>>({});
   // 画像の解析をどの段で済ませたか（高精度に切り替えたら、解析し直せるように）。
   const [analyzedTier, setAnalyzedTier] = useState<AiTier | null>(null);
   const live = Boolean(config.data?.live);
@@ -152,33 +153,34 @@ export function useAiExam(kind: ProKind) {
     void queryClient.invalidateQueries({ queryKey: ["credit"] });
     void queryClient.invalidateQueries({ queryKey: ["creditLedger"] });
   };
-  const price = config.data?.prices?.[tier] ?? TIER_PRICE_YEN[tier];
-  const paidForTier = Boolean(paid && paid.tier === tier);
+  const priceOf = (step: AiStep, t: AiTier = tier) => config.data?.stepPrices?.[t]?.[step] ?? STEP_PRICE_YEN[t][step];
+  const paidFor = (step: AiStep) => Boolean(paid[step] && paid[step]!.tier === tier);
   return {
     kind,
     live,
     ready: !config.isLoading,
     tier,
     setTier,
-    price,
+    priceOf,
     paid,
-    paidForTier,
+    paidFor,
     analyzedTier,
     setAnalyzedTier,
     /** この段で使う段（運用前は、無料の標準）。 */
     effectiveTier: (live ? tier : "standard") as AiTier,
-    /** AIを使う前に呼ぶ。引換券（運用前は null）を返す。足りないときはエラー。 */
-    ensure: async (): Promise<string | null> => {
+    /** AIを使う前に呼ぶ。その手順の引換券（運用前は null）を返す。足りないときはエラー。 */
+    ensure: async (step: AiStep): Promise<string | null> => {
       if (!live) return null;
-      if (paid && paid.tier === tier) return paid.id;
-      const res = await api.startProExam({ kind, tier }).catch((e: unknown) => {
+      const have = paid[step];
+      if (have && have.tier === tier) return have.id;
+      const res = await api.startProExam({ kind, tier, step }).catch((e: unknown) => {
         const code = (e as { code?: string } | null)?.code ?? "";
         if (code.includes("not-found") || code.includes("unimplemented")) {
           throw new Error("クレジットの準備がまだ済んでいません。管理者にお伝えください。");
         }
         throw e;
       });
-      setPaid({ id: res.proExamId, tier });
+      setPaid((p) => ({ ...p, [step]: { id: res.proExamId, tier } }));
       refresh();
       return res.proExamId;
     },
@@ -187,7 +189,13 @@ export function useAiExam(kind: ProKind) {
       if (!proExamId) return;
       if (!anySucceeded) {
         const res = await api.refundProExam({ proExamId }).catch(() => ({ refunded: false }));
-        if (res.refunded) setPaid((p) => (p && p.id === proExamId ? null : p));
+        if (res.refunded) {
+          setPaid((p) => {
+            const next = { ...p };
+            for (const k of Object.keys(next) as AiStep[]) if (next[k]?.id === proExamId) delete next[k];
+            return next;
+          });
+        }
       }
       refresh();
     },
@@ -199,8 +207,12 @@ export function useAiExam(kind: ProKind) {
  * 支払い（運用前は無し）→ 呼ぶ → 失敗したら（その回が1つも成功していなければ）戻す。
  * 結果に configured: false が返ったときも、使っていないので戻す。
  */
-export async function withAiExam<T>(exam: AiExam, run: (proExamId: string | null) => Promise<T>): Promise<T> {
-  const id = await exam.ensure();
+export async function withAiExam<T>(
+  exam: AiExam,
+  step: AiStep,
+  run: (proExamId: string | null) => Promise<T>,
+): Promise<T> {
+  const id = await exam.ensure(step);
   try {
     const res = await run(id);
     const configured = (res as { configured?: boolean } | null)?.configured;
@@ -212,10 +224,12 @@ export async function withAiExam<T>(exam: AiExam, run: (proExamId: string | null
   }
 }
 
-/** AIの「解析をする」ボタンに出す、料金のついた言い方。 */
-export function aiButtonLabel(exam: AiExam, base = "AI解析をする"): string {
+/** AIのボタンに出す、料金のついた言い方（step＝解析かレポートの文章か）。 */
+export function aiButtonLabel(exam: AiExam, base: string, step: AiStep): string {
   if (!exam.live) return base;
-  return exam.paidForTier ? `${base}（${TIER_LABEL[exam.tier]}・支払い済み）` : `${base}（${TIER_LABEL[exam.tier]}・${yen(exam.price)}）`;
+  return exam.paidFor(step)
+    ? `${base}（${TIER_LABEL[exam.tier]}・支払い済み）`
+    : `${base}（${TIER_LABEL[exam.tier]}・${yen(exam.priceOf(step))}）`;
 }
 
 export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: boolean }) {
@@ -230,7 +244,7 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
           <strong className="text-[var(--heading)]">標準</strong>（{TIER_MODEL_LABEL.standard}）で解析します。いまは試験運用中で、料金はかかりません。
         </p>
         <p className="text-sm text-[var(--dim)]">
-          高精度（{TIER_MODEL_LABEL.pro}・検査1回 {yen(TIER_PRICE_YEN.pro)}）は、カード決済の準備ができてから使えます。
+          高精度（{TIER_MODEL_LABEL.pro}・解析{yen(STEP_PRICE_YEN.pro.analysis)}、レポートの文章{yen(STEP_PRICE_YEN.pro.report)}）は、カード決済の準備ができてから使えます。
         </p>
       </div>
     );
@@ -238,7 +252,10 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
 
   const balance = credit.data?.balance ?? null;
   const noSalon = credit.data && credit.data.salonId === null;
-  const short = balance !== null && !exam.paidForTier && balance < exam.price;
+  // まだ払っていない手順のどれにも残高が届かないとき。
+  const unpaid = (["analysis", "report"] as AiStep[]).filter((st) => !exam.paidFor(st));
+  const short = balance !== null && unpaid.length > 0 && unpaid.every((st) => balance < exam.priceOf(st));
+  const paidSteps = (["analysis", "report"] as AiStep[]).filter((st) => exam.paid[st]);
   return (
     <div data-testid="ai-tier" data-live="true" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
       <div role="radiogroup" aria-label="AIの料金" className="grid grid-cols-2 gap-2">
@@ -259,7 +276,10 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
               style={{ minHeight: 64 }}
             >
               <span className="text-lg font-bold text-[var(--heading)]">
-                {TIER_LABEL[t]}　{yen(TIER_PRICE_YEN[t])}
+                {TIER_LABEL[t]}
+              </span>
+              <span className="text-base font-bold text-[var(--text)]" data-testid={`tier-price-${t}`}>
+                解析 {yen(exam.priceOf("analysis", t))}・レポートの文章 {yen(exam.priceOf("report", t))}
               </span>
               <span className="text-sm text-[var(--dim)]">
                 {TIER_MODEL_LABEL[t]}・{TIER_NOTE[t]}
@@ -269,12 +289,14 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
         })}
       </div>
       <p className="text-sm text-[var(--dim)]">
-        検査1回分の料金で、この検査の画像の解析とレポートの文章までAIを使えます。AIが1つも動かなかったときは、自動で戻します。
+        解析とレポートの文章は、使った分だけかかります（解析だけなら解析の分だけ）。同じ段のあいだは、解析し直し・書き直しに追加はかかりません。AIが動かなかったときは、自動で戻します。
       </p>
-      {exam.paid && (
+      {paidSteps.length > 0 && (
         <p className="text-base text-[var(--text)]" data-testid="ai-paid">
-          この検査は{TIER_LABEL[exam.paid.tier]}の分を支払い済みです。
-          {exam.paid.tier !== exam.tier && `${TIER_LABEL[exam.tier]}に切り替えると、もう1回分（${yen(exam.price)}）を使います。`}
+          この検査で支払い済み：
+          {paidSteps.map((st) => `${STEP_LABEL[st]}（${TIER_LABEL[exam.paid[st]!.tier]}）`).join("、")}。
+          {paidSteps.some((st) => exam.paid[st]!.tier !== exam.tier) &&
+            `${TIER_LABEL[exam.tier]}に切り替えると、これから使う分は${TIER_LABEL[exam.tier]}の料金になります。`}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -395,7 +417,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
               {balance === null ? "…" : yen(balance)}
             </p>
             <p className="text-base text-[var(--text)]">
-              検査1回の料金は、標準 {yen(TIER_PRICE_YEN.standard)}・高精度 {yen(PRO_PRICE_YEN)}です。あと、標準なら{proExamsLeft(balance, "standard")}回、高精度なら{proExamsLeft(balance)}回できます。
+              料金は、標準が解析 {yen(STEP_PRICE_YEN.standard.analysis)}・レポートの文章 {yen(STEP_PRICE_YEN.standard.report)}、高精度が解析 {yen(STEP_PRICE_YEN.pro.analysis)}・レポートの文章 {yen(STEP_PRICE_YEN.pro.report)}です。解析だけなら、あと標準で{proExamsLeft(balance, "standard")}回、高精度で{proExamsLeft(balance)}回できます。
             </p>
             {charging ? (
               <ChargePanel onClose={() => setCharging(false)} />
@@ -466,8 +488,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
                     {admin && <td className="px-3 py-2">{salonName.get(e.salonId) ?? e.salonId}</td>}
                     <td className="px-3 py-2">
                       {ENTRY_LABEL[e.type] ?? e.type}
-                      {(e.kind || e.tier) &&
-                        `（${[e.kind ? KIND_LABEL[e.kind] : null, e.tier ? TIER_LABEL[e.tier] : null].filter(Boolean).join("・")}）`}
+                      {entryDetail(e)}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-bold" style={e.amount < 0 ? undefined : { color: "#1D5FA8" }}>
                       {e.amount > 0 ? "+" : ""}

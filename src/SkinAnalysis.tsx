@@ -84,7 +84,7 @@ export function AnalysisStep({
   onAi,
   exam,
 }: {
-  /** 検査1回分のAIの支払い（親が持つ。レポートのコメントでも同じ支払いを使う）。 */
+  /** AIの支払い（親が持つ。解析とレポートのコメントで別々に引く）。 */
   exam: AiExam;
   /** AIによる解析への同意があるか（無いときは、画像を外へ送らない）。 */
   aiAllowed: boolean;
@@ -144,10 +144,10 @@ export function AnalysisStep({
   const runAi = async () => {
     if (!aiAllowed || aiState.running) return;
     setAiState({ running: true, note: null, error: null });
-    // 高精度（クレジットを使う）のときは、先に検査1回分を引く。足りなければここで止める。
+    // 高精度（クレジットを使う）のときは、先に解析の分を引く。足りなければここで止める。
     let proExamId: string | null = null;
     try {
-      proExamId = await exam.ensure();
+      proExamId = await exam.ensure("analysis");
     } catch (e) {
       setAiState({ running: false, note: null, error: describeFirebaseError(e) });
       return;
@@ -276,7 +276,7 @@ export function AnalysisStep({
                   ? "AIが解析しています…"
                   : aiDoneAll && !canUpgrade
                     ? "AI解析が済みました"
-                    : aiButtonLabel(exam, canUpgrade ? "AIで解析し直す" : "AI解析をする")}
+                    : aiButtonLabel(exam, canUpgrade ? "AIで解析し直す" : "AI解析をする", "analysis")}
               </button>
               {!aiAllowed && <p data-testid="ai-blocked">{aiBlockedText}</p>}
               {aiState.note && <p>{aiState.note}</p>}

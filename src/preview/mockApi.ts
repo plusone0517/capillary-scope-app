@@ -2,6 +2,7 @@
 // 本番ビルドには含まれない。ログインや Firebase なしで全画面を開き、
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
+import { STEP_LABEL, STEP_PRICE_YEN } from "../credit";
 import type { AuditLogRecord } from "../auditLog";
 import { getAccess } from "../access";
 import { summarizeVisits, type VisitEvent } from "../visits";
@@ -144,7 +145,10 @@ const customers: CustomerRecord[] = [
   { id: "p-4", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1990-07-30", sex: "female", memberNumber: "RM-10000004", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [], deliveries: [] },
 ];
 
-const mockExams: Record<string, { price: number; kind: import("../credit").ProKind; tier: import("../credit").AiTier }> = {};
+const mockExams: Record<
+  string,
+  { price: number; kind: import("../credit").ProKind; tier: import("../credit").AiTier; step: import("../credit").AiStep }
+> = {};
 type MockCredit = { balances: Record<string, number>; entries: import("../credit").CreditEntry[] };
 const MOCK_CREDIT_KEY = "preview-credit";
 function mockCredit(): MockCredit {
@@ -163,6 +167,7 @@ function mockCreditApply(
   kind: import("../credit").ProKind | null,
   note = "",
   tier: import("../credit").AiTier | null = null,
+  step: import("../credit").AiStep | null = null,
 ): number {
   const c = mockCredit();
   const after = (c.balances[salonId] ?? 0) + amount;
@@ -177,6 +182,7 @@ function mockCreditApply(
     byName: "確認用スタッフ",
     kind,
     tier,
+    step,
     note,
   });
   try {
@@ -504,20 +510,20 @@ export const api: typeof RealApi = {
   // 確認用：本番と同じく、ふだんは決済の準備前（標準は無料）。sessionStorage に preview-credit-on を入れると運用中のふるまいになる。
   async getCreditConfig() {
     await wait(50);
-    return { live: Boolean(sessionStorage.getItem("preview-credit-on")), prices: { standard: 30, pro: 150 } };
+    return { live: Boolean(sessionStorage.getItem("preview-credit-on")), stepPrices: STEP_PRICE_YEN };
   },
   async startProExam(args) {
     await wait(200);
     const salonId = getAccess().salonId;
     if (!salonId) throw new Error("サロンに入っていないアカウントでは、クレジットを使えません。");
-    const price = args.tier === "standard" ? 30 : 150;
+    const price = STEP_PRICE_YEN[args.tier][args.step];
     const now = mockCredit().balances[salonId] ?? 0;
     if (now < price) {
-      throw new Error(`クレジットが足りません（残り${now.toLocaleString()}円、${args.tier === "pro" ? "高精度" : "標準"}の解析は検査1回${price}円）。チャージしてください。`);
+      throw new Error(`クレジットが足りません（残り${now.toLocaleString()}円、${args.tier === "pro" ? "高精度" : "標準"}の${STEP_LABEL[args.step]}は${price}円）。チャージしてください。`);
     }
-    const balance = mockCreditApply(salonId, "use", -price, args.kind, "", args.tier);
+    const balance = mockCreditApply(salonId, "use", -price, args.kind, "", args.tier, args.step);
     const id = `pro-${Date.now()}`;
-    mockExams[id] = { price, kind: args.kind, tier: args.tier };
+    mockExams[id] = { price, kind: args.kind, tier: args.tier, step: args.step };
     return { proExamId: id, balance };
   },
   async refundProExam(args) {
@@ -526,7 +532,7 @@ export const api: typeof RealApi = {
     const ex = mockExams[args.proExamId];
     if (!salonId || !ex) return { refunded: false };
     delete mockExams[args.proExamId];
-    mockCreditApply(salonId, "refund", ex.price, ex.kind, "解析できなかったため戻しました", ex.tier);
+    mockCreditApply(salonId, "refund", ex.price, ex.kind, "AIが動かなかったため戻しました", ex.tier, ex.step);
     return { refunded: true };
   },
   async getMyAccess() {

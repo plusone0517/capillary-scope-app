@@ -96,7 +96,7 @@ import {
 } from "./consent";
 import type { AuditLogRecord } from "./auditLog";
 import { FOLLOW_LEVEL_LABELS, shapeGuideByCode } from "./reportGuide";
-import { isValidCharge, TIER_PRICE_YEN, type AiTier, type CreditEntry, type ProKind } from "./credit";
+import { isValidCharge, STEP_PRICE_YEN, type AiStep, type AiTier, type CreditEntry, type ProKind } from "./credit";
 import type {
   AuditAction,
   AuditLog,
@@ -1501,6 +1501,7 @@ export const api = {
           byName: typeof v.byName === "string" ? v.byName : "",
           kind: (v.kind as CreditEntry["kind"]) ?? null,
           tier: v.tier === "standard" || v.tier === "pro" ? v.tier : v.type === "use" || v.type === "refund" ? "pro" : null,
+          step: v.step === "analysis" || v.step === "report" ? v.step : null,
           note: typeof v.note === "string" ? v.note : "",
         };
       }),
@@ -1519,19 +1520,22 @@ export const api = {
   },
 
   /** クレジットの運用が始まっているか（カード決済の準備ができているか）と、料金。準備前は live: false（標準は無料）。 */
-  async getCreditConfig(): Promise<{ live: boolean; prices: Record<AiTier, number> }> {
-    const fn = httpsCallable<void, { live: boolean; prices: Record<AiTier, number> }>(functions, "getCreditConfig");
+  async getCreditConfig(): Promise<{ live: boolean; stepPrices: Record<AiTier, Record<AiStep, number>> }> {
+    const fn = httpsCallable<void, { live: boolean; stepPrices?: Record<AiTier, Record<AiStep, number>> }>(
+      functions,
+      "getCreditConfig",
+    );
     const res = await fn();
-    return { live: Boolean(res.data?.live), prices: res.data?.prices ?? TIER_PRICE_YEN };
+    return { live: Boolean(res.data?.live), stepPrices: res.data?.stepPrices ?? STEP_PRICE_YEN };
   },
 
-  /** 検査1回分のクレジットを引いて、引換券をもらう（標準 or 高精度）。 */
-  async startProExam(args: { kind: ProKind; tier: AiTier }): Promise<{ proExamId: string; balance: number }> {
-    const fn = httpsCallable<{ kind: ProKind; tier: AiTier }, { proExamId: string; balance: number; price: number }>(
-      functions,
-      "startProExam",
-    );
-    const res = await fn({ kind: args.kind, tier: args.tier });
+  /** 解析かレポートの文章の分のクレジットを引いて、引換券をもらう（標準 or 高精度）。 */
+  async startProExam(args: { kind: ProKind; tier: AiTier; step: AiStep }): Promise<{ proExamId: string; balance: number }> {
+    const fn = httpsCallable<
+      { kind: ProKind; tier: AiTier; step: AiStep },
+      { proExamId: string; balance: number; price: number }
+    >(functions, "startProExam");
+    const res = await fn({ kind: args.kind, tier: args.tier, step: args.step });
     return { proExamId: res.data.proExamId, balance: res.data.balance };
   },
 

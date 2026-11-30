@@ -193,10 +193,10 @@ export function SimpleNewScreen({
       return;
     }
 
-    // 高精度（クレジットを使う）のときは、先に検査1回分を引いて引換券をもらう。足りなければここで止める。
+    // 高精度（クレジットを使う）のときは、先に解析の分を引いて引換券をもらう。足りなければここで止める。
     let proExamId: string | null = null;
     try {
-      proExamId = await aiExam.ensure();
+      proExamId = await aiExam.ensure("analysis");
     } catch (e) {
       setAiPhase("error");
       setAiNote(describeFirebaseError(e));
@@ -270,7 +270,7 @@ export function SimpleNewScreen({
     setWriteError(null);
     let proExamId: string | null = null;
     try {
-      proExamId = await aiExam.ensure();
+      proExamId = await aiExam.ensure("report");
     } catch (e) {
       setWriteError(describeFirebaseError(e));
       setWriting(false);
@@ -483,7 +483,7 @@ export function SimpleNewScreen({
                 ? aiProgress
                   ? `AIが解析しています…（${aiProgress.done}/${aiProgress.total}枚）`
                   : "AIが解析しています…"
-                : aiButtonLabel(aiExam)}
+                : aiButtonLabel(aiExam, "AI解析をする", "analysis")}
             </button>
             {!canUseAi(consent) && (
               <p role="status" className="text-base text-[var(--text)]">
@@ -705,7 +705,7 @@ export function SimpleNewScreen({
             >
               {writing
                 ? "AIが書いています…"
-                : aiButtonLabel(aiExam, summaryText ? "AIで書き直す" : "AIでレポートの文章を書く")}
+                : aiButtonLabel(aiExam, summaryText ? "AIで書き直す" : "AIでレポートの文章を書く", "report")}
             </button>
             {selectedPatterns.length === 0 && (
               <p className="text-base text-[var(--dim)]">先に形を選ぶと、書けるようになります。</p>
