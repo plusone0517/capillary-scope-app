@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useAccessLog } from "./useAccessLog";
+import { ReportDeliveryBox } from "./ReportDelivery";
 import { api, describeFirebaseError, type SiteExamRecord } from "./api";
 import { scalpItems, skinItems } from "./examItems";
 import { formatDateTime } from "./ReportView";
@@ -64,6 +65,9 @@ export function SiteExamHistory({ customerId, subjectName }: { customerId: strin
           </li>
         ))}
       </ul>
+      {open && (
+        <ReportDeliveryBox customerId={customerId} reportKind={open.target} reportId={open.id} observedAt={open.observedAt} />
+      )}
       {open && (
         <ReportStep
           kind={open.target}

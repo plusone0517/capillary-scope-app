@@ -65,6 +65,8 @@ export interface Patient {
   address?: string | null;
   /** 顧客ごとのメモ（古い順に足していく）。サロンのスタッフには、自分のサロンのメモだけを見せる。 */
   memos?: { id: string; at: string; text: string; byUid: string; byName: string; salonId: string | null }[];
+  /** レポートをお渡しした記録（src/customer.ts の ReportDelivery）。 */
+  deliveries?: import("../customer").ReportDelivery[];
   createdBy: string; // staff uid
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -257,6 +259,8 @@ export type AuditAction =
   | "customer.update"
   | "customer.memoAdd"
   | "customer.memoDelete"
+  | "report.deliver"
+  | "report.deliveryDelete"
   | "report.view"
   | "siteExam.view"
   | "observation.create"

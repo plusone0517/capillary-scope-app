@@ -2,6 +2,7 @@
 import { SiteExamHistory } from "./SiteExamHistory";
 import { useState } from "react";
 import { useAccessLog } from "./useAccessLog";
+import { DeliveryHistory } from "./ReportDelivery";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type ObservationListItem } from "./api";
 import { CustomerForm } from "./CustomerForm";
@@ -389,6 +390,12 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
       </section>
 
       <VisitSummaryCard customerId={customer.id} observations={observations} />
+
+      <DeliveryHistory
+        customerId={customer.id}
+        deliveries={customer.deliveries}
+        onOpenCapillary={(oid) => go({ kind: "report", id: oid })}
+      />
 
       <CustomerMemos customerId={customer.id} memos={customer.memos} />
 

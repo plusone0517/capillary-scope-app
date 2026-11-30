@@ -28,6 +28,7 @@ function customer(over: Partial<CustomerRecord>): CustomerRecord {
     postalCode: null,
     address: null,
     memos: [],
+    deliveries: [],
     ...over,
   };
 }

@@ -36,6 +36,38 @@ export type CustomerRecord = {
   address: string | null;
   /** 顧客ごとのメモ（新しい順）。サロンのスタッフには、自分のサロンで書いたメモだけを渡す。 */
   memos: CustomerMemo[];
+  /** レポートをお渡しした記録（新しい順）。サロンのスタッフには、自分のサロンの記録だけを渡す。 */
+  deliveries: ReportDelivery[];
+};
+
+/** お渡しの方法（記録に残すID → 画面の言葉）。IDは記録に残る値なので変えない。 */
+export const DELIVERY_METHODS = {
+  paper: "紙で手渡し",
+  email: "PDFをメールで送った",
+  line: "LINEで送った",
+  qr: "QRコードで受け取り",
+  screen: "画面で一緒に見た",
+  other: "その他",
+} as const;
+export type DeliveryMethod = keyof typeof DELIVERY_METHODS;
+export type ReportKind = "capillary" | "skin" | "scalp";
+export const REPORT_KIND_LABEL: Record<ReportKind, string> = { capillary: "血管", skin: "肌", scalp: "頭皮" };
+
+/** レポートをお渡しした記録1件（2026-11-30、ユーザーの指示「顧客へのレポート記録も顧客管理に残したい」）。 */
+export type ReportDelivery = {
+  id: string;
+  /** お渡しした日時（ISO）。 */
+  at: string;
+  reportKind: ReportKind;
+  /** 血管は観察のID、肌・頭皮は記録（reports）のID。 */
+  reportId: string;
+  /** そのレポートの観察日（ISO）。一覧でどの回か分かるように。 */
+  observedAt: string;
+  method: DeliveryMethod;
+  note: string;
+  byUid: string;
+  byName: string;
+  salonId: string | null;
 };
 
 /** 顧客ごとのメモ1件（施術の内容・会話など）。 */

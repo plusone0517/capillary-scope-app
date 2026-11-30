@@ -82,6 +82,10 @@ import {
   type CustomerInput,
   type CustomerMemo,
   type CustomerRecord,
+  DELIVERY_METHODS,
+  type DeliveryMethod,
+  type ReportDelivery,
+  type ReportKind,
 } from "./customer";
 import {
   CONSENT_FORM_VERSION,
@@ -786,7 +790,18 @@ function toCustomer(id: string, p: Patient): CustomerRecord {
     postalCode: p.postalCode ? p.postalCode : null,
     address: p.address ? p.address : null,
     memos: visibleMemos(p.memos),
+    deliveries: visibleDeliveries(p.deliveries),
   };
+}
+
+/** 見せてよいお渡しの記録（新しい順）。メモと同じく、管理者は全部、ほかのスタッフは自分のサロンの記録だけ。 */
+function visibleDeliveries(list: Patient["deliveries"]): ReportDelivery[] {
+  const access = getAccess();
+  return (Array.isArray(list) ? list : [])
+    .filter((d) => d && typeof d.reportId === "string" && typeof d.at === "string")
+    .filter((d) => isAdminAccess(access) || (access.salonId !== null && d.salonId === access.salonId))
+    .map((d) => ({ ...d, note: d.note ?? "", salonId: d.salonId ?? null }))
+    .sort((x, y) => y.at.localeCompare(x.at));
 }
 
 /**
@@ -1530,6 +1545,59 @@ export const api = {
     await writeAudit("customer.memoAdd", "patient", args.id, { patientId: args.id });
     patientCache.delete(args.id);
     return { memo };
+  },
+
+  /** レポートをお渡しした記録を残す（日時・方法・お渡ししたスタッフ・サロンつき）。 */
+  async addReportDelivery(args: {
+    customerId: string;
+    reportKind: ReportKind;
+    reportId: string;
+    observedAt: string;
+    method: DeliveryMethod;
+    note?: string;
+  }): Promise<{ delivery: ReportDelivery }> {
+    if (!(args.method in DELIVERY_METHODS)) throw new Error("お渡しの方法を選んでください。");
+    const note = (args.note ?? "").trim();
+    if (note.length > 500) throw new Error("メモは500文字までです。");
+    const access = getAccess();
+    const delivery: ReportDelivery = {
+      id: `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      at: new Date().toISOString(),
+      reportKind: args.reportKind,
+      reportId: args.reportId,
+      observedAt: args.observedAt,
+      method: args.method,
+      note,
+      byUid: currentUid(),
+      byName: access.name || auth.currentUser?.displayName || auth.currentUser?.email || "",
+      salonId: access.salonId,
+    };
+    await updateDoc(doc(db, "patients", args.customerId), { deliveries: arrayUnion(delivery), updatedAt: serverTimestamp() });
+    await writeAudit("report.deliver", args.reportKind === "capillary" ? "observation" : "report", args.reportId, {
+      patientId: args.customerId,
+      detail: { method: args.method },
+    });
+    patientCache.delete(args.customerId);
+    return { delivery };
+  },
+
+  /** お渡しの記録を消す（記録した本人か管理者だけ。まちがえて残したとき用）。 */
+  async deleteReportDelivery(args: { customerId: string; deliveryId: string }): Promise<{ ok: true }> {
+    const snap = await getDoc(doc(db, "patients", args.customerId));
+    if (!snap.exists()) throw new Error("この顧客は見つかりませんでした。");
+    const list = ((snap.data() as Patient).deliveries ?? []).slice();
+    const target = list.find((d) => d.id === args.deliveryId);
+    if (!target) return { ok: true };
+    if (!isAdminAccess() && target.byUid !== currentUid()) throw new Error("お渡しの記録を消せるのは、記録した本人と管理者だけです。");
+    await updateDoc(doc(db, "patients", args.customerId), {
+      deliveries: list.filter((d) => d.id !== args.deliveryId),
+      updatedAt: serverTimestamp(),
+    });
+    await writeAudit("report.deliveryDelete", target.reportKind === "capillary" ? "observation" : "report", target.reportId, {
+      patientId: args.customerId,
+    });
+    patientCache.delete(args.customerId);
+    return { ok: true };
   },
 
   /** 顧客のメモを消す（書いた本人か管理者だけ）。 */

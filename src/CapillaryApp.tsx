@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAccessLog } from "./useAccessLog";
+import { ReportDeliveryBox } from "./ReportDelivery";
 import { CustomerDetailScreen, CustomerListScreen } from "./CustomerScreens";
 import { usePreselectedCustomer } from "./CustomerPicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1168,6 +1169,10 @@ function ReportScreen({
         <p role="alert" className="no-print text-lg font-medium text-[var(--alert)]">
           {actionError}
         </p>
+      )}
+
+      {obs.patientId && (
+        <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} />
       )}
 
       {claimNote && (
