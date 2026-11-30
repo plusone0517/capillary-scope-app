@@ -4,7 +4,7 @@
  * - サロンごとに残高を持つ（creditAccounts/{salonId}）。1クレジット＝1円。
  * - チャージは Stripe のカード決済（Checkout）。1,000円単位。カード番号はこのシステムに入らない。
  *   支払いが済むと Stripe から stripeWebhook に知らせが届き、残高を足す（同じ支払いを2回足さない）。
- * - 高精度の解析は検査1回 PRO_PRICE_YEN 円。startProExam で残高から引き、引換券（proExams/{id}）を渡す。
+ * - 解析は検査1回ごとに TIER_PRICE_YEN（標準30円・高精度150円）。startProExam で残高から引き、引換券（proExams/{id}）を渡す。
  *   画像の解析（analyzeImagePatterns / analyzeSiteImage）は、引換券があるときだけ上位のモデルで動く。
  *   1枚も解析できなかった回は refundProExam で戻す。
  * - 残高・明細・引換券は、Functions だけが書く（ルールで画面からの書き込みを止めてある）。
@@ -18,23 +18,28 @@ import Stripe from "stripe";
 
 const REGION = "asia-northeast1";
 
-/** 高精度の解析1回（検査1回）の値段（円＝クレジット）。 */
-export const PRO_PRICE_YEN = 200;
+/**
+ * 検査1回の値段（円＝クレジット）。2026-11-30、ユーザーの指示で2段に（標準＝luna 30円、高精度＝sol 150円）。
+ * 検査1回分で、その検査の画像の解析とレポートの文章の下書きまでを使える。
+ */
+export type AiTier = "standard" | "pro";
+export const TIER_PRICE_YEN: Record<AiTier, number> = { standard: 30, pro: 150 };
 /** チャージできる額（円）。1,000円単位。 */
 export const CHARGE_STEP_YEN = 1000;
 export const CHARGE_MIN_YEN = 1000;
 export const CHARGE_MAX_YEN = 100000;
-/** 高精度の引換券が使える時間（ミリ秒）と、解析できる画像の数（撮り直し・送り直しの分を含む）。 */
-const PRO_EXAM_TTL_MS = 30 * 60 * 1000;
-const PRO_EXAM_MAX_CALLS: Record<ProKind, number> = { capillary: 7, skin: 5, scalp: 5 };
+/** 引換券が使える時間（ミリ秒）と、使える回数（画像の解析＋レポートの下書き。送り直しの分を含む）。 */
+const PRO_EXAM_TTL_MS = 60 * 60 * 1000;
+const PRO_EXAM_MAX_CALLS: Record<ProKind, number> = { capillary: 10, skin: 8, scalp: 8 };
 
 export type ProKind = "capillary" | "skin" | "scalp";
 
-/** 高精度で使うモデルと考える深さ（環境変数で変えられる）。 */
-export function proModel(): { model: string; effort: string } {
+/** 高精度で使うモデルと考える深さ（環境変数で変えられる）。文章の下書きは、少し深く考えさせる。 */
+export function proModel(): { model: string; effort: string; textEffort: string } {
   return {
     model: process.env.OPENAI_PRO_MODEL || "gpt-6.2-sol",
     effort: process.env.OPENAI_PRO_EFFORT || "low",
+    textEffort: process.env.OPENAI_PRO_TEXT_EFFORT || "medium",
   };
 }
 
@@ -77,6 +82,20 @@ function requireSalon(m: Member): string {
   }
   return m.salonId;
 }
+
+/** カード決済の準備ができているか（＝クレジットの運用を始めているか）。 */
+function creditLive(): boolean {
+  return secretValue(stripeSecretKey) !== "";
+}
+
+/** 画面が料金と、クレジットの運用が始まっているかを知るため。 */
+export const getCreditConfig = onCall<void, Promise<{ live: boolean; prices: Record<AiTier, number> }>>(
+  { region: REGION, secrets: [stripeSecretKey] },
+  async (request) => {
+    await loadMember(request.auth?.uid);
+    return { live: creditLive(), prices: TIER_PRICE_YEN };
+  },
+);
 
 /* ---------------- チャージ（カード決済の画面を開く） ---------------- */
 
@@ -205,7 +224,10 @@ export const stripeWebhook = onRequest(
 
 /* ---------------- 高精度の解析（引換券） ---------------- */
 
-export const startProExam = onCall<{ kind: ProKind }, Promise<{ proExamId: string; balance: number; price: number }>>(
+export const startProExam = onCall<
+  { kind: ProKind; tier?: AiTier },
+  Promise<{ proExamId: string; balance: number; price: number; tier: AiTier }>
+>(
   { region: REGION },
   async (request) => {
     const m = await loadMember(request.auth?.uid);
@@ -214,6 +236,8 @@ export const startProExam = onCall<{ kind: ProKind }, Promise<{ proExamId: strin
     if (kind !== "capillary" && kind !== "skin" && kind !== "scalp") {
       throw new HttpsError("invalid-argument", "検査の種類が必要です。");
     }
+    const tier: AiTier = request.data?.tier === "standard" ? "standard" : "pro";
+    const price = TIER_PRICE_YEN[tier];
     const db = getFirestore();
     const accountRef = db.doc(`creditAccounts/${salonId}`);
     const examRef = db.collection("proExams").doc();
@@ -221,19 +245,20 @@ export const startProExam = onCall<{ kind: ProKind }, Promise<{ proExamId: strin
     const balance = await db.runTransaction(async (tx) => {
       const account = await tx.get(accountRef);
       const now = (account.data()?.balance as number | undefined) ?? 0;
-      if (now < PRO_PRICE_YEN) {
+      if (now < price) {
         throw new HttpsError(
           "resource-exhausted",
-          `クレジットが足りません（残り${now.toLocaleString()}円、高精度の解析は1回${PRO_PRICE_YEN}円）。チャージしてください。`,
+          `クレジットが足りません（残り${now.toLocaleString()}円、${tier === "pro" ? "高精度" : "標準"}の解析は検査1回${price}円）。チャージしてください。`,
         );
       }
-      const after = now - PRO_PRICE_YEN;
+      const after = now - price;
       tx.set(accountRef, { balance: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       tx.set(examRef, {
         salonId,
         uid: m.uid,
         kind,
-        price: PRO_PRICE_YEN,
+        tier,
+        price,
         createdAt: Date.now(),
         expiresAt: Date.now() + PRO_EXAM_TTL_MS,
         calls: 0,
@@ -245,44 +270,61 @@ export const startProExam = onCall<{ kind: ProKind }, Promise<{ proExamId: strin
       tx.set(ledgerRef, {
         salonId,
         type: "use",
-        amount: -PRO_PRICE_YEN,
+        amount: -price,
         balanceAfter: after,
         at: FieldValue.serverTimestamp(),
         byUid: m.uid,
         byName: m.name,
         kind,
+        tier,
         proExamId: examRef.id,
-        model: proModel().model,
+        model: tier === "pro" ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna",
       });
       return after;
     });
-    return { proExamId: examRef.id, balance, price: PRO_PRICE_YEN };
+    return { proExamId: examRef.id, balance, price, tier };
   },
 );
 
 /**
- * 解析の前に呼ぶ。引換券が使えるなら、使った回数を1つ増やして上位のモデルを返す。
- * 引換券が無いときは null（ふつうの解析）。使えない引換券はエラー（勝手にふつうの解析にしない）。
+ * 解析・下書きの前に呼ぶ。引換券が使えるなら、使った回数を1つ増やして、その料金の段（標準／高精度）を返す。
+ * 引換券が無いとき：クレジットの運用前（カード決済の準備前）は null（無料の標準）。運用が始まっていたらエラー。
+ * 使えない引換券はエラー（勝手にほかの段にしない）。
+ * 呼び出し元の関数には secrets に stripeSecretKey を渡しておくこと（運用中かの判定に使う）。
  */
-export async function takeProCall(uid: string | undefined, proExamId: unknown, kind: ProKind): Promise<{ id: string } | null> {
-  if (proExamId === undefined || proExamId === null || proExamId === "") return null;
+export async function takeProCall(
+  uid: string | undefined,
+  proExamId: unknown,
+  kind: ProKind,
+): Promise<{ id: string; tier: AiTier } | null> {
+  if (proExamId === undefined || proExamId === null || proExamId === "") {
+    if (creditLive()) {
+      throw new HttpsError(
+        "failed-precondition",
+        "AI解析にはクレジットが必要です。標準か高精度を選んで、もう一度お試しください。",
+      );
+    }
+    return null;
+  }
   if (typeof proExamId !== "string" || !uid) throw new HttpsError("invalid-argument", "高精度の引換券が正しくありません。");
   const ref = getFirestore().doc(`proExams/${proExamId}`);
+  let tier: AiTier = "pro";
   await getFirestore().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const d = snap.data();
     if (!snap.exists || !d || d.uid !== uid) throw new HttpsError("permission-denied", "高精度の引換券が正しくありません。");
     if (d.kind !== kind) throw new HttpsError("invalid-argument", "この検査の引換券ではありません。");
     if (d.refunded) throw new HttpsError("failed-precondition", "この高精度の解析は、取り消し済みです。");
-    if (Date.now() > d.expiresAt) throw new HttpsError("deadline-exceeded", "高精度の解析の時間（30分）が過ぎました。もう一度始めてください。");
+    if (Date.now() > d.expiresAt) throw new HttpsError("deadline-exceeded", "この検査のAIの時間（1時間）が過ぎました。もう一度始めてください。");
     if (d.calls >= d.maxCalls) throw new HttpsError("resource-exhausted", "この検査で高精度に解析できる枚数を超えました。");
+    tier = d.tier === "standard" ? "standard" : "pro";
     tx.update(ref, { calls: FieldValue.increment(1) });
   });
-  return { id: proExamId };
+  return { id: proExamId, tier };
 }
 
 /** 1枚でも解析できたら、その回は使ったことにする（取り消しで戻さない）。 */
-export async function markProSuccess(pro: { id: string } | null): Promise<void> {
+export async function markProSuccess(pro: { id: string; tier?: AiTier } | null): Promise<void> {
   if (!pro) return;
   await getFirestore().doc(`proExams/${pro.id}`).update({ succeeded: true }).catch(() => undefined);
 }

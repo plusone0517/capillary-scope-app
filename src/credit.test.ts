@@ -12,10 +12,11 @@ describe("クレジット", () => {
     expect(isValidCharge(101000)).toBe(false);
     expect(isValidCharge(1000.5)).toBe(false);
   });
-  it("残高で高精度の解析が何回できるか（1回200円）", () => {
-    expect(proExamsLeft(1000)).toBe(5);
-    expect(proExamsLeft(199)).toBe(0);
-    expect(proExamsLeft(null)).toBe(0);
+  it("残高で何回できるか（標準30円・高精度150円）", () => {
+    expect(proExamsLeft(1000)).toBe(6);
+    expect(proExamsLeft(1000, "standard")).toBe(33);
+    expect(proExamsLeft(149)).toBe(0);
+    expect(proExamsLeft(null, "standard")).toBe(0);
   });
   it("円の書き方", () => {
     expect(yen(12000)).toBe("12,000円");

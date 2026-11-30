@@ -144,6 +144,7 @@ const customers: CustomerRecord[] = [
   { id: "p-4", displayName: "山田 花子", nameKana: "やまだ はなこ", birthDate: "1990-07-30", sex: "female", memberNumber: "RM-10000004", localCode: null, note: null, phone: null, email: null, postalCode: null, address: null, memos: [], deliveries: [] },
 ];
 
+const mockExams: Record<string, { price: number; kind: import("../credit").ProKind; tier: import("../credit").AiTier }> = {};
 type MockCredit = { balances: Record<string, number>; entries: import("../credit").CreditEntry[] };
 const MOCK_CREDIT_KEY = "preview-credit";
 function mockCredit(): MockCredit {
@@ -161,6 +162,7 @@ function mockCreditApply(
   amount: number,
   kind: import("../credit").ProKind | null,
   note = "",
+  tier: import("../credit").AiTier | null = null,
 ): number {
   const c = mockCredit();
   const after = (c.balances[salonId] ?? 0) + amount;
@@ -174,6 +176,7 @@ function mockCreditApply(
     at: new Date().toISOString(),
     byName: "確認用スタッフ",
     kind,
+    tier,
     note,
   });
   try {
@@ -498,19 +501,32 @@ export const api: typeof RealApi = {
     mockCreditApply(salonId, "charge", args.amountYen, null);
     return { configured: true, url: `${window.location.pathname}${window.location.search ? window.location.search + "&" : "?"}credit=success` };
   },
+  // 確認用：本番と同じく、ふだんは決済の準備前（標準は無料）。sessionStorage に preview-credit-on を入れると運用中のふるまいになる。
+  async getCreditConfig() {
+    await wait(50);
+    return { live: Boolean(sessionStorage.getItem("preview-credit-on")), prices: { standard: 30, pro: 150 } };
+  },
   async startProExam(args) {
     await wait(200);
     const salonId = getAccess().salonId;
     if (!salonId) throw new Error("サロンに入っていないアカウントでは、クレジットを使えません。");
+    const price = args.tier === "standard" ? 30 : 150;
     const now = mockCredit().balances[salonId] ?? 0;
-    if (now < 200) throw new Error(`クレジットが足りません（残り${now.toLocaleString()}円、高精度の解析は1回200円）。チャージしてください。`);
-    const balance = mockCreditApply(salonId, "use", -200, args.kind);
-    return { proExamId: `pro-${Date.now()}`, balance };
+    if (now < price) {
+      throw new Error(`クレジットが足りません（残り${now.toLocaleString()}円、${args.tier === "pro" ? "高精度" : "標準"}の解析は検査1回${price}円）。チャージしてください。`);
+    }
+    const balance = mockCreditApply(salonId, "use", -price, args.kind, "", args.tier);
+    const id = `pro-${Date.now()}`;
+    mockExams[id] = { price, kind: args.kind, tier: args.tier };
+    return { proExamId: id, balance };
   },
-  async refundProExam() {
+  async refundProExam(args) {
     await wait(150);
     const salonId = getAccess().salonId;
-    if (salonId) mockCreditApply(salonId, "refund", 200, null, "解析できなかったため戻しました");
+    const ex = mockExams[args.proExamId];
+    if (!salonId || !ex) return { refunded: false };
+    delete mockExams[args.proExamId];
+    mockCreditApply(salonId, "refund", ex.price, ex.kind, "解析できなかったため戻しました", ex.tier);
     return { refunded: true };
   },
   async getMyAccess() {

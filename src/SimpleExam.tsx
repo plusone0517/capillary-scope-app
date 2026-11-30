@@ -31,8 +31,7 @@ import {
 } from "./consent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type AiPatternCandidate } from "./api";
-import { ProModeToggle, useProRun } from "./ProMode";
-import { PRO_PRICE_YEN } from "./credit";
+import { AiTierSelector, aiButtonLabel, useAiExam } from "./ProMode";
 import {
   CaptureControls,
   CaptureIntro,
@@ -129,7 +128,10 @@ export function SimpleNewScreen({
 
   /* ================= AI解析 ================= */
 
-  const pro = useProRun("capillary");
+  const aiExam = useAiExam("capillary");
+  // レポートの文章（AIの下書きを、スタッフが直せる）。保存すると「所見のまとめ」「アドバイス」に載る。
+  const [summaryText, setSummaryText] = useState("");
+  const [adviceText, setAdviceText] = useState("");
   const [aiPhase, setAiPhase] = useState<
     "idle" | "working" | "done" | "not-configured" | "error"
   >("idle");
@@ -194,7 +196,7 @@ export function SimpleNewScreen({
     // 高精度（クレジットを使う）のときは、先に検査1回分を引いて引換券をもらう。足りなければここで止める。
     let proExamId: string | null = null;
     try {
-      proExamId = await pro.begin();
+      proExamId = await aiExam.ensure();
     } catch (e) {
       setAiPhase("error");
       setAiNote(describeFirebaseError(e));
@@ -214,7 +216,7 @@ export function SimpleNewScreen({
           proExamId,
         });
         if (!res.configured) {
-          await pro.finish(proExamId, false);
+          await aiExam.release(proExamId, false);
           setAiPhase("not-configured");
           setAiProgress(null);
           return;
@@ -231,7 +233,8 @@ export function SimpleNewScreen({
     }
     setAiProgress(null);
     // 1枚も解析できなかった高精度の回は、クレジットを戻す。
-    await pro.finish(proExamId, perImage.length > 0);
+    await aiExam.release(proExamId, perImage.length > 0);
+    if (perImage.length > 0) aiExam.setAnalyzedTier(aiExam.effectiveTier);
 
     if (perImage.length === 0) {
       setAiPhase("error");
@@ -255,6 +258,56 @@ export function SimpleNewScreen({
       );
     }
     setAiPhase("done");
+  };
+
+  /* ================= レポートの文章（AIの下書き） ================= */
+
+  const [writing, setWriting] = useState(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const writeReport = async () => {
+    if (writing || !canUseAi(consent)) return;
+    setWriting(true);
+    setWriteError(null);
+    let proExamId: string | null = null;
+    try {
+      proExamId = await aiExam.ensure();
+    } catch (e) {
+      setWriteError(describeFirebaseError(e));
+      setWriting(false);
+      return;
+    }
+    try {
+      const flags = flagsFromPatterns(selectedPatterns);
+      const res = await api.draftReportText({
+        finger: "left_ring",
+        densityPerMm:
+          summarizeFields(
+            images.map((img) => img.previewUrl),
+            fieldCounts,
+          ).meanDensity ?? null,
+        flow: null,
+        color: null,
+        patterns: selectedPatterns,
+        flagGiant: flags.flagGiant,
+        flagHemorrhage: flags.flagHemorrhage,
+        flagLoss: flags.flagLoss,
+        flagRamified: flags.flagRamified,
+        changeVsPrev: null,
+        proExamId,
+      });
+      await aiExam.release(proExamId, res.configured);
+      if (!res.configured) {
+        setWriteError("AIはまだ設定されていません。");
+      } else {
+        setSummaryText(res.summary);
+        setAdviceText(res.advice);
+      }
+    } catch (e) {
+      await aiExam.release(proExamId, false);
+      setWriteError(describeFirebaseError(e));
+    } finally {
+      setWriting(false);
+    }
   };
 
   /* ================= 保存 ================= */
@@ -286,6 +339,8 @@ export function SimpleNewScreen({
         ...flagsFromPatterns(selectedPatterns),
         patterns: selectedPatterns,
         patternReview: aiPatterns ? patternReviewOf(aiPatterns, selectedPatterns) : undefined,
+        summaryNote: summaryText.trim() || undefined,
+        adviceMemo: adviceText.trim() || undefined,
         referralGiven: false,
         images: images.map((img) => ({
           dataBase64: img.dataBase64,
@@ -415,7 +470,7 @@ export function SimpleNewScreen({
             <p className="text-base leading-relaxed text-[var(--dim)]">
               動画と画像から28種の形を判定し、選択に入れます。画像と見比べて、違うところだけ直してください。
             </p>
-            <ProModeToggle on={pro.on} onChange={pro.setOn} disabled={aiPhase === "working"} />
+            <AiTierSelector exam={aiExam} disabled={aiPhase === "working"} />
             <button
               type="button"
               disabled={
@@ -428,9 +483,7 @@ export function SimpleNewScreen({
                 ? aiProgress
                   ? `AIが解析しています…（${aiProgress.done}/${aiProgress.total}枚）`
                   : "AIが解析しています…"
-                : pro.on
-                  ? `高精度でAI解析をする（${PRO_PRICE_YEN}円）`
-                  : "AI解析をする"}
+                : aiButtonLabel(aiExam)}
             </button>
             {!canUseAi(consent) && (
               <p role="status" className="text-base text-[var(--text)]">
@@ -631,6 +684,57 @@ export function SimpleNewScreen({
               value={fieldCounts}
               onChange={setFieldCounts}
             />
+          </section>
+          <section aria-label="レポートの文章" data-testid="report-text" className="order-5 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-[var(--text)]">4. レポートの文章（任意）</h2>
+            <p className="text-base text-[var(--dim)]">
+              選んだ形と本数から、AIが「所見のまとめ」と「アドバイス」の下書きを書きます。直してから保存してください。書かなくても、レポートには「今回の目安」が出ます。
+            </p>
+            {aiExam.live && (
+              <p className="text-base text-[var(--text)]" data-testid="report-text-tier">
+                料金の段：<strong>{aiExam.tier === "pro" ? "高精度" : "標準"}</strong>（上の「2. AI解析」で選べます）
+                {aiExam.effectiveTier === "pro" && "。上位のAIが、この方の結果をくわしく読み解いて書きます。"}
+              </p>
+            )}
+            <button
+              type="button"
+              data-testid="draft-run"
+              disabled={!canUseAi(consent) || writing || selectedPatterns.length === 0}
+              onClick={() => void writeReport()}
+              className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
+            >
+              {writing
+                ? "AIが書いています…"
+                : aiButtonLabel(aiExam, summaryText ? "AIで書き直す" : "AIでレポートの文章を書く")}
+            </button>
+            {selectedPatterns.length === 0 && (
+              <p className="text-base text-[var(--dim)]">先に形を選ぶと、書けるようになります。</p>
+            )}
+            {writeError && (
+              <p role="alert" className="text-lg font-medium text-[var(--alert)]">
+                {writeError}
+              </p>
+            )}
+            <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
+              所見のまとめ（直せます）
+              <textarea
+                aria-label="所見のまとめ"
+                value={summaryText}
+                onChange={(e) => setSummaryText(e.target.value)}
+                rows={6}
+                className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-lg text-[var(--text)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
+              アドバイス（直せます）
+              <textarea
+                aria-label="アドバイス"
+                value={adviceText}
+                onChange={(e) => setAdviceText(e.target.value)}
+                rows={5}
+                className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-lg text-[var(--text)]"
+              />
+            </label>
           </section>
           {error && (
             <p role="alert" className="order-6 text-lg font-medium text-[var(--alert)]">

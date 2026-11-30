@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAccessLog } from "./useAccessLog";
 import { ReportDeliveryBox } from "./ReportDelivery";
-import { CreditReturnNotice } from "./ProMode";
+import { AiTierSelector, aiButtonLabel, CreditReturnNotice, useAiExam, withAiExam } from "./ProMode";
 import { CustomerDetailScreen, CustomerListScreen } from "./CustomerScreens";
 import { usePreselectedCustomer } from "./CustomerPicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -841,6 +841,7 @@ function NewScreen({
 }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FindingsState>(() => emptyFindings(nowLocalInput()));
+  const aiExam = useAiExam("capillary");
   usePreselectedCustomer(customerId, (customer) =>
     setForm((f) => ({
       ...f,
@@ -966,16 +967,21 @@ function NewScreen({
               aiImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
               }
-              onAskAi={async () => {
-                // 対象は編集中のドラフトの主画像1枚。画像だけを送る。
-                const img = images[primaryIndex] ?? images[0];
-                if (!img) throw new Error("画像がありません。");
-                return api.analyzeImagePatterns({
-                  image: { dataBase64: img.dataBase64, mimeType: img.mimeType },
-                });
-              }}
-              onDraftReport={async () =>
-                api.draftReportText(draftArgsFromForm(form))
+              aiTierSlot={<AiTierSelector exam={aiExam} />}
+              aiLabel={(base) => aiButtonLabel(aiExam, base)}
+              onAskAi={() =>
+                withAiExam(aiExam, async (proExamId) => {
+                  // 対象は編集中のドラフトの主画像1枚。画像だけを送る。
+                  const img = images[primaryIndex] ?? images[0];
+                  if (!img) throw new Error("画像がありません。");
+                  return api.analyzeImagePatterns({
+                    image: { dataBase64: img.dataBase64, mimeType: img.mimeType },
+                    proExamId,
+                  });
+                })
+              }
+              onDraftReport={() =>
+                withAiExam(aiExam, (proExamId) => api.draftReportText({ ...draftArgsFromForm(form), proExamId }))
               }
             />
           </div>
@@ -1271,6 +1277,7 @@ function EditScreen({
   });
   const obs = detail.data?.observation ?? null;
   const [form, setForm] = useState<FindingsState | null>(null);
+  const aiExam = useAiExam("capillary");
   const [error, setError] = useState<string | null>(null);
   const initializedFor = useRef<string | null>(null);
   const addFileRef = useRef<HTMLInputElement | null>(null);
@@ -1562,17 +1569,21 @@ function EditScreen({
                 (obs.images.find((img) => img.isPrimary) ?? obs.images[0])
                   ?.url ?? null
               }
-              onAskAi={async () => {
-                // 対象は保存済みの主画像1枚（id = Storage パス）。
-                // Storage から読み出して base64 化し、画像だけを送る。
-                const primary =
-                  obs.images.find((img) => img.isPrimary) ?? obs.images[0];
-                if (!primary) throw new Error("画像がありません。");
-                const image = await api.fetchStoredImageInput(primary.id);
-                return api.analyzeImagePatterns({ image });
-              }}
-              onDraftReport={async () =>
-                api.draftReportText(draftArgsFromForm(form))
+              aiTierSlot={<AiTierSelector exam={aiExam} />}
+              aiLabel={(base) => aiButtonLabel(aiExam, base)}
+              onAskAi={() =>
+                withAiExam(aiExam, async (proExamId) => {
+                  // 対象は保存済みの主画像1枚（id = Storage パス）。
+                  // Storage から読み出して base64 化し、画像だけを送る。
+                  const primary =
+                    obs.images.find((img) => img.isPrimary) ?? obs.images[0];
+                  if (!primary) throw new Error("画像がありません。");
+                  const image = await api.fetchStoredImageInput(primary.id);
+                  return api.analyzeImagePatterns({ image, proExamId });
+                })
+              }
+              onDraftReport={() =>
+                withAiExam(aiExam, (proExamId) => api.draftReportText({ ...draftArgsFromForm(form), proExamId }))
               }
             />
           </div>

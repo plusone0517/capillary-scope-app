@@ -95,7 +95,8 @@ import {
   type ConsentState,
 } from "./consent";
 import type { AuditLogRecord } from "./auditLog";
-import { isValidCharge, type CreditEntry, type ProKind } from "./credit";
+import { FOLLOW_LEVEL_LABELS, shapeGuideByCode } from "./reportGuide";
+import { isValidCharge, TIER_PRICE_YEN, type AiTier, type CreditEntry, type ProKind } from "./credit";
 import type {
   AuditAction,
   AuditLog,
@@ -1499,6 +1500,7 @@ export const api = {
           at: at?.toDate ? at.toDate().toISOString() : "",
           byName: typeof v.byName === "string" ? v.byName : "",
           kind: (v.kind as CreditEntry["kind"]) ?? null,
+          tier: v.tier === "standard" || v.tier === "pro" ? v.tier : v.type === "use" || v.type === "refund" ? "pro" : null,
           note: typeof v.note === "string" ? v.note : "",
         };
       }),
@@ -1516,10 +1518,20 @@ export const api = {
     return { configured: Boolean(res.data?.configured), url: res.data?.url ?? null };
   },
 
-  /** 高精度の解析を始める（検査1回分のクレジットを引き、引換券をもらう）。 */
-  async startProExam(args: { kind: ProKind }): Promise<{ proExamId: string; balance: number }> {
-    const fn = httpsCallable<{ kind: ProKind }, { proExamId: string; balance: number; price: number }>(functions, "startProExam");
-    const res = await fn({ kind: args.kind });
+  /** クレジットの運用が始まっているか（カード決済の準備ができているか）と、料金。準備前は live: false（標準は無料）。 */
+  async getCreditConfig(): Promise<{ live: boolean; prices: Record<AiTier, number> }> {
+    const fn = httpsCallable<void, { live: boolean; prices: Record<AiTier, number> }>(functions, "getCreditConfig");
+    const res = await fn();
+    return { live: Boolean(res.data?.live), prices: res.data?.prices ?? TIER_PRICE_YEN };
+  },
+
+  /** 検査1回分のクレジットを引いて、引換券をもらう（標準 or 高精度）。 */
+  async startProExam(args: { kind: ProKind; tier: AiTier }): Promise<{ proExamId: string; balance: number }> {
+    const fn = httpsCallable<{ kind: ProKind; tier: AiTier }, { proExamId: string; balance: number; price: number }>(
+      functions,
+      "startProExam",
+    );
+    const res = await fn({ kind: args.kind, tier: args.tier });
     return { proExamId: res.data.proExamId, balance: res.data.balance };
   },
 
@@ -2331,12 +2343,15 @@ export const api = {
     target: "skin" | "scalp";
     sites: { name: string; grades: string[]; findings: string[]; tendency: string }[];
     changes: string[];
+    /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
+    proExamId?: string | null;
   }): Promise<{ configured: boolean } & SiteComment> {
     const fn = httpsCallable<typeof args, { configured: boolean; summary: string; advice: string[] }>(
       functions,
       "draftSiteReport",
     );
-    const res = await fn(args);
+    const { proExamId, ...rest } = args;
+    const res = await fn(proExamId ? { ...rest, proExamId } : rest);
     return {
       configured: Boolean(res.data?.configured),
       summary: typeof res.data?.summary === "string" ? res.data.summary : "",
@@ -2363,6 +2378,8 @@ export const api = {
     flagLoss: boolean;
     flagRamified: boolean;
     changeVsPrev: string | null;
+    /** この検査の引換券（標準／高精度）。 */
+    proExamId?: string | null;
   }): Promise<DraftReportTextResult> {
     const flagLabels = (
       [
@@ -2387,9 +2404,15 @@ export const api = {
           why: string;
           symptoms: string;
           mibyo: string;
+          level?: string;
+          seen?: string;
+          view?: string;
+          known?: string;
+          tip?: string;
         }[];
         clinicalFlags: string[];
         changeVsPrevLabel: string | null;
+        proExamId?: string;
       },
       DraftReportTextResult
     >(functions, "draftReportText");
@@ -2405,6 +2428,8 @@ export const api = {
       patterns: args.patterns.flatMap((code) => {
         const p = capillaryPatternByCode[code];
         if (!p) return [];
+        // レポートと同じ説明（目安・見え方・この一覧での見方・研究で分かっていること・生活のヒント）も渡す。
+        const g = shapeGuideByCode[code];
         return [
           {
             code: p.code,
@@ -2413,6 +2438,15 @@ export const api = {
             why: p.why,
             symptoms: p.symptoms,
             mibyo: p.mibyo,
+            ...(g
+              ? {
+                  level: FOLLOW_LEVEL_LABELS[g.level],
+                  seen: g.seen,
+                  view: g.view,
+                  ...(g.known ? { known: g.known } : {}),
+                  tip: g.tip,
+                }
+              : {}),
           },
         ];
       }),
@@ -2420,6 +2454,7 @@ export const api = {
       changeVsPrevLabel: args.changeVsPrev
         ? (capillaryChangeLabels[args.changeVsPrev] ?? args.changeVsPrev)
         : null,
+      ...(args.proExamId ? { proExamId: args.proExamId } : {}),
     });
     return {
       configured: Boolean(res.data?.configured),

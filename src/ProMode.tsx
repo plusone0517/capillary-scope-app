@@ -1,6 +1,6 @@
 // 高精度の解析（クレジットを使う）とチャージの画面（2026-11-30、ユーザーの指示）。
-// ・ProModeToggle：AI解析のボタンの上に置く切り替え。残高と「チャージする」つき。
-// ・useProRun：解析の前にクレジットを引いて引換券をもらい、1枚も解析できなかったら戻す。
+// ・AiTierSelector：AI解析のボタンの上に置く、料金の段（標準30円・高精度150円）の選択。残高と「チャージする」つき。
+// ・useAiExam：検査1回分の支払い（解析とレポートの下書きで同じ引換券）。1つも動かなかったら戻す。
 // ・ChargePanel：1,000円単位でチャージ（カード決済は Stripe の画面。カード番号はこのシステムに入らない）。
 // ・CreditReturnNotice：カード決済の画面から戻ったときのお知らせ。
 // ・CreditPanel：管理 › クレジット（残高・明細。管理者は全サロンの残高と未使用残高の合計）。
@@ -15,10 +15,14 @@ import {
   isValidCharge,
   KIND_LABEL,
   PREPAID_NOTICE_YEN,
-  PRO_MODEL_LABEL,
   PRO_PRICE_YEN,
   proExamsLeft,
+  TIER_LABEL,
+  TIER_MODEL_LABEL,
+  TIER_NOTE,
+  TIER_PRICE_YEN,
   yen,
+  type AiTier,
   type ProKind,
 } from "./credit";
 
@@ -97,7 +101,7 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
       </label>
       <p className="text-base text-[var(--text)]" data-testid="charge-summary">
         {valid
-          ? `${yen(chosen)}をチャージします。高精度の解析が${proExamsLeft(chosen)}回分です。`
+          ? `${yen(chosen)}をチャージします。標準なら${proExamsLeft(chosen, "standard")}回、高精度なら${proExamsLeft(chosen)}回分です。`
           : "1,000円単位で、1,000円から100,000円までの額にしてください。"}
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -122,64 +126,174 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
   );
 }
 
-/* ---------------- 高精度の切り替え ---------------- */
+/* ---------------- 料金の段（標準・高精度）と、検査1回分の支払い ---------------- */
 
-export function ProModeToggle({
-  on,
-  onChange,
-  disabled,
-}: {
-  on: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
-}) {
+export function useCreditConfig() {
+  return useQuery({ queryKey: ["creditConfig"], queryFn: () => api.getCreditConfig(), staleTime: 5 * 60 * 1000 });
+}
+
+export type AiExam = ReturnType<typeof useAiExam>;
+
+/**
+ * 検査1回分のAIの支払い。解析とレポートの下書きで同じ引換券を使う（同じ検査で2回は引かない）。
+ * ・クレジットの運用前（カード決済の準備前）は、引換券なしの無料の標準で動く（ensure は null）。
+ * ・運用中は、選んだ段で初めてAIを使うときに1回分を引く。段を変えたら、もう1回分を引く。
+ * ・その回のAIが1つも成功しなかったら、release(false) で戻す（サーバーも、成功した回は戻さない）。
+ */
+export function useAiExam(kind: ProKind) {
+  const queryClient = useQueryClient();
+  const config = useCreditConfig();
+  const [tier, setTier] = useState<AiTier>("standard");
+  const [paid, setPaid] = useState<{ id: string; tier: AiTier } | null>(null);
+  // 画像の解析をどの段で済ませたか（高精度に切り替えたら、解析し直せるように）。
+  const [analyzedTier, setAnalyzedTier] = useState<AiTier | null>(null);
+  const live = Boolean(config.data?.live);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["credit"] });
+    void queryClient.invalidateQueries({ queryKey: ["creditLedger"] });
+  };
+  const price = config.data?.prices?.[tier] ?? TIER_PRICE_YEN[tier];
+  const paidForTier = Boolean(paid && paid.tier === tier);
+  return {
+    kind,
+    live,
+    ready: !config.isLoading,
+    tier,
+    setTier,
+    price,
+    paid,
+    paidForTier,
+    analyzedTier,
+    setAnalyzedTier,
+    /** この段で使う段（運用前は、無料の標準）。 */
+    effectiveTier: (live ? tier : "standard") as AiTier,
+    /** AIを使う前に呼ぶ。引換券（運用前は null）を返す。足りないときはエラー。 */
+    ensure: async (): Promise<string | null> => {
+      if (!live) return null;
+      if (paid && paid.tier === tier) return paid.id;
+      const res = await api.startProExam({ kind, tier }).catch((e: unknown) => {
+        const code = (e as { code?: string } | null)?.code ?? "";
+        if (code.includes("not-found") || code.includes("unimplemented")) {
+          throw new Error("クレジットの準備がまだ済んでいません。管理者にお伝えください。");
+        }
+        throw e;
+      });
+      setPaid({ id: res.proExamId, tier });
+      refresh();
+      return res.proExamId;
+    },
+    /** AIを使い終わったら呼ぶ。1つも成功しなかった回は戻す。 */
+    release: async (proExamId: string | null, anySucceeded: boolean): Promise<void> => {
+      if (!proExamId) return;
+      if (!anySucceeded) {
+        const res = await api.refundProExam({ proExamId }).catch(() => ({ refunded: false }));
+        if (res.refunded) setPaid((p) => (p && p.id === proExamId ? null : p));
+      }
+      refresh();
+    },
+  };
+}
+
+/**
+ * AIを1回使う（研究用の画面のように、1つのボタンで1回呼ぶとき）。
+ * 支払い（運用前は無し）→ 呼ぶ → 失敗したら（その回が1つも成功していなければ）戻す。
+ * 結果に configured: false が返ったときも、使っていないので戻す。
+ */
+export async function withAiExam<T>(exam: AiExam, run: (proExamId: string | null) => Promise<T>): Promise<T> {
+  const id = await exam.ensure();
+  try {
+    const res = await run(id);
+    const configured = (res as { configured?: boolean } | null)?.configured;
+    await exam.release(id, configured !== false);
+    return res;
+  } catch (e) {
+    await exam.release(id, false);
+    throw e;
+  }
+}
+
+/** AIの「解析をする」ボタンに出す、料金のついた言い方。 */
+export function aiButtonLabel(exam: AiExam, base = "AI解析をする"): string {
+  if (!exam.live) return base;
+  return exam.paidForTier ? `${base}（${TIER_LABEL[exam.tier]}・支払い済み）` : `${base}（${TIER_LABEL[exam.tier]}・${yen(exam.price)}）`;
+}
+
+export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: boolean }) {
   const credit = useCredit();
   const [charging, setCharging] = useState(false);
+  if (!exam.ready) return null;
+
+  if (!exam.live) {
+    return (
+      <div data-testid="ai-tier" data-live="false" className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+        <p className="text-base text-[var(--text)]">
+          <strong className="text-[var(--heading)]">標準</strong>（{TIER_MODEL_LABEL.standard}）で解析します。いまは試験運用中で、料金はかかりません。
+        </p>
+        <p className="text-sm text-[var(--dim)]">
+          高精度（{TIER_MODEL_LABEL.pro}・検査1回 {yen(TIER_PRICE_YEN.pro)}）は、カード決済の準備ができてから使えます。
+        </p>
+      </div>
+    );
+  }
+
   const balance = credit.data?.balance ?? null;
   const noSalon = credit.data && credit.data.salonId === null;
-  const short = balance !== null && balance < PRO_PRICE_YEN;
-  // 本番にクレジットの部品（ルール・Functions）がまだ入っていないと、残高を読めない。
-  const notReady = Boolean(credit.error);
-
+  const short = balance !== null && !exam.paidForTier && balance < exam.price;
   return (
-    <div data-testid="pro-mode" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-      <label className="flex items-start gap-3">
-        <input
-          type="checkbox"
-          aria-label="高精度で解析する"
-          checked={on}
-          disabled={disabled || Boolean(noSalon) || short || notReady}
-          onChange={(e) => onChange(e.target.checked)}
-          style={{ width: 24, height: 24, minHeight: 24, flexShrink: 0, marginTop: 4 }}
-        />
-        <span className="flex flex-col">
-          <span className="text-lg font-bold text-[var(--heading)]">
-            高精度で解析する（検査1回 {yen(PRO_PRICE_YEN)}）
-          </span>
-          <span className="text-sm text-[var(--dim)]">
-            上位のAI（{PRO_MODEL_LABEL}）で判定します。解析が1枚もできなかったときは、クレジットを自動で戻します。
-          </span>
-        </span>
-      </label>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-9">
+    <div data-testid="ai-tier" data-live="true" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+      <div role="radiogroup" aria-label="AIの料金" className="grid grid-cols-2 gap-2">
+        {(["standard", "pro"] as AiTier[]).map((t) => {
+          const on = exam.tier === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              data-tier={t}
+              disabled={disabled}
+              onClick={() => exam.setTier(t)}
+              className={`flex flex-col items-start gap-0.5 rounded-[var(--radius)] border-2 px-3 py-2 text-left ${
+                on ? "border-[var(--heading)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--surface)]"
+              }`}
+              style={{ minHeight: 64 }}
+            >
+              <span className="text-lg font-bold text-[var(--heading)]">
+                {TIER_LABEL[t]}　{yen(TIER_PRICE_YEN[t])}
+              </span>
+              <span className="text-sm text-[var(--dim)]">
+                {TIER_MODEL_LABEL[t]}・{TIER_NOTE[t]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-sm text-[var(--dim)]">
+        検査1回分の料金で、この検査の画像の解析とレポートの文章までAIを使えます。AIが1つも動かなかったときは、自動で戻します。
+      </p>
+      {exam.paid && (
+        <p className="text-base text-[var(--text)]" data-testid="ai-paid">
+          この検査は{TIER_LABEL[exam.paid.tier]}の分を支払い済みです。
+          {exam.paid.tier !== exam.tier && `${TIER_LABEL[exam.tier]}に切り替えると、もう1回分（${yen(exam.price)}）を使います。`}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-base text-[var(--text)]" data-testid="credit-balance">
-          {notReady
-            ? "高精度の解析の準備がまだ済んでいません"
-            : noSalon
-            ? "サロンに入っていないアカウントでは使えません"
+          {noSalon
+            ? "サロンに入っていないアカウントでは、AI解析を使えません"
             : balance === null
               ? "残高を読み込んでいます…"
-              : `残高 ${yen(balance)}（あと${proExamsLeft(balance)}回）`}
+              : `残高 ${yen(balance)}`}
         </span>
-        {short && !noSalon && !notReady && (
+        {short && !noSalon && (
           <span className="text-base font-bold" style={{ color: "#C1272D" }}>
             残高が足りません
           </span>
         )}
-        {!noSalon && !notReady && !charging && (
+        {!noSalon && !charging && (
           <button
             type="button"
-            className="min-h-10 rounded-[var(--radius)] border border-[var(--accent)] px-3 text-base font-bold text-[var(--accent-strong)]"
+            className="rounded-[var(--radius)] border border-[var(--accent)] px-3 text-base font-bold text-[var(--accent-strong)]"
             style={{ minHeight: 40 }}
             onClick={() => setCharging(true)}
           >
@@ -190,41 +304,6 @@ export function ProModeToggle({
       {charging && <ChargePanel onClose={() => setCharging(false)} />}
     </div>
   );
-}
-
-/**
- * 高精度で解析するときの手順。
- * begin()：切り替えがオフなら null。オンならクレジットを引いて引換券を返す（足りなければエラー）。
- * finish(id, ok)：1枚も解析できなかった（ok=false）ときは取り消してクレジットを戻す。
- */
-export function useProRun(kind: ProKind) {
-  const queryClient = useQueryClient();
-  const [on, setOn] = useState(false);
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["credit"] });
-    void queryClient.invalidateQueries({ queryKey: ["creditLedger"] });
-  };
-  return {
-    on,
-    setOn,
-    begin: async (): Promise<string | null> => {
-      if (!on) return null;
-      const res = await api.startProExam({ kind }).catch((e: unknown) => {
-        const code = (e as { code?: string } | null)?.code ?? "";
-        if (code.includes("not-found") || code.includes("unimplemented")) {
-          throw new Error("高精度の解析の準備がまだ済んでいません。ふつうの解析は使えます。");
-        }
-        throw e;
-      });
-      refresh();
-      return res.proExamId;
-    },
-    finish: async (proExamId: string | null, anySucceeded: boolean): Promise<void> => {
-      if (!proExamId) return;
-      if (!anySucceeded) await api.refundProExam({ proExamId }).catch(() => undefined);
-      refresh();
-    },
-  };
 }
 
 /* ---------------- カード決済の画面から戻ったとき ---------------- */
@@ -316,7 +395,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
               {balance === null ? "…" : yen(balance)}
             </p>
             <p className="text-base text-[var(--text)]">
-              高精度の解析（検査1回 {yen(PRO_PRICE_YEN)}）が、あと{proExamsLeft(balance)}回できます。
+              検査1回の料金は、標準 {yen(TIER_PRICE_YEN.standard)}・高精度 {yen(PRO_PRICE_YEN)}です。あと、標準なら{proExamsLeft(balance, "standard")}回、高精度なら{proExamsLeft(balance)}回できます。
             </p>
             {charging ? (
               <ChargePanel onClose={() => setCharging(false)} />
@@ -387,7 +466,8 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
                     {admin && <td className="px-3 py-2">{salonName.get(e.salonId) ?? e.salonId}</td>}
                     <td className="px-3 py-2">
                       {ENTRY_LABEL[e.type] ?? e.type}
-                      {e.kind && `（${KIND_LABEL[e.kind]}）`}
+                      {(e.kind || e.tier) &&
+                        `（${[e.kind ? KIND_LABEL[e.kind] : null, e.tier ? TIER_LABEL[e.tier] : null].filter(Boolean).join("・")}）`}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-bold" style={e.amount < 0 ? undefined : { color: "#1D5FA8" }}>
                       {e.amount > 0 ? "+" : ""}

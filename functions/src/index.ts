@@ -39,8 +39,9 @@ import { onCall, HttpsError} from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { createHash, randomBytes} from "node:crypto";
 import { PATTERN_SUMMARIES, PATTERN_CODE_SET } from "./patterns";
-import { markProSuccess, proModel, takeProCall } from "./credits";
-export { createCreditCheckout, refundProExam, startProExam, stripeWebhook } from "./credits";
+import { markProSuccess, proModel, stripeSecretKey, takeProCall } from "./credits";
+import { buildSuperCapillaryPrompt, buildSuperSitePrompt, SUPER_CAPILLARY_SYSTEM, SUPER_SITE_SYSTEM } from "./superPrompts";
+export { createCreditCheckout, getCreditConfig, refundProExam, startProExam, stripeWebhook } from "./credits";
 
 initializeApp();
 
@@ -339,7 +340,7 @@ export const analyzeImagePatterns = onCall<
   AnalyzeImageRequest,
   Promise<AnalyzeImageResult>
 >(
-  { region: REGION, secrets: [openAiApiKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
 
@@ -370,10 +371,11 @@ export const analyzeImagePatterns = onCall<
 
     // 高精度の引換券があるときは上位のモデル（クレジットを使う）。無いときはふつうのモデル。
     const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, "capillary");
-    const model = pro ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
+    const high = pro?.tier === "pro";
+    const model = high ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
     // 推論系モデル（gpt-5 / gpt-6 系）は Chat Completions で temperature を
     // 受け付けないため、reasoning_effort に置き換える（深さは visionSampling を参照）。
-    const sampling = pro ? { reasoning_effort: proModel().effort } : visionSampling(model);
+    const sampling = high ? { reasoning_effort: proModel().effort } : visionSampling(model);
 
     let response: Response;
     try {
@@ -575,7 +577,7 @@ export const analyzeSiteImage = onCall<
   AnalyzeSiteImageRequest,
   Promise<AnalyzeSiteImageResult>
 >(
-  { region: REGION, secrets: [openAiApiKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
 
@@ -606,8 +608,9 @@ export const analyzeSiteImage = onCall<
     if (!apiKey) return { configured: false, items: [], findings: [], tendency: "" };
 
     const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target);
-    const model = pro ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
-    const sampling = pro ? { reasoning_effort: proModel().effort } : visionSampling(model);
+    const high = pro?.tier === "pro";
+    const model = high ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
+    const sampling = high ? { reasoning_effort: proModel().effort } : visionSampling(model);
 
     let response: Response;
     try {
@@ -694,6 +697,8 @@ interface DraftSiteReportRequest {
   sites: { name: string; grades: string[]; findings: string[]; tendency: string }[];
   /** 前回から変わった項目（あれば）。「Tゾーン 毛穴の目立ち：目立つ → やや目立つ」の形。 */
   changes?: string[];
+  /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
+  proExamId?: string;
 }
 
 interface DraftSiteReportResult {
@@ -714,7 +719,7 @@ const cleanList = (raw: unknown, max: number, len: number): string[] =>
  * （画面の編集できる欄に入り、スタッフが確かめてからレポートに載る）。
  */
 export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteReportResult>>(
-  { region: REGION, secrets: [openAiApiKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
     const target = request.data?.target;
@@ -732,6 +737,8 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
       tendency: typeof site?.tendency === "string" ? site.tendency.slice(0, MAX_REASON_LENGTH) : "",
     }));
     const changes = cleanList(request.data?.changes, 12, 100);
+    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target);
+    const high = pro?.tier === "pro";
 
     let apiKey = "";
     try {
@@ -771,9 +778,25 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
       '出力は次の形式の JSON のみとしてください: {"summary": "総合のコメント", "advice": ["提案1", "提案2"]}',
     ].join("\n");
 
-    const model = process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
-    const sampling: Record<string, unknown> =
-      /^gpt-[56]/.test(model) || /^o[0-9]/.test(model) ? { reasoning_effort: "low" } : { temperature: 0.3 };
+    const model = high ? proModel().model : process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
+    const sampling: Record<string, unknown> = high
+      ? { reasoning_effort: proModel().textEffort }
+      : /^gpt-[56]/.test(model) || /^o[0-9]/.test(model)
+        ? { reasoning_effort: "low" }
+        : { temperature: 0.3 };
+    const siteMessages = high
+      ? [
+          { role: "system", content: SUPER_SITE_SYSTEM },
+          { role: "user", content: buildSuperSitePrompt({ what, target, lines, changes }) },
+        ]
+      : [
+          {
+            role: "system",
+            content:
+              "あなたは、肌と頭皮の観察結果を、お客様に分かりやすく伝える担当者です。結果にもとづいて具体的に書き、診断や効能の断定はしません。",
+          },
+          { role: "user", content: prompt },
+        ];
     let response: Response;
     try {
       response = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -783,14 +806,7 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
           model,
           ...sampling,
           response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content:
-                "あなたは、肌と頭皮の観察結果を、お客様に分かりやすく伝える担当者です。結果にもとづいて具体的に書き、診断や効能の断定はしません。",
-            },
-            { role: "user", content: prompt },
-          ],
+          messages: siteMessages,
         }),
       });
     } catch {
@@ -806,10 +822,11 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
     } catch {
       throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
     }
+    await markProSuccess(pro);
     return {
       configured: true,
-      summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, MAX_DRAFT_LENGTH) : "",
-      advice: cleanList(parsed.advice, 3, 300),
+      summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, high ? MAX_SUPER_DRAFT_LENGTH : MAX_DRAFT_LENGTH) : "",
+      advice: cleanList(parsed.advice, high ? 5 : 3, high ? 400 : 300),
     };
   },
 );
@@ -818,6 +835,8 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
 
 /** 下書き文の最大文字数（応答が長くなりすぎた場合の切り捨て）。 */
 const MAX_DRAFT_LENGTH = 1200;
+/** 高精度（くわしい指示）の下書きの最大文字数。 */
+const MAX_SUPER_DRAFT_LENGTH = 2000;
 /** パターンの説明文1項目あたりの最大文字数（入力検証用）。 */
 const MAX_PATTERN_TEXT_LENGTH = 500;
 /** 短いラベル類（指・印象・フラグ名）の最大文字数（入力検証用）。 */
@@ -834,6 +853,12 @@ interface DraftReportPatternInput {
   symptoms: string;
   /** 未病の見方。 */
   mibyo: string;
+  /** レポートの説明（src/reportGuide.ts）：目安・見え方・この一覧での見方・研究で分かっていること・生活のヒント。 */
+  level?: string;
+  seen?: string;
+  view?: string;
+  known?: string;
+  tip?: string;
 }
 
 interface DraftReportRequest {
@@ -851,6 +876,8 @@ interface DraftReportRequest {
   clinicalFlags?: string[];
   /** 前回との変化の表示名。初回などは null。 */
   changeVsPrevLabel?: string | null;
+  /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
+  proExamId?: string;
 }
 
 interface DraftReportResult {
@@ -943,7 +970,7 @@ export const draftReportText = onCall<
   DraftReportRequest,
   Promise<DraftReportResult>
 >(
-  { region: REGION, secrets: [openAiApiKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
 
@@ -978,6 +1005,11 @@ export const draftReportText = onCall<
           why: shortText(p.why, MAX_PATTERN_TEXT_LENGTH),
           symptoms: shortText(p.symptoms, MAX_PATTERN_TEXT_LENGTH),
           mibyo: shortText(p.mibyo, MAX_PATTERN_TEXT_LENGTH),
+          level: shortText(p.level, MAX_LABEL_LENGTH),
+          seen: shortText(p.seen, MAX_PATTERN_TEXT_LENGTH),
+          view: shortText(p.view, MAX_PATTERN_TEXT_LENGTH),
+          known: shortText(p.known, MAX_PATTERN_TEXT_LENGTH),
+          tip: shortText(p.tip, MAX_PATTERN_TEXT_LENGTH),
         });
       }
     }
@@ -990,6 +1022,9 @@ export const draftReportText = onCall<
       }
     }
 
+    const pro = await takeProCall(request.auth?.uid, data.proExamId, "capillary");
+    const high = pro?.tier === "pro";
+
     let apiKey = "";
     try {
       apiKey = openAiApiKey.value();
@@ -1000,12 +1035,22 @@ export const draftReportText = onCall<
       return { configured: false, summary: "", advice: "" };
     }
 
-    const model = process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
+    const model = high ? proModel().model : process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
     // 推論系モデルは temperature を受け付けないため reasoning_effort に置き換える。
-    const sampling: Record<string, unknown> =
-      /^gpt-[56]/.test(model) || /^o[0-9]/.test(model)
+    const sampling: Record<string, unknown> = high
+      ? { reasoning_effort: proModel().textEffort }
+      : /^gpt-[56]/.test(model) || /^o[0-9]/.test(model)
         ? { reasoning_effort: "low" }
         : { temperature: 0.4 };
+    const draftInput = {
+      fingerLabel,
+      densityPerMm,
+      flowLabel,
+      colorLabel,
+      patterns,
+      clinicalFlags,
+      changeVsPrevLabel,
+    };
 
     let response: Response;
     try {
@@ -1019,7 +1064,12 @@ export const draftReportText = onCall<
           model,
           ...sampling,
           response_format: { type: "json_object" },
-          messages: [
+          messages: high
+            ? [
+                { role: "system", content: SUPER_CAPILLARY_SYSTEM },
+                { role: "user", content: buildSuperCapillaryPrompt(draftInput) },
+              ]
+            : [
             {
               role: "system",
               content: [
@@ -1033,15 +1083,7 @@ export const draftReportText = onCall<
             },
             {
               role: "user",
-              content: buildDraftPrompt({
-                fingerLabel,
-                densityPerMm,
-                flowLabel,
-                colorLabel,
-                patterns,
-                clinicalFlags,
-                changeVsPrevLabel,
-              }),
+              content: buildDraftPrompt(draftInput),
             },
           ],
         }),
@@ -1073,12 +1115,14 @@ export const draftReportText = onCall<
       throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
     }
     const obj = parsed as { summary?: unknown; advice?: unknown };
-    const summary = shortText(obj.summary, MAX_DRAFT_LENGTH).trim();
-    const advice = shortText(obj.advice, MAX_DRAFT_LENGTH).trim();
+    const max = high ? MAX_SUPER_DRAFT_LENGTH : MAX_DRAFT_LENGTH;
+    const summary = shortText(obj.summary, max).trim();
+    const advice = shortText(obj.advice, max).trim();
     if (!summary && !advice) {
       throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
     }
 
+    await markProSuccess(pro);
     return { configured: true, summary, advice };
   },
 );

@@ -10,8 +10,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
-import { ProModeToggle, useProRun } from "./ProMode";
-import { PRO_PRICE_YEN } from "./credit";
+import { AiTierSelector, aiButtonLabel, type AiExam } from "./ProMode";
 import { MarkedImage } from "./SiteReport";
 import type { CapturedImage } from "./camera";
 import {
@@ -83,7 +82,10 @@ export function AnalysisStep({
   aiBlockedText,
   ai,
   onAi,
+  exam,
 }: {
+  /** 検査1回分のAIの支払い（親が持つ。レポートのコメントでも同じ支払いを使う）。 */
+  exam: AiExam;
   /** AIによる解析への同意があるか（無いときは、画像を外へ送らない）。 */
   aiAllowed: boolean;
   /** AIを使えないときに出す案内。 */
@@ -137,24 +139,26 @@ export function AnalysisStep({
     note: null,
     error: null,
   });
-  const pro = useProRun(kind);
+  // 標準で解析したあとに高精度を選んだら、解析し直せる。
+  const canUpgrade = exam.effectiveTier === "pro" && exam.analyzedTier !== "pro";
   const runAi = async () => {
     if (!aiAllowed || aiState.running) return;
     setAiState({ running: true, note: null, error: null });
     // 高精度（クレジットを使う）のときは、先に検査1回分を引く。足りなければここで止める。
     let proExamId: string | null = null;
     try {
-      proExamId = await pro.begin();
+      proExamId = await exam.ensure();
     } catch (e) {
       setAiState({ running: false, note: null, error: describeFirebaseError(e) });
       return;
     }
     let succeeded = 0;
+    const upgrading = canUpgrade;
     try {
       for (const id of withImage) {
         const img = shots[id]!;
-        // 高精度のときは、ふつうのAIで解析済みの場所も、上位のAIで解析し直す。
-        if (!proExamId && ai[img.previewUrl]) continue;
+        // 高精度に切り替えたときは、標準で解析済みの場所も、上位のAIで解析し直す。
+        if (ai[img.previewUrl] && !upgrading) continue;
         const res = await api.analyzeSiteImage({
           image: { dataBase64: img.dataBase64, mimeType: img.mimeType },
           target: kind,
@@ -162,7 +166,7 @@ export function AnalysisStep({
           proExamId,
         });
         if (!res.configured) {
-          await pro.finish(proExamId, succeeded > 0);
+          await exam.release(proExamId, succeeded > 0);
           setAiState({ running: false, note: "AI解析はまだ設定されていません。", error: null });
           return;
         }
@@ -178,11 +182,12 @@ export function AnalysisStep({
           return { ...prev, [id]: applyCandidates(kept, fromAi) };
         });
       }
-      await pro.finish(proExamId, succeeded > 0);
+      await exam.release(proExamId, succeeded > 0);
+      if (succeeded > 0) exam.setAnalyzedTier(exam.effectiveTier);
       setAiState({ running: false, note: null, error: null });
     } catch (e) {
       // 1か所も解析できなかった高精度の回は、クレジットを戻す。
-      await pro.finish(proExamId, succeeded > 0);
+      await exam.release(proExamId, succeeded > 0);
       // 本番にAI解析の部品（Functions の analyzeSiteImage）がまだ入っていないとき。
       const code = (e as { code?: string } | null)?.code ?? "";
       if (code.includes("not-found") || code.includes("unimplemented")) {
@@ -259,21 +264,19 @@ export function AnalysisStep({
             className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-4 py-3 text-base leading-relaxed text-[var(--text)]"
           >
             <div className="flex flex-col gap-2">
-              <ProModeToggle on={pro.on} onChange={pro.setOn} disabled={aiState.running} />
+              <AiTierSelector exam={exam} disabled={aiState.running} />
               <button
                 type="button"
                 data-testid="ai-run"
-                disabled={!aiAllowed || aiState.running || (aiDoneAll && !pro.on)}
+                disabled={!aiAllowed || aiState.running || (aiDoneAll && !canUpgrade)}
                 onClick={() => void runAi()}
                 className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:opacity-40"
               >
                 {aiState.running
                   ? "AIが解析しています…"
-                  : pro.on
-                    ? `高精度でAI解析をする（${PRO_PRICE_YEN}円）`
-                    : aiDoneAll
-                      ? "AI解析が済みました"
-                      : "AI解析をする"}
+                  : aiDoneAll && !canUpgrade
+                    ? "AI解析が済みました"
+                    : aiButtonLabel(exam, canUpgrade ? "AIで解析し直す" : "AI解析をする")}
               </button>
               {!aiAllowed && <p data-testid="ai-blocked">{aiBlockedText}</p>}
               {aiState.note && <p>{aiState.note}</p>}

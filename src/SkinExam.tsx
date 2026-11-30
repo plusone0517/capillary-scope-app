@@ -30,6 +30,7 @@ import { scalpItems, skinItems, type SiteGrades } from "./examItems";
 import type { SimpleGo } from "./SimpleExam";
 import { ReportStep } from "./SiteReport";
 import { AnalysisStep } from "./SkinAnalysis";
+import { AiTierSelector, aiButtonLabel, useAiExam } from "./ProMode";
 import { SiteList, SkinFaceMap } from "./SkinGuide";
 import { scalpSites } from "./scalpSites";
 import {
@@ -156,8 +157,27 @@ export function SiteExamScreen({
     summary: summaryText.trim(),
     advice: adviceText.split("\n").map((x) => x.trim()).filter(Boolean),
   };
+  const aiExam = useAiExam(kind);
   const draft = useMutation({
     mutationFn: async () => {
+      const proExamId = await aiExam.ensure();
+      try {
+        const res = await draftSite(proExamId);
+        await aiExam.release(proExamId, res.configured);
+        return res;
+      } catch (e) {
+        await aiExam.release(proExamId, false);
+        throw e;
+      }
+    },
+    onSuccess: (res) => {
+      if (!res.configured) return;
+      setSummaryText(res.summary);
+      setAdviceText(res.advice.join("\n"));
+    },
+  });
+  const draftSite = async (proExamId: string | null) => {
+    {
       const prev = previousOf(history.data?.exams, save.data?.id);
       const shown = exam.sites.filter((x) => shots[x.id]);
       const changes = prev
@@ -167,6 +187,7 @@ export function SiteExamScreen({
         : [];
       return api.draftSiteReport({
         target: kind,
+        proExamId,
         changes,
         sites: shown.map((site) => {
           const result = aiResults[shots[site.id]!.previewUrl];
@@ -180,13 +201,8 @@ export function SiteExamScreen({
           };
         }),
       });
-    },
-    onSuccess: (res) => {
-      if (!res.configured) return;
-      setSummaryText(res.summary);
-      setAdviceText(res.advice.join("\n"));
-    },
-  });
+    }
+  };
   const save = useMutation({
     mutationFn: () =>
       api.createSiteExam({
@@ -296,6 +312,7 @@ export function SiteExamScreen({
           grades={grades}
           onGrades={setGrades}
           research={research}
+          exam={aiExam}
           onBack={() => setStep(0)}
           onNext={() => {
             setStep(2);
@@ -348,6 +365,10 @@ export function SiteExamScreen({
             <>
               <section aria-label="コメント" className="mb-3 flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text)]">
                 <h2 className="text-xl font-bold text-[var(--heading)]">レポートのコメント</h2>
+                <AiTierSelector exam={aiExam} disabled={draft.isPending} />
+                {aiExam.effectiveTier === "pro" && (
+                  <p className="text-base">高精度では、上位のAIが、この方の結果をくわしく読み解いてコメントを書きます。</p>
+                )}
                 <button
                   type="button"
                   data-testid="draft-run"
@@ -355,7 +376,9 @@ export function SiteExamScreen({
                   onClick={() => draft.mutate()}
                   className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
                 >
-                  {draft.isPending ? "AIが書いています…" : summaryText ? "AIでコメントを作り直す" : "AIでコメントを作る"}
+                  {draft.isPending
+                    ? "AIが書いています…"
+                    : aiButtonLabel(aiExam, summaryText ? "AIでコメントを作り直す" : "AIでコメントを作る")}
                 </button>
                 {!canUseAi(consent) && <p>AIでコメントを作るには、お客様の同意（AIによる解析）が必要です。</p>}
                 {draft.data && !draft.data.configured && <p>AIはまだ設定されていません。</p>}

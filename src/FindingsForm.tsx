@@ -198,6 +198,8 @@ export function FindingsForm({
   measureImages = [],
   calibrationUmPerPx = null,
   onDraftReport,
+  aiTierSlot,
+  aiLabel,
 }: {
   value: FindingsState;
   onChange: (next: FindingsState) => void;
@@ -231,6 +233,10 @@ export function FindingsForm({
    * AI は下書きを作るだけで、内容の確定と保存はスタッフが行う。
    */
   onDraftReport?: () => Promise<DraftReportTextResult>;
+  /** AIの料金の段（標準・高精度）の選択。AIのボタンの上に出す。 */
+  aiTierSlot?: React.ReactNode;
+  /** AIのボタンに出す言い方（料金つき）。 */
+  aiLabel?: (base: string) => string;
 }) {
   const set = (patch: Partial<FindingsState>) => onChange({ ...value, ...patch });
 
@@ -636,6 +642,7 @@ export function FindingsForm({
 
         {onAskAi && (
           <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] p-3">
+            {aiTierSlot}
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -645,7 +652,7 @@ export function FindingsForm({
               >
                 {aiStatus === "loading"
                   ? "AIに聞いています…"
-                  : "AIに判定させる"}
+                  : aiLabel ? aiLabel("AIに判定させる") : "AIに判定させる"}
               </button>
               {!aiImageAvailable && (
                 <p className="text-base text-[var(--dim)]">
@@ -849,7 +856,7 @@ export function FindingsForm({
               >
                 {draftStatus === "loading"
                   ? "AIが下書きを作っています…"
-                  : "AIで下書きを作る"}
+                  : aiLabel ? aiLabel("AIで下書きを作る") : "AIで下書きを作る"}
               </button>
             </div>
             <p className="text-sm leading-relaxed text-[var(--dim)]">
