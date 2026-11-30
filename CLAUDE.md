@@ -82,7 +82,19 @@
 - 対象は **Hosting のみ**。Firestore のインデックス操作は SA に権限がなく 403 で失敗するため外してある。Firestore ルール・インデックス・Storage ルール・Functions を変えたときは、下の手動手順でデプロイするか、SA に「Cloud Datastore インデックス管理者」を付与してから対象を戻す。
 - 結果の確認: `gh run list --repo plusone0517/capillary-scope-app --limit 3`、失敗時は `gh run view <id> --log-failed`。
 
-### 手動デプロイ（Functions・ルールを変えたとき）
+### GitHub から Functions・ルールを入れる（2026-11-30）
+
+- ユーザーの指示「なぜシェルで、GitHub 使わない。スマホだよ、シェルたいへん」。ワークフロー `.github/workflows/firebase-deploy-backend.yml`（名前「Deploy Functions and rules」）。**push では動かない。** `gh workflow run firebase-deploy-backend.yml --repo plusone0517/capillary-scope-app -f only=functions,firestore,storage` で動かす（`only` は functions／firestore／storage の組み合わせ。`functions:関数名` も可）。結果は `gh run list --workflow firebase-deploy-backend.yml --repo plusone0517/capillary-scope-app --limit 1`。
+- ルールの変更は元に戻しにくいので、ルールを入れるときは、これまでどおりユーザーに確かめてから動かす。Functions だけなら、検証のあと確認なしで動かしてよい（Hosting と同じ扱い）。
+- **最初に一度だけ、デプロイ用のサービスアカウントに権限を足す必要がある**（ユーザーが Cloud Shell で1回だけ貼る。下のコマンド。Stripe の2つの秘密が無ければ `none` で作る）。足すまでは、このワークフローは権限が無くて失敗する。
+
+```bash
+P=medipro-capillary-scope; SA=serviceAccount:github-deployer@$P.iam.gserviceaccount.com
+for r in firebase.admin cloudfunctions.admin run.admin iam.serviceAccountUser firebaserules.admin datastore.indexAdmin secretmanager.admin artifactregistry.admin cloudbuild.builds.editor serviceusage.serviceUsageConsumer; do gcloud projects add-iam-policy-binding $P --member=$SA --role=roles/$r --condition=None -q >/dev/null && echo "ok $r"; done
+for s in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do printf none | gcloud secrets create $s --data-file=- --project=$P >/dev/null 2>&1 && echo "made $s" || echo "have $s"; done
+```
+
+### 手動デプロイ（Functions・ルールを変えたとき。GitHub から入れられないときの予備）
 
 Google Cloud Shell から実行する。
 

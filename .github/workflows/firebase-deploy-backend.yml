@@ -1,0 +1,61 @@
+name: Deploy Functions and rules
+
+# Functions・Firestore（ルールと索引）・Storage のルールを本番に入れる（2026-11-30）。
+# push では動かさず、ボタン（Run workflow）か `gh workflow run` で動かす。
+# ルールの変更は元に戻しにくいので、入れる前にユーザーに確かめること（CLAUDE.md「作業上の約束」）。
+# デプロイ用のサービスアカウントには、最初に一度だけ権限を足す必要がある（CLAUDE.md「デプロイ手順」）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "入れるもの（firebase deploy --only の値）"
+        required: true
+        default: "functions,firestore,storage"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check input
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if ! printf '%s' "$ONLY" | grep -Eq '^(functions|firestore|storage)(:[A-Za-z0-9_-]+)?(,(functions|firestore|storage)(:[A-Za-z0-9_-]+)?)*$'; then
+            echo "入れるものの指定が正しくありません: $ONLY"; exit 1
+          fi
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/775174442635/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: github-deployer@medipro-capillary-scope.iam.gserviceaccount.com
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+
+      - name: Build Functions
+        working-directory: functions
+        run: npm ci && npm run build
+
+      - name: Deploy
+        env:
+          ONLY: ${{ inputs.only }}
+        run: npx -y firebase-tools deploy --only "$ONLY" --project medipro-capillary-scope --non-interactive --force
