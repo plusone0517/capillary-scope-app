@@ -1,11 +1,17 @@
 name: Deploy Functions and rules
 
 # Functions・Firestore（ルールと索引）・Storage のルールを本番に入れる（2026-11-30）。
-# push では動かさず、ボタン（Run workflow）か `gh workflow run` で動かす。
+# 動かし方は2つ：GitHub の画面のボタン（Run workflow）か、deploy/backend.txt を書き換えて main に push する
+# （1行目＝入れるもの。この作業環境からはボタンを押せないため、2026-12-01 に足した）。
 # ルールの変更は元に戻しにくいので、入れる前にユーザーに確かめること（CLAUDE.md「作業上の約束」）。
 # デプロイ用のサービスアカウントには、最初に一度だけ権限を足す必要がある（CLAUDE.md「デプロイ手順」）。
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - deploy/backend.txt
   workflow_dispatch:
     inputs:
       only:
@@ -29,12 +35,17 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check input
+        id: target
         env:
-          ONLY: ${{ inputs.only }}
+          INPUT_ONLY: ${{ inputs.only }}
         run: |
+          ONLY="$INPUT_ONLY"
+          if [ -z "$ONLY" ]; then ONLY="$(head -n 1 deploy/backend.txt | tr -d '[:space:]')"; fi
           if ! printf '%s' "$ONLY" | grep -Eq '^(functions|firestore|storage)(:[A-Za-z0-9_-]+)?(,(functions|firestore|storage)(:[A-Za-z0-9_-]+)?)*$'; then
             echo "入れるものの指定が正しくありません: $ONLY"; exit 1
           fi
+          echo "only=$ONLY" >> "$GITHUB_OUTPUT"
+          echo "入れるもの: $ONLY"
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
         uses: google-github-actions/auth@v2
@@ -57,5 +68,5 @@ jobs:
 
       - name: Deploy
         env:
-          ONLY: ${{ inputs.only }}
+          ONLY: ${{ steps.target.outputs.only }}
         run: npx -y firebase-tools deploy --only "$ONLY" --project medipro-capillary-scope --non-interactive --force

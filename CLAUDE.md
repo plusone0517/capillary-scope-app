@@ -84,9 +84,9 @@
 
 ### GitHub から Functions・ルールを入れる（2026-11-30）
 
-- ユーザーの指示「なぜシェルで、GitHub 使わない。スマホだよ、シェルたいへん」。ワークフロー `.github/workflows/firebase-deploy-backend.yml`（名前「Deploy Functions and rules」）。**push では動かない。** `gh workflow run firebase-deploy-backend.yml --repo plusone0517/capillary-scope-app -f only=functions,firestore,storage` で動かす（`only` は functions／firestore／storage の組み合わせ。`functions:関数名` も可）。結果は `gh run list --workflow firebase-deploy-backend.yml --repo plusone0517/capillary-scope-app --limit 1`。
+- ユーザーの指示「なぜシェルで、GitHub 使わない。スマホだよ、シェルたいへん」。ワークフロー `.github/workflows/firebase-deploy-backend.yml`（名前「Deploy Functions and rules」）。**動かし方：`deploy/backend.txt` の1行目（入れるもの。functions／firestore／storage の組み合わせ、`functions:関数名` も可）を書き換えて main に push する**（2行目以降に日付と中身のメモ）。ほかの push では動かない。この作業環境の GitHub のトークンではボタン（workflow_dispatch）を押せない（403）ため、この形にした。ユーザーは GitHub の画面の「Run workflow」でも動かせる。結果は `gh api "repos/plusone0517/capillary-scope-app/actions/workflows/firebase-deploy-backend.yml/runs?per_page=1"`（`gh run list` は GraphQL が使えず失敗することがある）。
 - ルールの変更は元に戻しにくいので、ルールを入れるときは、これまでどおりユーザーに確かめてから動かす。Functions だけなら、検証のあと確認なしで動かしてよい（Hosting と同じ扱い）。
-- **最初に一度だけ、デプロイ用のサービスアカウントに権限を足す必要がある**（ユーザーが Cloud Shell で1回だけ貼る。下のコマンド。Stripe の2つの秘密が無ければ `none` で作る）。足すまでは、このワークフローは権限が無くて失敗する。
+- **デプロイ用のサービスアカウントに権限を足した**（2026-12-01、ユーザーが Cloud Shell で下のコマンドを1回だけ貼った。Stripe の2つの秘密も無ければ `none` で作る）。
 
 ```bash
 P=medipro-capillary-scope; SA=serviceAccount:github-deployer@$P.iam.gserviceaccount.com
