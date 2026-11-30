@@ -82,6 +82,13 @@
 - 対象は **Hosting のみ**。Firestore のインデックス操作は SA に権限がなく 403 で失敗するため外してある。Firestore ルール・インデックス・Storage ルール・Functions を変えたときは、下の手動手順でデプロイするか、SA に「Cloud Datastore インデックス管理者」を付与してから対象を戻す。
 - 結果の確認: `gh run list --repo plusone0517/capillary-scope-app --limit 3`、失敗時は `gh run view <id> --log-failed`。
 
+### 開発版 → 本番の順で出す（2026-12-01）
+
+- ユーザーの指示「開発、本番の順で進めれないの？」→ 選んだのは「両方（画面だけの開発版から始める）」。
+- **いまの流れ：作業は `dev` ブランチに push する → 開発版（Hosting の確認用チャンネル `dev`）に自動で出る → ユーザーがスマホで確かめて OK → `dev` を `main` に入れて push＝本番。** ワークフローは `.github/workflows/firebase-deploy-dev.yml`。開発版の画面の左下に「開発版（記録は本番と同じ）」の札が出る（`VITE_APP_STAGE=dev` のときだけ。`src/main.tsx`）。チャンネルは30日で切れるので、push のたびに30日へ延ばしている。
+- **開発版は画面だけ。** 記録・顧客・AI・ルール・Functions は本番と同じものを使う。開発版で保存すると本番の記録になる。Functions・ルールの変更は開発版では試せない（データまで分けた開発環境＝別の Firebase プロジェクトは、これから作る。ユーザーの作業が要る）。
+- このため「本番反映は確認なしでよい」（2026-11-28 の約束）は、**画面の変更は開発版で見てもらってから本番へ**に変わった。急ぎの直し（本番の不具合）は、そう伝えたうえで main に直接出してよい。
+
 ### GitHub から Functions・ルールを入れる（2026-11-30）
 
 - ユーザーの指示「なぜシェルで、GitHub 使わない。スマホだよ、シェルたいへん」。ワークフロー `.github/workflows/firebase-deploy-backend.yml`（名前「Deploy Functions and rules」）。**動かし方：`deploy/backend.txt` の1行目（入れるもの。functions／firestore／storage の組み合わせ、`functions:関数名` も可）を書き換えて main に push する**（2行目以降に日付と中身のメモ）。ほかの push では動かない。この作業環境の GitHub のトークンではボタン（workflow_dispatch）を押せない（403）ため、この形にした。ユーザーは GitHub の画面の「Run workflow」でも動かせる。結果は `gh api "repos/plusone0517/capillary-scope-app/actions/workflows/firebase-deploy-backend.yml/runs?per_page=1"`（`gh run list` は GraphQL が使えず失敗することがある）。
@@ -408,7 +415,7 @@ UI 刷新の課題（2026-11-28 ユーザー提示）と進める順: ①デザ�
 
 ## 作業上の約束（ユーザーとの合意）
 
-- 本番反映（main への push＝自動デプロイ）は、**毎回の確認なしで行ってよい**（2026-11-28、ユーザーが「自動でいい」と明示）。ただし下の検証を済ませてから出すこと。反映したら何を出したかを必ず報告する。Private 化・データ削除・ルール変更など元に戻しにくい操作は、これまでどおり事前に確認する。
+- 本番反映（main への push＝自動デプロイ）は、**2026-12-01 から、まず開発版（`dev` ブランチ）に出してユーザーに見てもらい、OK が出てから main に入れる**（「開発版 → 本番の順で出す」の節）。その前（2026-11-28〜）は「確認なしで本番へ出してよい」だった。どちらでも、下の検証を済ませてから出し、何を出したかを必ず報告する。Private 化・データ削除・ルール変更など元に戻しにくい操作は、これまでどおり事前に確認する。
 - **「直した」と言う前に実フローで検証する。** 過去に助手側の自己評価90点に対しユーザーの実機評価が30点（赤点）だった経緯がある。ユーザーの点数が正。
 - 変更は小さく分け、ビルド（ルート `npm run build`、Functions は `functions/` で `npm run build`）を通してから push する。
 - UI 文言・画面は日本語。エラーは Firebase の英語をそのまま出さず日本語化する（`describeFirebaseError` に統一済み）。

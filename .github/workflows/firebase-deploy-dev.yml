@@ -1,0 +1,58 @@
+name: Deploy dev preview (Hosting)
+
+# 開発版（2026-12-01、ユーザーの指示「開発、本番の順で進めたい」）。
+# dev ブランチに push すると、画面だけを Firebase Hosting の確認用チャンネル「dev」に出す。
+# アドレスは毎回同じ（https://medipro-capillary-scope--dev-<決まった文字>.web.app）。
+# 記録・AI・ルール・Functions は本番と同じものを使う（画面の確かめ用）。
+# ユーザーが開発版で確かめて OK を出したら、dev を main に入れて本番へ出す。
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/775174442635/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: github-deployer@medipro-capillary-scope.iam.gserviceaccount.com
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        env:
+          VITE_APP_STAGE: dev
+          VITE_FIREBASE_API_KEY: AIzaSyD1Iyk-sROWyeGpkk1cX6kZGxtORKige64
+          VITE_FIREBASE_AUTH_DOMAIN: medipro-capillary-scope.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: medipro-capillary-scope
+          VITE_FIREBASE_STORAGE_BUCKET: medipro-capillary-scope-tokyo
+          VITE_FIREBASE_MESSAGING_SENDER_ID: "775174442635"
+          VITE_FIREBASE_APP_ID: 1:775174442635:web:eac4a5010f4a5484414e8e
+        run: npm run build
+
+      # 確認用チャンネルは最長30日で切れるので、push のたびに30日へ延ばす。
+      - name: Deploy to the dev channel
+        run: npx firebase-tools hosting:channel:deploy dev --expires 30d --project medipro-capillary-scope --non-interactive
