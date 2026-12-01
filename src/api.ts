@@ -81,6 +81,7 @@ import {
   validateCustomerInput,
   type CustomerInput,
   type CustomerMemo,
+  type CustomerConsent,
   type CustomerRecord,
   DELIVERY_METHODS,
   type DeliveryMethod,
@@ -90,6 +91,7 @@ import {
 import {
   CONSENT_FORM_VERSION,
   UNCONFIRMED_CONSENT,
+  isConsentComplete,
   normalizeConsent,
   sameConsent,
   type ConsentState,
@@ -793,7 +795,17 @@ function toCustomer(id: string, p: Patient): CustomerRecord {
     address: p.address ? p.address : null,
     memos: visibleMemos(p.memos),
     deliveries: visibleDeliveries(p.deliveries),
+    consent: toCustomerConsent(p.consent),
   };
+}
+
+function toCustomerConsent(raw: Patient["consent"]): CustomerConsent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const state = normalizeConsent(raw.state);
+  if (!isConsentComplete(state)) return null;
+  const at = raw.at as { toDate?: () => Date } | string | null | undefined;
+  const iso = typeof at === "string" ? at : at && typeof at.toDate === "function" ? at.toDate().toISOString() : null;
+  return { state, at: iso, version: raw.version ?? null, byName: raw.byName ?? null };
 }
 
 /** 見せてよいお渡しの記録（新しい順）。メモと同じく、管理者は全部、ほかのスタッフは自分のサロンの記録だけ。 */
@@ -1718,6 +1730,22 @@ export const api = {
   },
 
   /** レポートをお渡しした記録を残す（日時・方法・お渡ししたスタッフ・サロンつき）。 */
+  /** お客様の同意を、顧客の記録にも残す（次の観察から同意の画面を出さないため）。 */
+  async saveCustomerConsent(args: { customerId: string; consent: ConsentState }): Promise<{ consent: CustomerConsent }> {
+    const access = getAccess();
+    const state = normalizeConsent(args.consent);
+    const byName = access.name || auth.currentUser?.displayName || auth.currentUser?.email || "";
+    await updateDoc(doc(db, "patients", args.customerId), {
+      consent: { state, at: serverTimestamp(), version: CONSENT_FORM_VERSION, byName },
+      updatedAt: serverTimestamp(),
+    });
+    await writeAudit("customer.consent", "patient", args.customerId, {
+      patientId: args.customerId,
+      detail: `ai=${state.aiAnalysis} case=${state.caseUse} research=${state.futureResearch} version=${CONSENT_FORM_VERSION}`,
+    });
+    return { consent: { state, at: new Date().toISOString(), version: CONSENT_FORM_VERSION, byName } };
+  },
+
   async addReportDelivery(args: {
     customerId: string;
     reportKind: ReportKind;

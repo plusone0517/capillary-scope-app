@@ -460,7 +460,7 @@ export function SimpleNewScreen({
               idPrefix="simple-consent"
               className="mt-2"
               compact
-              customerName={customer?.displayName ?? null}
+              customer={customer}
             />
           </section>
           <CaptureIntro support={cap.support} className="order-2" />

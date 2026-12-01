@@ -739,6 +739,13 @@ export const api: typeof RealApi = {
     if (c) customers[customers.indexOf(c)] = { ...c, memos: [memo, ...c.memos] };
     return { memo };
   },
+  async saveCustomerConsent(args) {
+    await wait(150);
+    const consent = { state: args.consent, at: new Date().toISOString(), version: "draft-2026-12-01b", byName: "確認用スタッフ" };
+    const c = customers.find((x) => x.id === args.customerId);
+    if (c) c.consent = consent;
+    return { consent };
+  },
   async addReportDelivery(args) {
     await wait(200);
     const c = customers.find((x) => x.id === args.customerId);

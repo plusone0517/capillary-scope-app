@@ -1,3 +1,4 @@
+import type { ConsentState } from "./consent";
 // 顧客（対象者）の識別と表示のルール。
 //
 // 方針（2026-11-28 ユーザー決定）:
@@ -38,6 +39,17 @@ export type CustomerRecord = {
   memos: CustomerMemo[];
   /** レポートをお渡しした記録（新しい順）。サロンのスタッフには、自分のサロンの記録だけを渡す。 */
   deliveries: ReportDelivery[];
+  /** この方からいただいた同意（いちばん新しいもの）。2回目からは、これを使って同意の画面を出さない。 */
+  consent?: CustomerConsent | null;
+};
+
+/** 顧客に残す同意（いつ・どの文面に・誰が記録したか）。 */
+export type CustomerConsent = {
+  state: ConsentState;
+  /** 記録した日時（ISO）。 */
+  at: string | null;
+  version: string | null;
+  byName: string | null;
 };
 
 /** お渡しの方法（記録に残すID → 画面の言葉）。IDは記録に残る値なので変えない。 */

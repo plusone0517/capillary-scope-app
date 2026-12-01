@@ -11,7 +11,7 @@
 //   事例紹介にも研究候補にも使わない。
 
 /** 同意書の版。文面を変えたら必ず上げる（どの文面への同意かを追えるようにする）。 */
-export const CONSENT_FORM_VERSION = "draft-2026-12-01a";
+export const CONSENT_FORM_VERSION = "draft-2026-12-01b";
 
 export type ConsentAnswer = "granted" | "declined" | "unconfirmed";
 
@@ -43,6 +43,18 @@ export type ConsentState = {
   caseScope: CaseScope | null;
   /** 2. 将来、研究に利用することへの同意。 */
   futureResearch: ConsentAnswer;
+};
+
+/**
+ * 一括の同意（2026-12-01、ユーザーの指示「同意は一括で、同意ボタン1つ」）。3つすべてに同意。
+ * 事例の紹介の範囲は、狭い方（施設の中だけ）。説明の文面もそう書いてある（consentText.ts）。
+ */
+export const ALL_GRANTED_CONSENT: ConsentState = {
+  aiAnalysis: "granted",
+  method: "screen",
+  caseUse: "granted",
+  caseScope: "internal",
+  futureResearch: "granted",
 };
 
 export const UNCONFIRMED_CONSENT: ConsentState = {

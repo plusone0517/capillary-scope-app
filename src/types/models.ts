@@ -42,6 +42,11 @@ export interface Salon {
 
 export interface Patient {
   displayName: string;
+  /**
+   * この方からいただいた同意（いちばん新しいもの）。2026-12-01、ユーザーの指示「同意は2回目以降はその顧客では表示しない」。
+   * 次の観察では、これをそのまま使う（観察ごとの記録 observations.consent にも写す）。
+   */
+  consent?: { state: unknown; at?: unknown; version?: string; byName?: string } | null;
   /** この顧客の記録を見てよいサロン。観察・レポートにも同じ値を持たせる。旧データには無い（管理者だけが見られる）。 */
   salonIds?: string[];
   /** ふりがな（検索用）。旧データには無い。 */
@@ -259,6 +264,7 @@ export type AuditAction =
   | "customer.view"
   | "customer.create"
   | "customer.update"
+  | "customer.consent"
   | "customer.memoAdd"
   | "customer.memoDelete"
   | "report.deliver"

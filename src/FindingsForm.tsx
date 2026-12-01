@@ -525,7 +525,7 @@ export function FindingsForm({
         value={value.consent}
         onChange={(consent) => set({ consent })}
         idPrefix="findings-consent"
-        customerName={value.customer?.displayName ?? null}
+        customer={value.customer}
       />
 
       <section aria-label="所見" className="flex flex-col gap-5">

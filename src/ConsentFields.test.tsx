@@ -2,16 +2,35 @@
 // 同意の記録欄の動作テスト（実際に描画して操作する）。
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConsentFields } from "./ConsentFields";
-import { UNCONFIRMED_CONSENT, type ConsentState } from "./consent";
+import { ALL_GRANTED_CONSENT, UNCONFIRMED_CONSENT, type ConsentState } from "./consent";
+import type { CustomerRecord } from "./customer";
 
-afterEach(cleanup);
+const saveCustomerConsent = vi.fn(async () => ({}));
+vi.mock("./api", () => ({
+  api: { saveCustomerConsent: (...a: unknown[]) => saveCustomerConsent(...(a as [])) },
+  describeFirebaseError: (e: unknown) => String(e),
+}));
 
-function Harness({ onState }: { onState: (s: ConsentState) => void }) {
-  const [value, setValue] = useState<ConsentState>(UNCONFIRMED_CONSENT);
+afterEach(() => {
+  cleanup();
+  saveCustomerConsent.mockClear();
+});
+
+function Harness({
+  onState,
+  customer = null,
+  initial = UNCONFIRMED_CONSENT,
+}: {
+  onState: (s: ConsentState) => void;
+  customer?: CustomerRecord | null;
+  initial?: ConsentState;
+}) {
+  const [value, setValue] = useState<ConsentState>(initial);
   return (
     <ConsentFields
+      customer={customer}
       value={value}
       onChange={(next) => {
         setValue(next);
@@ -91,75 +110,106 @@ describe("ConsentFields", () => {
   });
 });
 
-describe("説明を画面に出して確認する", () => {
-  const open = () => fireEvent.click(screen.getByRole("button", { name: "説明を画面に出して、同意を確認する" }));
-  const inDialog = () => within(screen.getByRole("dialog", { name: "説明と同意の確認" }));
-  const choose = (groupName: RegExp, label: string | RegExp) => {
-    const g = inDialog().getByRole("group", { name: groupName });
-    const b = Array.from(g.querySelectorAll("button")).find((x) =>
-      typeof label === "string" ? x.textContent === label : label.test(x.textContent ?? ""),
-    );
-    if (!b) throw new Error(`choice not found: ${label}`);
-    fireEvent.click(b);
-  };
+describe("説明を画面に出して同意をもらう（ボタン1つ）", () => {
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "説明を画面に出して、同意をもらう" }));
+  const agree = () => fireEvent.click(screen.getByRole("button", { name: "同意する" }));
 
-  it("説明の本文と、3つの項目が出る", () => {
+  it("説明の本文と、3つの項目の説明が出る", () => {
     render(<Harness onState={() => {}} />);
     open();
     const dialog = screen.getByRole("dialog", { name: "説明と同意の確認" });
     expect(dialog.textContent).toContain("病気の診断や治療を行うものではありません");
     expect(dialog.textContent).toContain("お名前、生年月日、会員番号は送りません");
     expect(dialog.textContent).toContain("同意されなくても、観察とレポートは同じように受けられます");
+    expect(dialog.textContent).toContain("A. AIによる解析のために、画像と所見を送ること");
+    expect(dialog.textContent).toContain("B. 事例として紹介すること");
+    expect(dialog.textContent).toContain("C. 将来の研究に使うこと");
     // 未記入の欄を示す記号（【　】）を、お客様に見せる文面に残さない。
     expect(dialog.textContent).not.toMatch(/【|】/);
-    expect(inDialog().getByRole("group", { name: /^A\. / })).toBeTruthy();
-    expect(inDialog().getByRole("group", { name: /^B\. / })).toBeTruthy();
-    expect(inDialog().getByRole("group", { name: /^C\. / })).toBeTruthy();
+    // 項目ごとの選択肢は出さない（ボタン1つ）。
+    expect(within(dialog).queryByRole("button", { name: "同意しません" })).toBeNull();
   });
 
-  it("3つすべてを選ぶまで記録できない。選ぶと「画面で確認済み」として記録される", () => {
+  it("「同意する」1回で、3つすべてに同意（事例は施設の中だけ）として記録される", () => {
     let last: ConsentState = UNCONFIRMED_CONSENT;
     render(<Harness onState={(s) => (last = s)} />);
     open();
-    const record = () => screen.getByRole("button", { name: "この内容で記録する" }) as HTMLButtonElement;
-    expect(record().disabled).toBe(true);
-    choose(/^A\. /, "同意します");
-    choose(/^B\. /, /^お名前など個人が分かる情報を外して/);
-    expect(record().disabled).toBe(true);
-    choose(/^C\. /, "同意しません");
-    expect(record().disabled).toBe(false);
-    fireEvent.click(record());
+    agree();
+    expect(last).toEqual(ALL_GRANTED_CONSENT);
     expect(last).toEqual({
       aiAnalysis: "granted",
       method: "screen",
       caseUse: "granted",
-      caseScope: "anonymous",
-      futureResearch: "declined",
+      caseScope: "internal",
+      futureResearch: "granted",
     });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("画面で確認済み");
+    expect(screen.getByRole("status").textContent).toBe("同意をいただきました（画面で確認）");
   });
 
   it("記録せずに閉じると、何も変わらない", () => {
     let calls = 0;
     render(<Harness onState={() => calls++} />);
     open();
-    choose(/^A\. /, "同意します");
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
     expect(calls).toBe(0);
     expect(screen.getByRole("status").textContent).toBe("まだ確認していません");
   });
 
-  it("画面で確認したあとにスタッフが直すと、「スタッフが入力」の記録になる", () => {
+  it("同意のあとにスタッフが項目を直すと、「スタッフが入力」の記録になる", () => {
     let last: ConsentState = UNCONFIRMED_CONSENT;
     render(<Harness onState={(s) => (last = s)} />);
     open();
-    choose(/^A\. /, "同意します");
-    choose(/^B\. /, "同意しません");
-    choose(/^C\. /, "同意します");
-    fireEvent.click(screen.getByRole("button", { name: "この内容で記録する" }));
-    expect(last.method).toBe("screen");
+    agree();
     pick(AI, "同意なし");
     expect(last).toMatchObject({ aiAnalysis: "declined", method: "staff" });
+  });
+});
+
+describe("同じお客様には、2回目から同意の画面を出さない", () => {
+  const base: CustomerRecord = {
+    id: "p-9",
+    displayName: "試し 花子",
+    nameKana: null,
+    birthDate: "1980-01-01",
+    sex: null,
+    memberNumber: null,
+    localCode: null,
+    note: null,
+    phone: null,
+    email: null,
+    postalCode: null,
+    address: null,
+    memos: [],
+    deliveries: [],
+  };
+
+  it("前にいただいた同意があるお客様は、その同意をそのまま使う", () => {
+    let last: ConsentState = UNCONFIRMED_CONSENT;
+    const customer = {
+      ...base,
+      consent: { state: ALL_GRANTED_CONSENT, at: "2026-11-30T03:00:00.000Z", version: "draft-2026-12-01b", byName: "佐藤" },
+    };
+    render(<Harness customer={customer} onState={(s) => (last = s)} />);
+    expect(last).toEqual(ALL_GRANTED_CONSENT);
+    expect(screen.getByRole("status").textContent).toBe("前回（2026/11/30）いただいた同意を使います");
+    expect(screen.queryByRole("button", { name: "説明を画面に出して、同意をもらう" })).toBeNull();
+    expect(saveCustomerConsent).not.toHaveBeenCalled();
+  });
+
+  it("はじめてのお客様は、同意をいただくとお客様の記録にも残す", () => {
+    render(<Harness customer={base} onState={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "説明を画面に出して、同意をもらう" }));
+    fireEvent.click(screen.getByRole("button", { name: "同意する" }));
+    expect(saveCustomerConsent).toHaveBeenCalledWith({ customerId: "p-9", consent: ALL_GRANTED_CONSENT });
+  });
+
+  it("保存済みの観察を開いたときは、その回の同意を顧客の最新で上書きしない", () => {
+    let calls = 0;
+    const older: ConsentState = { ...ALL_GRANTED_CONSENT, futureResearch: "declined" };
+    const customer = { ...base, consent: { state: ALL_GRANTED_CONSENT, at: null, version: null, byName: null } };
+    render(<Harness customer={customer} initial={older} onState={() => calls++} />);
+    expect(calls).toBe(0);
+    expect(screen.getByRole("status").textContent).toContain("同意いただけなかった項目があります");
   });
 });

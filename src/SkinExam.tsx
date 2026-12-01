@@ -436,7 +436,7 @@ export function SiteExamScreen({
               idPrefix="site-consent"
               className="mt-2"
               compact
-              customerName={customer?.displayName ?? null}
+              customer={customer}
             />
           </section>
 
