@@ -296,7 +296,7 @@ function VersionButtons({ exam, disabled, models }: { exam: AiExam; disabled?: b
           >
             <span className="text-lg font-bold text-[var(--heading)]">{OWN_TIER_LABEL[t]}</span>
             <span className="text-sm text-[var(--dim)]" style={{ overflowWrap: "anywhere" }}>
-              {models ? (t === "pro" ? models.proModel : models.standardModel) : t === "pro" ? "くわしく見る（費用は高め）" : "ふだん使い"}
+              {models ? (t === "pro" ? models.proModel : models.standardModel) : ""}
             </span>
           </button>
         );
@@ -313,35 +313,22 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
   if (exam.ownAi) {
     const own = exam.ownAi;
     return (
-      <div data-testid="ai-tier" data-own="true" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-        <p className="text-base text-[var(--text)]">
-          {own.borrowedFrom ? "使うAI" : "このサロンのAI"}：<strong className="text-[var(--heading)]">{AI_PROVIDER_LABEL[own.provider]}</strong>
-          {own.borrowedFrom && <span className="text-[var(--dim)]">（{own.borrowedFrom}のキー）</span>}
-        </p>
+      <div data-testid="ai-tier" data-own="true" data-provider={own.provider} className="flex flex-col gap-2">
+        {/* 説明は出さない（2026-12-01、ユーザーの指示「余計なコメントの表示をさせたくない」）。どのキーかは 管理 › AIの設定 で分かる。 */}
         <VersionButtons exam={exam} disabled={disabled} models={own} />
-        <p className="text-sm text-[var(--dim)]">
-          {own.borrowedFrom
-            ? `管理者のアカウントなので、${own.borrowedFrom}のキーで解析します。費用は${own.borrowedFrom}が契約しているAIの会社から請求されます。`
-            : "AIの費用は、このサロンが契約しているAIの会社から請求されます（このシステムからの請求はありません）。"}
-        </p>
       </div>
     );
   }
 
   if (!exam.live) {
     return (
-      <div data-testid="ai-tier" data-live="false" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+      <div data-testid="ai-tier" data-live="false" className="flex flex-col gap-2">
         <VersionButtons exam={exam} disabled models={null} />
-        <div role="note" className="rounded-[var(--radius)] border-2 px-3 py-2" style={{ borderColor: "#B45309", background: "#FFFBEB" }}>
-        <p className="text-base font-bold" style={{ color: "#92400E" }}>
-          AIを使うには、このサロンのAIのキーの登録が要ります。
-        </p>
-        <p className="text-base text-[var(--text)]">
+        <p role="note" className="rounded-[var(--radius)] px-3 py-2 text-base font-medium" style={{ background: "#FFFBEB", color: "#92400E" }}>
           {getAccess().role === "staff"
-            ? "サロンの責任者に、管理 › AIの設定 でキーを登録してもらってください。記録・本数の計算・ビフォーアフター・レポートは、AIなしで使えます。"
-            : "管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録すると、推奨と高機能を選べます。記録・本数の計算・ビフォーアフター・レポートは、AIなしで使えます。"}
+            ? "AIは、責任者がキーを登録すると使えます。"
+            : "AIを使うには、管理 › AIの設定 でキーを登録してください。"}
         </p>
-        </div>
       </div>
     );
   }

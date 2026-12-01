@@ -263,6 +263,8 @@ export function SimpleNewScreen({
   /* ================= レポートの文章（AIの下書き） ================= */
 
   const [writing, setWriting] = useState(false);
+  // 文章の欄は、AIが書いたあとか「自分で書く」を押したあとにだけ出す。
+  const [manualText, setManualText] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
   const writeReport = async () => {
     if (writing || !canUseAi(consent)) return;
@@ -416,7 +418,6 @@ export function SimpleNewScreen({
         heading: `No.${patternNumberByCode[c.code] ?? "―"} ${p.name}（${c.hitFrames}/${c.totalFrames}枚で検出・確からしさ：${confidenceLabels[c.bestConfidence]}）`,
         comment: c.reason || undefined,
         statusLabel: selected ? "選択中" : undefined,
-        hint: "押すと選択／解除できます。",
         selected,
         onPress: () => togglePattern(c.code),
       },
@@ -451,9 +452,6 @@ export function SimpleNewScreen({
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-8 lg:overflow-y-auto lg:pr-1">
           <section aria-label="対象者" className="order-1 flex flex-col gap-2">
             <CustomerPicker value={customer} onChange={setCustomer} />
-            <p className="text-base text-[var(--dim)]">
-              日時は自動で記録されます。撮影する指は標準（左手・薬指）として記録します。
-            </p>
             <ConsentFields
               value={consent}
               onChange={setConsent}
@@ -467,9 +465,6 @@ export function SimpleNewScreen({
           <CaptureControls cap={cap} className="order-4" />
           <section aria-label="AI解析" className="order-5 flex flex-col gap-4">
             <h2 className="text-xl font-bold text-[var(--text)]">2. AI解析</h2>
-            <p className="text-base leading-relaxed text-[var(--dim)]">
-              動画と画像から28種の形を判定し、選択に入れます。画像と見比べて、違うところだけ直してください。
-            </p>
             <AiTierSelector exam={aiExam} disabled={aiPhase === "working"} />
             <button
               type="button"
@@ -485,16 +480,13 @@ export function SimpleNewScreen({
                   : "AIが解析しています…"
                 : aiButtonLabel(aiExam, "AI解析をする", "analysis")}
             </button>
-            {!canUseAi(consent) && (
+            {aiExam.available && aiPhase !== "working" && (images.length === 0 && !video ? (
+              <p className="text-base text-[var(--dim)]">先に、画像か動画を入れてください。</p>
+            ) : !canUseAi(consent) ? (
               <p role="status" className="text-base text-[var(--text)]">
-                {AI_CONSENT_NEEDED}
+                先に、上の「同意をもらう」を押してください。
               </p>
-            )}
-            {images.length === 0 && !video && (
-              <p className="text-base text-[var(--dim)]">
-                画像も動画もまだないため使えません。撮影するか、ファイルから取り込んでください。
-              </p>
-            )}
+            ) : null)}
             {aiPhase === "not-configured" && (
               <p className="text-base text-[var(--text)]">
                 AI解析はまだ設定されていません。
@@ -510,16 +502,14 @@ export function SimpleNewScreen({
             )}
             {aiPhase === "done" && aggregated.length === 0 && (
               <p className="text-lg text-[var(--text)]">
-                AIから候補は提示されませんでした。下の「28種から選び直す」から手で選ぶか、研究用モードで詳しく記録してください。
+                AIは形を判定できませんでした。下の「28種から選ぶ」で選んでください。
               </p>
             )}
 
             {aiPhase === "done" && aggregated.length > 0 && (
               <div className="flex flex-col gap-4">
-                <p className="text-base leading-relaxed text-[var(--text)]">
-                  AIの所見です（{aggregated[0]?.totalFrames ?? 0}
-                  枚の画像から集約）。上位{MAX_DRAFT_PATTERNS}
-                  件を、AIの判定として選んだ状態にしています。画像と見比べて、違うところだけ外したり足したりしてください。
+                <p className="text-base text-[var(--text)]">
+                  AIの判定です。違うところだけ直してください。
                 </p>
                 {representativeUrl && (
                   <AnnotatedImage
@@ -564,9 +554,6 @@ export function SimpleNewScreen({
                                 {c.reason}
                               </span>
                             )}
-                            <span className="text-sm text-[var(--dim)]">
-                              押すと選択／解除できます。
-                            </span>
                           </button>
                         </li>
                       );
@@ -578,9 +565,11 @@ export function SimpleNewScreen({
 
             {/* 選択中のパターンと、手で直すための入口 */}
             <div className="flex flex-col gap-3">
-              <p className="text-lg font-bold text-[var(--text)]">
-                選択中の形：{selectedPatterns.length}件
-              </p>
+              {selectedPatterns.length > 0 && (
+                <p className="text-lg font-bold text-[var(--text)]">
+                  選択中の形：{selectedPatterns.length}件
+                </p>
+              )}
               <PatternReviewNote aiCodes={aiPatterns} patterns={selectedPatterns} />
               {selectedPatterns.length > 0 && (
                 <div className="flex flex-wrap gap-2" aria-label="選択中のパターン">
@@ -611,9 +600,7 @@ export function SimpleNewScreen({
               )}
               {hasClinicalSelected && (
                 <p className="rounded-[var(--radius)] bg-[var(--alert-bg)] p-3 text-base leading-relaxed text-[var(--text)]">
-                  臨床フラグに当たる形が含まれています。レポートでは受診案内の対象として扱われます。
-                  {selectedPatterns.some((code) => aiPatterns?.includes(code) && capillaryPatternByCode[code]?.clinical) &&
-                    "AIが選んだ形です。受診をすすめる内容になるので、画像でよく確かめてください。"}
+                  受診をすすめる形が入っています。レポートが受診の案内になるので、画像でよく確かめてください。
                 </p>
               )}
               <button
@@ -622,7 +609,7 @@ export function SimpleNewScreen({
                 onClick={() => setGridOpen((v) => !v)}
                 className="min-h-14 self-start rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)]"
               >
-                {gridOpen ? "28種の一覧を閉じる" : "28種から選び直す"}
+                {gridOpen ? "一覧を閉じる" : "28種から選ぶ"}
               </button>
               {gridOpen && (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -687,15 +674,6 @@ export function SimpleNewScreen({
           </section>
           <section aria-label="レポートの文章" data-testid="report-text" className="order-5 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">4. レポートの文章（任意）</h2>
-            <p className="text-base text-[var(--dim)]">
-              選んだ形と本数から、AIが「所見のまとめ」と「アドバイス」の下書きを書きます。直してから保存してください。書かなくても、レポートには「今回の目安」が出ます。
-            </p>
-            {aiExam.live && (
-              <p className="text-base text-[var(--text)]" data-testid="report-text-tier">
-                料金の段：<strong>{aiExam.tier === "pro" ? "高精度" : "標準"}</strong>（上の「2. AI解析」で選べます）
-                {aiExam.effectiveTier === "pro" && "。上位のAIが、この方の結果をくわしく読み解いて書きます。"}
-              </p>
-            )}
             <button
               type="button"
               data-testid="draft-run"
@@ -707,16 +685,15 @@ export function SimpleNewScreen({
                 ? "AIが書いています…"
                 : aiButtonLabel(aiExam, summaryText ? "AIで書き直す" : "AIでレポートの文章を書く", "report")}
             </button>
-            {selectedPatterns.length === 0 && (
-              <p className="text-base text-[var(--dim)]">先に形を選ぶと、書けるようになります。</p>
-            )}
             {writeError && (
               <p role="alert" className="text-lg font-medium text-[var(--alert)]">
                 {writeError}
               </p>
             )}
+            {summaryText || adviceText || manualText ? (
+              <>
             <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
-              所見のまとめ（直せます）
+              所見のまとめ
               <textarea
                 aria-label="所見のまとめ"
                 value={summaryText}
@@ -726,7 +703,7 @@ export function SimpleNewScreen({
               />
             </label>
             <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
-              アドバイス（直せます）
+              アドバイス
               <textarea
                 aria-label="アドバイス"
                 value={adviceText}
@@ -735,6 +712,16 @@ export function SimpleNewScreen({
                 className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-lg text-[var(--text)]"
               />
             </label>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setManualText(true)}
+                className="min-h-11 self-start rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
+              >
+                自分で書く
+              </button>
+            )}
           </section>
           {error && (
             <p role="alert" className="order-6 text-lg font-medium text-[var(--alert)]">

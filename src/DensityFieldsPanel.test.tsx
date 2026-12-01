@@ -39,7 +39,7 @@ const summary = () => screen.getByTestId("field-summary").textContent ?? "";
 describe("DensityFieldsPanel", () => {
   it("画像が無ければ、数えられないことを伝える", () => {
     render(<Harness images={[]} initial={{}} />);
-    expect(screen.getByText("画像を撮影または取り込むと数えられます。")).toBeTruthy();
+    expect(screen.getByText("画像を入れると数えられます。")).toBeTruthy();
   });
 
   it("2視野を数えると、平均とそれぞれの値を出す", () => {
@@ -61,12 +61,12 @@ describe("DensityFieldsPanel", () => {
   it("1視野だけのときは、もう1枚数えるよう案内する", () => {
     render(<Harness images={two} initial={{ a: { status: "counted", measurement: counted(7) } }} />);
     expect(summary()).toContain("（1視野）");
-    expect(summary()).toContain("もう1枚も数えると、2視野の平均で記録できます");
+    expect(summary()).toContain("もう1枚も数えると、2か所の平均になります");
     cleanup();
     render(
       <Harness images={[two[0]]} initial={{ a: { status: "counted", measurement: counted(7) } }} />,
     );
-    expect(summary()).toContain("となりの場所をもう1枚撮って数えると");
+    expect(summary()).toContain("となりをもう1枚撮って数えると");
   });
 
   it("「評価できない」にした画像は平均に入れず、取り消すと元に戻る", () => {

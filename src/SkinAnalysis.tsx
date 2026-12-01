@@ -191,7 +191,7 @@ export function AnalysisStep({
       // 本番にAI解析の部品（Functions の analyzeSiteImage）がまだ入っていないとき。
       const code = (e as { code?: string } | null)?.code ?? "";
       if (code.includes("not-found") || code.includes("unimplemented")) {
-        setAiState({ running: false, note: null, error: "AI解析の準備がまだ済んでいません。画像を見て選ぶことはできます。" });
+        setAiState({ running: false, note: null, error: "AI解析の準備がまだ済んでいません。" });
         return;
       }
       setAiState({ running: false, note: null, error: describeFirebaseError(e) });
@@ -301,7 +301,7 @@ export function AnalysisStep({
                     </ol>
                   )}
                   <p className="text-[var(--dim)]">
-                    番号は、右の画像の印の場所です。下の項目は、AIの判定を選んだ状態で出しています。画像と見比べて、違うところだけ直してください。
+                    AIの判定です。違うところだけ直してください。
                   </p>
                   {correctedCount > 0 && (
                     <p data-testid="corrected-count" className="font-bold text-[var(--heading)]">
@@ -310,7 +310,7 @@ export function AnalysisStep({
                   )}
                 </div>
               ) : Object.keys(candidates).length > 0 ? (
-                <p>この端末で読み取った候補を点線で示しています（毛穴の目立ち・赤み。基準は仮の値です）。</p>
+                <p>点線は、この端末が読み取った候補です。</p>
               ) : kind === "skin" && measure && !measure.usable ? (
                 <p>{UNUSABLE_TEXT[measure.reason ?? "glare"]}</p>
               ) : null}

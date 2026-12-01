@@ -65,7 +65,7 @@ describe("ConsentFields", () => {
     expect(checked(AI)).toBe("未確認");
     expect(checked(CASE)).toBe("未確認");
     expect(checked(RESEARCH)).toBe("未確認");
-    expect(screen.getByRole("status").textContent).toBe("まだ確認していません");
+    expect(screen.getByRole("status").textContent).toBe("同意はまだです");
     expect(screen.queryByText("紹介してよい範囲")).toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe("ConsentFields", () => {
 });
 
 describe("説明を画面に出して同意をもらう（ボタン1つ）", () => {
-  const open = () => fireEvent.click(screen.getByRole("button", { name: "説明を画面に出して、同意をもらう" }));
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "同意をもらう" }));
   const agree = () => fireEvent.click(screen.getByRole("button", { name: "同意する" }));
 
   it("説明の本文と、3つの項目の説明が出る", () => {
@@ -144,7 +144,7 @@ describe("説明を画面に出して同意をもらう（ボタン1つ）", () 
       futureResearch: "granted",
     });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("同意をいただきました（画面で確認）");
+    expect(screen.getByRole("status").textContent).toBe("同意済み");
   });
 
   it("記録せずに閉じると、何も変わらない", () => {
@@ -153,7 +153,7 @@ describe("説明を画面に出して同意をもらう（ボタン1つ）", () 
     open();
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
     expect(calls).toBe(0);
-    expect(screen.getByRole("status").textContent).toBe("まだ確認していません");
+    expect(screen.getByRole("status").textContent).toBe("同意はまだです");
   });
 
   it("同意のあとにスタッフが項目を直すと、「スタッフが入力」の記録になる", () => {
@@ -192,14 +192,14 @@ describe("同じお客様には、2回目から同意の画面を出さない", 
     };
     render(<Harness customer={customer} onState={(s) => (last = s)} />);
     expect(last).toEqual(ALL_GRANTED_CONSENT);
-    expect(screen.getByRole("status").textContent).toBe("前回（2026/11/30）いただいた同意を使います");
-    expect(screen.queryByRole("button", { name: "説明を画面に出して、同意をもらう" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("同意済み（2026/11/30）");
+    expect(screen.queryByRole("button", { name: "同意をもらう" })).toBeNull();
     expect(saveCustomerConsent).not.toHaveBeenCalled();
   });
 
   it("はじめてのお客様は、同意をいただくとお客様の記録にも残す", () => {
     render(<Harness customer={base} onState={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "説明を画面に出して、同意をもらう" }));
+    fireEvent.click(screen.getByRole("button", { name: "同意をもらう" }));
     fireEvent.click(screen.getByRole("button", { name: "同意する" }));
     expect(saveCustomerConsent).toHaveBeenCalledWith({ customerId: "p-9", consent: ALL_GRANTED_CONSENT });
   });
@@ -210,6 +210,6 @@ describe("同じお客様には、2回目から同意の画面を出さない", 
     const customer = { ...base, consent: { state: ALL_GRANTED_CONSENT, at: null, version: null, byName: null } };
     render(<Harness customer={customer} initial={older} onState={() => calls++} />);
     expect(calls).toBe(0);
-    expect(screen.getByRole("status").textContent).toContain("同意いただけなかった項目があります");
+    expect(screen.getByRole("status").textContent).toContain("一部は同意なし");
   });
 });

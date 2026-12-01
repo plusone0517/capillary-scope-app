@@ -171,16 +171,16 @@ export function ConsentFields({
       aria-label="同意の記録"
       className={`flex flex-col ${compact ? "gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3" : "gap-4"} ${className}`}
     >
-      <h2 className={`font-bold text-[var(--text)] ${compact ? "text-base" : "text-xl"}`}>同意の記録</h2>
+      {!compact && <h2 className="text-xl font-bold text-[var(--text)]">同意の記録</h2>}
       {complete ? (
         <div className="flex flex-wrap items-center gap-3">
           <span role="status" data-testid="consent-status" className="text-base font-bold text-[var(--text)]">
             {reusedAt !== null && reusedAt !== undefined
-              ? `前回${reusedAt ? `（${dayText(reusedAt)}）` : ""}いただいた同意を使います`
+              ? `同意済み${reusedAt ? `（${dayText(reusedAt)}）` : ""}`
               : value.method === "screen"
-                ? "同意をいただきました（画面で確認）"
-                : "スタッフが記録しました"}
-            {!allGranted && "（同意いただけなかった項目があります）"}
+                ? "同意済み"
+                : "同意を記録しました"}
+            {!allGranted && "（一部は同意なし）"}
           </span>
           <button
             type="button"
@@ -197,10 +197,10 @@ export function ConsentFields({
             onClick={() => setOpen(true)}
             className="min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-base font-bold text-white"
           >
-            説明を画面に出して、同意をもらう
+            同意をもらう
           </button>
           <span role="status" data-testid="consent-status" className="text-base text-[var(--dim)]">
-            まだ確認していません
+            同意はまだです
           </span>
         </div>
       )}
@@ -224,9 +224,9 @@ export function ConsentFields({
           onClose={() => setOpen(false)}
         />
       )}
-      <details className="flex flex-col gap-3">
+      <details>
         <summary className="cursor-pointer text-base text-[var(--dim)]">
-          項目ごとに記録する（同意いただけなかったときなど）
+          同意いただけない項目があるとき
         </summary>
         <div className="mt-3 flex flex-col gap-4">
           <AnswerGroup

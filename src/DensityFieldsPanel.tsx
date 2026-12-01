@@ -60,7 +60,7 @@ export function DensityFieldsPanel({
   if (images.length === 0) {
     return (
       <p className="text-base text-[var(--dim)]">
-        画像を撮影または取り込むと数えられます。
+        画像を入れると数えられます。
       </p>
     );
   }
@@ -82,14 +82,14 @@ export function DensityFieldsPanel({
           </p>
         ) : (
           <p className="text-base text-[var(--dim)]">
-            画像ごとに「数える」を押してください。数えた視野の平均が、今回の本数になります。
+            画像ごとに「数える」を押します。
           </p>
         )}
         {summary.countedCount === 1 && (
           <p className="text-base text-[var(--dim)]">
             {images.some((img) => !value[img.key])
-              ? "もう1枚も数えると、2視野の平均で記録できます（1視野だけの偶然が減ります）。"
-              : "となりの場所をもう1枚撮って数えると、2視野の平均で記録できます（1視野だけの偶然が減ります）。"}
+              ? "もう1枚も数えると、2か所の平均になります。"
+              : "となりをもう1枚撮って数えると、2か所の平均になります。"}
           </p>
         )}
         {widths && (
@@ -192,9 +192,6 @@ export function DensityFieldsPanel({
           );
         })}
       </ul>
-      <p className="text-base text-[var(--dim)]">
-        ぼけている・反射が多いなどで先端を数えられない画像は、無理に数えず「評価できない」にしてください。
-      </p>
 
       {open && (
         <DensityCounter

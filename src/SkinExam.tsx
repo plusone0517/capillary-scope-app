@@ -322,7 +322,7 @@ export function SiteExamScreen({
             measured.current[url] = m;
           }}
           aiAllowed={canUseAi(consent)}
-          aiBlockedText="AI解析は、お客様の同意（AIによる解析）があるときに使えます。「画像に戻る」を押して、同意の記録で確かめてください。"
+          aiBlockedText="先に「画像に戻る」で、同意をもらってください。"
           ai={aiResults}
           onAi={(url, result) => setAiResults((prev) => ({ ...prev, [url]: result }))}
         />
@@ -366,9 +366,6 @@ export function SiteExamScreen({
               <section aria-label="コメント" className="mb-3 flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text)]">
                 <h2 className="text-xl font-bold text-[var(--heading)]">レポートのコメント</h2>
                 <AiTierSelector exam={aiExam} disabled={draft.isPending} />
-                {aiExam.effectiveTier === "pro" && (
-                  <p className="text-base">高精度では、上位のAIが、この方の結果をくわしく読み解いてコメントを書きます。</p>
-                )}
                 <button
                   type="button"
                   data-testid="draft-run"
@@ -380,7 +377,7 @@ export function SiteExamScreen({
                     ? "AIが書いています…"
                     : aiButtonLabel(aiExam, summaryText ? "AIでコメントを作り直す" : "AIでコメントを作る", "report")}
                 </button>
-                {!canUseAi(consent) && <p>AIでコメントを作るには、お客様の同意（AIによる解析）が必要です。</p>}
+                {!canUseAi(consent) && <p>先に、同意をもらってください。</p>}
                 {draft.data && !draft.data.configured && <p>AIはまだ設定されていません。</p>}
                 {draft.error && (
                   <p role="alert" className="text-lg font-medium text-[var(--alert)]">
@@ -388,7 +385,7 @@ export function SiteExamScreen({
                   </p>
                 )}
                 <label className="flex flex-col gap-1 text-base font-medium">
-                  今回の所見（直せます）
+                  今回の所見
                   <textarea
                     aria-label="今回の所見"
                     value={summaryText}
@@ -398,7 +395,7 @@ export function SiteExamScreen({
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-base font-medium">
-                  お手入れの提案（1行に1つ。直せます）
+                  お手入れの提案（1行に1つ）
                   <textarea
                     aria-label="お手入れの提案"
                     value={adviceText}
@@ -408,8 +405,8 @@ export function SiteExamScreen({
                   />
                 </label>
               </section>
-              {!customer && <p>お客様を選ぶと、記録に保存できます（「画像」の画面のいちばん上で選びます）。</p>}
-              {save.isSuccess && <p>お客様の画面の「肌・頭皮の記録」から、いつでも開けます。</p>}
+              {!customer && <p>保存するには、「画像」の画面でお客様を選んでください。</p>}
+              
               {save.error && (
                 <p role="alert" className="text-lg font-medium text-[var(--alert)]">
                   {describeFirebaseError(save.error)}
@@ -429,7 +426,7 @@ export function SiteExamScreen({
           <section aria-label="お客様" className="order-1 flex flex-col gap-2">
             <h2 className="text-xl font-bold text-[var(--text)]">お客様</h2>
             <CustomerPicker value={customer} onChange={setCustomer} />
-            <p className="text-base text-[var(--dim)]">選ばずに進めることもできます（その場合は、記録に保存できません）。</p>
+            
             <ConsentFields
               value={consent}
               onChange={setConsent}
@@ -504,7 +501,7 @@ export function SiteExamScreen({
                   {/* カメラを選ぶ欄は、撮影ボタンのすぐ下にも置く（下の「カメラの設定」まで行かなくても選べるように）。 */}
                   {cap.devices.length > 0 && (
                     <label className="flex flex-col gap-1 text-base text-[var(--text)]">
-                      使うカメラ（スコープは「Anyty」などの名前で出ます）
+                      使うカメラ
                       <select
                         aria-label="使うカメラを選ぶ"
                         data-testid="site-camera-select"
@@ -632,9 +629,6 @@ export function SiteExamScreen({
                 いまある画像で解析へ進む
               </button>
             )}
-            <p className="text-base leading-relaxed text-[var(--dim)]">
-              記録への保存は、レポートの画面で行います。
-            </p>
           </section>
 
           <CaptureIntro support={cap.support} className="order-4" title="カメラの設定" />

@@ -197,7 +197,7 @@ function describeCameraError(err: unknown): string {
     case "NotFoundError":
     case "DevicesNotFoundError":
     case "OverconstrainedError":
-      return "カメラが見つかりません。スコープのUSB接続を確認してから「カメラを再検出」を押してください。";
+      return "カメラが見つかりません。スコープの接続を確かめて「カメラを再検出」を押してください。";
     default:
       return `カメラを起動できませんでした${name ? `（${name}）` : ""}。スコープの接続と、ブラウザのカメラ許可を確認してください。`;
   }
@@ -863,7 +863,7 @@ export function CaptureIntro({
   support,
   className = "",
   id,
-  title = "1. 撮影・画像と動画の取り込み",
+  title = "1. 撮影",
 }: {
   support: CapturePanelApi["support"];
   className?: string;
@@ -881,7 +881,7 @@ export function CaptureIntro({
           role="alert"
           className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] p-4 text-lg leading-relaxed text-[var(--text)]"
         >
-          この端末（iPhone）ではUSBスコープを使えません。院内PCのChrome/Edge、またはiPadで開いてください。下の「画像ファイルから取り込む」はこの端末でも使えます。
+          この端末ではスコープを使えません。パソコンかiPadで開いてください。画像の取り込みは使えます。
         </div>
       )}
       {support.kind === "unsupported" && (
@@ -889,7 +889,7 @@ export function CaptureIntro({
           role="alert"
           className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] p-4 text-lg leading-relaxed text-[var(--text)]"
         >
-          このブラウザではカメラ機能が使えません。院内PCのChrome/Edgeで開くか、下の「画像ファイルから取り込む」をお使いください。
+          このブラウザではカメラを使えません。Chrome か Edge で開いてください。画像の取り込みは使えます。
         </div>
       )}
     </div>
@@ -1149,7 +1149,9 @@ export function CaptureMediaDisplay({
 
   return (
     <div
-      className={`sticky top-[108px] ${fsOverlay ? "z-[100]" : "z-30"} -mx-4 flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2 shadow-[0_8px_16px_-12px_rgba(0,0,0,0.4)] sm:-mx-6 sm:px-6 lg:static lg:z-auto lg:mx-0 lg:min-h-0 lg:gap-3 lg:border-b-0 lg:bg-transparent lg:px-0 lg:py-0 lg:shadow-none ${className}`}
+      // 幅の狭い画面（iPadの縦など）：映像を出しているあいだだけ上に固定する。カメラが止まっているときは固定せず、
+      // 黒い枠も出さない（枠が画面をふさいで、AI解析のボタンや結果が見えなくなっていた。2026-12-01）。
+      className={`${cameraOn || fsOverlay ? "sticky top-[108px]" : images.length === 0 && !video ? "static max-lg:hidden" : "static"} ${fsOverlay ? "z-[100]" : "z-30"} -mx-4 flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2 shadow-[0_8px_16px_-12px_rgba(0,0,0,0.4)] sm:-mx-6 sm:px-6 lg:static lg:z-auto lg:mx-0 lg:min-h-0 lg:gap-3 lg:border-b-0 lg:bg-transparent lg:px-0 lg:py-0 lg:shadow-none ${className}`}
     >
       {support.kind === "ok" && (
         <div
@@ -1161,7 +1163,7 @@ export function CaptureMediaDisplay({
           className={
             fsActive
               ? `fixed inset-0 z-[100] h-full w-full overflow-hidden bg-[var(--video-bg)] ${zoomRect ? "cursor-grab touch-none" : ""}`
-              : `relative h-[52dvh] overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--video-bg)] sm:h-[58dvh] lg:min-h-0 lg:flex-1 ${zoomRect ? "cursor-grab touch-none" : ""}`
+              : `relative h-[34dvh] overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--video-bg)] sm:h-[38dvh] lg:block lg:h-auto lg:min-h-0 lg:flex-1 ${cameraOn ? "" : "max-lg:hidden"} ${zoomRect ? "cursor-grab touch-none" : ""}`
           }
         >
           <video
@@ -1174,9 +1176,7 @@ export function CaptureMediaDisplay({
           />
           {!cameraOn && (
             <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-base text-white/75">
-              {stillOnly
-                ? "カメラは停止中です（「カメラを開始」で映像が出ます）"
-                : "カメラは停止中です（下の「カメラを開始」で映像が出ます）"}
+              カメラは停止中です
             </p>
           )}
           {recording && (
@@ -1276,8 +1276,7 @@ export function CaptureMediaDisplay({
       {images.length > 0 && (
         <div className="lg:shrink-0">
           <p className="mb-1 text-base font-medium text-[var(--text)]">
-            撮影・取り込み済みの画像（{images.length}枚）―
-            画像を押すと代表画像になります
+            画像（{images.length}枚）。押した画像が代表になります
           </p>
           <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-x-visible">
             {images.map((img, i) => (
@@ -1485,7 +1484,7 @@ export function CaptureControls({
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="flex flex-1 flex-col gap-1 text-base font-medium text-[var(--text)]">
-              カメラ（スコープ）を選ぶ
+              カメラ
               <select
                 aria-label="カメラ（スコープ）を選ぶ"
                 className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"
@@ -1498,10 +1497,10 @@ export function CaptureControls({
                   if (cameraOn) void startStream(e.target.value);
                 }}
               >
-                <option value="">自動（スコープを優先して選択）</option>
+                <option value="">自動（スコープを優先）</option>
                 {devices.map((d, i) => (
                   <option key={d.deviceId || `cam-${i}`} value={d.deviceId}>
-                    {d.label || `カメラ ${i + 1}（名前はカメラ開始後に表示されます）`}
+                    {d.label || `カメラ ${i + 1}`}
                   </option>
                 ))}
               </select>
@@ -1526,14 +1525,6 @@ export function CaptureControls({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {cameraOn && (
-              <p className="text-base text-[var(--text)]" aria-live="polite">
-                使用中のカメラ：
-                <span className="font-bold">
-                  {activeLabel || "名前を取得できませんでした"}
-                </span>
-              </p>
-            )}
             <button
               type="button"
               onClick={() => void redetectCamera()}
@@ -1543,16 +1534,17 @@ export function CaptureControls({
             </button>
             {!cameraOn && devices.length === 0 && (
               <p className="text-base font-medium text-[var(--alert)]">
-                カメラが見つかりません。スコープのUSB接続を確認してから「カメラを再検出」を押してください。
+                カメラが見つかりません。スコープの接続を確かめて「カメラを再検出」を押してください。
               </p>
             )}
           </div>
 
           {cameraOn && (
-            <div className="flex flex-col gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
-              <h3 className="text-lg font-bold text-[var(--text)]">
-                カメラの調整
-              </h3>
+            <details className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2">
+              <summary className="min-h-11 cursor-pointer py-2 text-lg font-bold text-[var(--text)]">
+                カメラの調整（明るさ・ズーム・ピント）
+              </summary>
+              <div className="flex flex-col gap-4 pb-2 pt-2">
 
               <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
                 解像度
@@ -1744,10 +1736,11 @@ export function CaptureControls({
 
               {softwareCorrectionActive && (
                 <p className="text-sm leading-relaxed text-[var(--dim)]">
-                  明るさ補正とデジタルズームは静止画にのみ反映されます。動画は元の映像のまま録画されます。
+                  明るさ補正とズームは、静止画だけに反映されます。
                 </p>
               )}
-            </div>
+              </div>
+            </details>
           )}
 
           {!hideMainActions && (
@@ -1759,23 +1752,12 @@ export function CaptureControls({
           >
             {images.length >= MAX_IMAGES
               ? `撮影は最大${MAX_IMAGES}枚までです`
-              : (captureLabel ?? `この画面を撮影する（あと${MAX_IMAGES - images.length}枚）`)}
+              : (captureLabel ?? `撮影する（あと${MAX_IMAGES - images.length}枚）`)}
           </button>
           )}
 
-          {!stillOnly && (
-          <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
-            <h3 className="text-lg font-bold text-[var(--text)]">
-              動画の撮影（血流速度の計測用・任意）
-            </h3>
-            <p className="text-base leading-relaxed text-[var(--text)]">
-              動画は、安静時間をおいて指が落ち着いてから撮ってください。録画は{MAX_RECORD_SEC}秒で自動的に止まります。指が動くと計測が不安定になるため、撮影中は指を固定してください。
-            </p>
-            {video ? (
-              <p className="text-base font-medium text-[var(--accent-strong)]">
-                動画は下の「取り込み済みの動画」に添付されています。
-              </p>
-            ) : recording ? (
+          {!stillOnly && !video && (
+            recording ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-xl font-bold text-[var(--alert)]" aria-live="polite">
                   ● 録画中 {recordElapsed.toFixed(0)}秒 / {MAX_RECORD_SEC}秒
@@ -1793,43 +1775,27 @@ export function CaptureControls({
                 type="button"
                 disabled={!cameraOn || busy}
                 onClick={startRecording}
-                className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {cameraOn ? "動画の録画をはじめる" : "カメラを開始すると録画できます"}
+                動画を録画する（{MAX_RECORD_SEC}秒）
               </button>
             ) : (
-              <p className="rounded-[var(--radius)] bg-[var(--paper)] p-3 text-base leading-relaxed text-[var(--text)]">
-                このブラウザ（Safariなど）ではブラウザ内での録画が使えないため、スコープの専用ソフトなどで撮った動画を、下の「動画ファイルから取り込む」から添付してください。取り込んだ動画でも同じ計測ができます。
+              <p className="text-base text-[var(--dim)]">
+                このブラウザでは録画できません。動画は「動画を取り込む」から入れてください。
               </p>
-            )}
-          </div>
+            )
           )}
         </>
       )}
 
-      {!stillOnly && (
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          disabled={busy || recording || video != null}
-          onClick={() => videoFileInputRef.current?.click()}
-          className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)] disabled:opacity-40"
-        >
-          動画ファイルから取り込む
-        </button>
-        <p className="text-base text-[var(--dim)]">
-          専用ソフトで保存した動画（WebM / MP4）を取り込めます。動画は1回の観察に1本までです。
-        </p>
-        <input
-          ref={videoFileInputRef}
-          type="file"
-          accept="video/webm,video/mp4"
-          aria-label="動画ファイルから取り込む"
-          className="hidden"
-          onChange={(e) => void handleVideoFile(e.target.files?.[0] ?? null)}
-        />
-      </div>
-      )}
+      <input
+        ref={videoFileInputRef}
+        type="file"
+        accept="video/webm,video/mp4"
+        aria-label="動画ファイルから取り込む"
+        className="hidden"
+        onChange={(e) => void handleVideoFile(e.target.files?.[0] ?? null)}
+      />
 
       {video && (
         <div className="flex flex-col gap-2 lg:hidden">
@@ -1855,29 +1821,27 @@ export function CaptureControls({
         </div>
       )}
 
-      {ipad && support.kind === "ok" && (
-        <p className="rounded-[var(--radius)] bg-[var(--paper)] p-4 text-base leading-relaxed text-[var(--text)]">
-          iPadでお使いの方へ：USB-C搭載のiPadでは、スコープを接続すると上のカメラ選択に出てきます。iPadOSは新しい版に更新してください。出てこない場合は、下の画像取り込みをお使いください。
-        </p>
-      )}
-
-      <div className="flex flex-col gap-2">
+      {/* ファイルからの取り込み（スコープの専用ソフトで保存した画像・動画）。説明は付けず、ボタンだけ。 */}
+      <div className="grid grid-cols-2 gap-2">
         {!hideMainActions && (
-          <>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => fileInputRef.current?.click()}
-          className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)] disabled:opacity-40"
-        >
-          画像ファイルから取り込む
-        </button>
-        <p className="text-base text-[var(--dim)]">
-          {stillOnly
-            ? "スコープの専用ソフトで保存した画像も、ここから取り込めます。"
-            : `スコープの専用ソフトで保存した画像も、ここから取り込めます（最大${MAX_IMAGES}枚まで）。`}
-        </p>
-          </>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => fileInputRef.current?.click()}
+            className="min-h-14 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg font-medium text-[var(--text)] disabled:opacity-40"
+          >
+            画像を取り込む
+          </button>
+        )}
+        {!stillOnly && (
+          <button
+            type="button"
+            disabled={busy || recording || video != null}
+            onClick={() => videoFileInputRef.current?.click()}
+            className="min-h-14 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg font-medium text-[var(--text)] disabled:opacity-40"
+          >
+            動画を取り込む
+          </button>
         )}
         <input
           ref={fileInputRef}
@@ -1896,11 +1860,6 @@ export function CaptureControls({
         </p>
       )}
 
-      {images.length > 0 && (
-        <p className="text-base text-[var(--dim)]">
-          撮り直す場合は、画面上部に固定された画像一覧で削除してからもう一度撮影してください。
-        </p>
-      )}
     </section>
   );
 }

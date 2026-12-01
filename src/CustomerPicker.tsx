@@ -71,7 +71,7 @@ export function CustomerPicker({
   return (
     <section aria-label="お客様" className={`flex flex-col gap-2 ${className}`}>
       <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
-        お客様を選ぶ（必須）
+        お客様
         <input
           aria-label="お客様を探す"
           type="search"
@@ -87,11 +87,6 @@ export function CustomerPicker({
       </label>
       {!registering && (
         <>
-          {!searching && (
-            <p className="text-base text-[var(--dim)]">
-              文字を入れると、該当する方が出ます。
-            </p>
-          )}
           {searching && list.isLoading && (
             <p className="text-base text-[var(--dim)]">探しています…</p>
           )}
