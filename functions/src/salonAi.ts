@@ -206,7 +206,9 @@ export const listSalonAiModels = onCall<{ salonId?: string; provider: Provider }
 /**
  * AIを呼ぶ行き先を決める。
  * - サロンのキーがあれば、そのキー（クレジットは使わない）。tier は画面で選んだ「推奨／高機能」。
- * - 無ければ、メディプロのキー（OpenAI）とクレジットの引換券。引換券が無ければ使えない。
+ * - 管理者（メディプロ）は、自分のサロンにキーが無ければ、メディプロのキー（OpenAI）をクレジットなしで使う。
+ *   メディプロのキーも無ければ、キーを登録したサロンのキーを借りる。
+ * - ほかは、メディプロのキー（OpenAI）とクレジットの引換券。引換券が無ければ使えない。
  * 戻り値が null のときは、メディプロのキーが設定されていない（configured: false を返す）。
  */
 export async function resolveAiRoute(args: {
@@ -217,10 +219,24 @@ export async function resolveAiRoute(args: {
   proExamId: unknown;
 }): Promise<{ route: AiRoute; own: boolean; tier: AiTier; pro: { id: string; tier: AiTier } | null } | null> {
   const who = await loadWho(args.uid);
-  const usable = await usableSalonAi(who.salonId, who.role === "admin");
+  const isAdmin = who.role === "admin";
+  const tier: AiTier = args.tier === "pro" ? "pro" : "standard";
+  let mediproKey = "";
+  try {
+    mediproKey = openAiApiKey.value();
+  } catch {
+    mediproKey = "";
+  }
+  // 自分のサロンのキーがあれば、それを使う。
+  let usable = await usableSalonAi(who.salonId, false);
+  // 管理者（メディプロ）は、自分のサロンにキーが無ければ、メディプロのキーを使う（クレジットは使わない）。
+  if (!usable && isAdmin && mediproKey) {
+    return { route: mediproRoute(mediproKey, tier === "pro", args.step), own: false, tier, pro: null };
+  }
+  // メディプロのキーも無い管理者は、キーを登録したサロンのキーを借りる。
+  if (!usable && isAdmin) usable = await usableSalonAi(who.salonId, true);
   const doc = usable?.doc ?? null;
   const own = ownAiOf(doc);
-  const tier: AiTier = args.tier === "pro" ? "pro" : "standard";
   if (own && doc?.keys?.[own.provider]) {
     const apiKey = decryptKey(doc.keys[own.provider]!.enc);
     const model = tier === "pro" ? own.proModel : own.standardModel;
@@ -236,13 +252,7 @@ export async function resolveAiRoute(args: {
   }
 
   // メディプロのキー＋クレジット。
-  let apiKey = "";
-  try {
-    apiKey = openAiApiKey.value();
-  } catch {
-    apiKey = "";
-  }
-  if (!apiKey) return null;
+  if (!mediproKey) return null;
   const pro = await takeProCall(args.uid, args.proExamId, args.kind, args.step);
   if (!pro) {
     throw new HttpsError(
@@ -250,9 +260,13 @@ export async function resolveAiRoute(args: {
       "このサロンはAIのキーが登録されていません。管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録してください。",
     );
   }
-  const high = pro.tier === "pro";
+  return { route: mediproRoute(mediproKey, pro.tier === "pro", args.step), own: false, tier: pro.tier, pro };
+}
+
+/** メディプロのキー（OpenAI）で呼ぶときのモデルと考える深さ。 */
+function mediproRoute(apiKey: string, high: boolean, step: AiStep): AiRoute {
   const model =
-    args.step === "analysis"
+    step === "analysis"
       ? high
         ? proModel().model
         : process.env.OPENAI_VISION_MODEL || "gpt-6-luna"
@@ -260,12 +274,12 @@ export async function resolveAiRoute(args: {
         ? proModel().model
         : process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
   const effort =
-    args.step === "analysis"
+    step === "analysis"
       ? high
         ? proModel().effort
         : process.env.OPENAI_VISION_EFFORT || "medium"
       : high
         ? proModel().textEffort
         : "low";
-  return { route: { provider: "openai", apiKey, model, effort }, own: false, tier: pro.tier, pro };
+  return { provider: "openai", apiKey, model, effort };
 }

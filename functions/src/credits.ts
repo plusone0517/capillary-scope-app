@@ -57,6 +57,10 @@ export function proModel(): { model: string; effort: string; textEffort: string 
 }
 
 export const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
+/** メディプロのキー（index.ts・salonAi.ts と同じ秘密）。getCreditConfig が、管理者が使えるかを知るため。 */
+const mediproOpenAiKey = defineSecret("OPENAI_API_KEY");
+/** 管理者がメディプロのキーで使うとき、画面に出す名前。 */
+const MEDIPRO_KEY_LABEL = "メディプロ";
 export const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 
 function secretValue(s: ReturnType<typeof defineSecret>): string {
@@ -128,17 +132,27 @@ export const getCreditConfig = onCall<
     /** サロンが自分のAIのキーで使えるとき、その会社とモデル（このときクレジットは使わない）。 */
     ownAi: { provider: string; standardModel: string; proModel: string; borrowedFrom: string | null } | null;
   }>
->({ region: REGION, secrets: [stripeSecretKey] }, async (request) => {
+>({ region: REGION, secrets: [stripeSecretKey, mediproOpenAiKey] }, async (request) => {
   const m = await loadMember(request.auth?.uid);
   const { live, trial } = await liveFor(m.salonId);
-  const usable = await usableSalonAi(m.salonId, m.isAdmin);
-  const own = usable ? ownAiOf(usable.doc) : null;
-  return {
-    live,
-    trial,
-    stepPrices: STEP_PRICE_YEN,
-    ownAi: own ? { ...own, borrowedFrom: usable?.borrowedFrom ?? null } : null,
-  };
+  const mine = await usableSalonAi(m.salonId, false);
+  let ownAi: { provider: string; standardModel: string; proModel: string; borrowedFrom: string | null } | null = null;
+  const mineAi = mine ? ownAiOf(mine.doc) : null;
+  if (mineAi) ownAi = { ...mineAi, borrowedFrom: null };
+  else if (m.isAdmin && secretValue(mediproOpenAiKey)) {
+    // 管理者（メディプロ）は、メディプロのキーで使う（salonAi.ts の resolveAiRoute と同じ決め方）。
+    ownAi = {
+      provider: "openai",
+      standardModel: process.env.OPENAI_VISION_MODEL || "gpt-6-luna",
+      proModel: proModel().model,
+      borrowedFrom: MEDIPRO_KEY_LABEL,
+    };
+  } else if (m.isAdmin) {
+    const borrowed = await usableSalonAi(m.salonId, true);
+    const b = borrowed ? ownAiOf(borrowed.doc) : null;
+    if (b) ownAi = { ...b, borrowedFrom: borrowed?.borrowedFrom ?? null };
+  }
+  return { live, trial, stepPrices: STEP_PRICE_YEN, ownAi };
 });
 
 /** 試しのクレジットの明細を1件足す（残高も合わせる）。 */

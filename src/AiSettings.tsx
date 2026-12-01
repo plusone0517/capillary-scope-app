@@ -76,9 +76,9 @@ export function AiSettingsPanel({ salons }: { salons: SalonRecord[] }) {
           </select>
         </label>
       )}
-      {admin && !access.salonId && (
+      {admin && (
         <p className="text-base text-[var(--dim)]">
-          あなた（管理者）はサロンに入っていないので、検査の画面では、キーを登録したサロンのキーを借りてAIを使います。
+          管理者のアカウントは、自分のサロンにキーが無いとき、メディプロのキー（ChatGPT）でAIを使います（クレジットは使いません）。ここで登録するのは、サロンが使うキーです。
         </p>
       )}
       {settings.error && <Alert>{describeFirebaseError(settings.error)}</Alert>}
