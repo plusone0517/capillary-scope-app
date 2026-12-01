@@ -29,13 +29,13 @@
 
 :root {
   color-scheme: light;
-  --bg: #f5f7fa;
+  --bg: #e9edf2;
   --surface: #ffffff;
-  --paper: #eaeff5;
+  --paper: #f1f4f8;
   --text: #1b2733;
   --dim: #566779;
-  --border: #d6dde6;
-  --border-strong: #aebbcb;
+  --border: #c5cfdb;
+  --border-strong: #97a7ba;
   --navy: #0b2545;
   --heading: #0b2545;
   --accent: #1d5fa8;
@@ -45,8 +45,8 @@
   --alert: #c1272d;
   --alert-bg: #faecea;
   --video-bg: #0f1c2e;
-  --shadow-card: 0 1px 3px rgba(11, 37, 69, 0.06), 0 6px 18px -10px rgba(11, 37, 69, 0.16);
-  --radius: 12px;
+  --shadow-card: none;
+  --radius: 6px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--paper);
   --space-muted: var(--dim);

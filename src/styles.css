@@ -451,3 +451,96 @@ input[type="date"] {
     gap: 3px;
   }
 }
+
+
+/* ===== 医療機器のような見た目（2026-12-02、ユーザーの指示「医療機器みたいなUIデザインにしたい」） =====
+   - 上のバーは、機器の操作盤のようなネイビーの帯。ボタンは平らで角を小さく。
+   - 影と丸みを減らし、細い枠線で区切る。数字は幅をそろえる。
+   - 見出しは、左に青い線の付いた「パネルの見出し」。
+   - 明るい配色のまま（暗い配色には戻さない）。印刷するレポートには効かせない。 */
+body {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+.app-bar {
+  background: linear-gradient(180deg, #0f2f57 0%, #0b2545 100%);
+  border-bottom: 1px solid #06172d;
+  box-shadow: 0 2px 6px rgba(6, 23, 45, 0.35);
+}
+.app-bar .nav-brand,
+.app-bar .nav-brand-name,
+.app-bar .nav-user {
+  color: #ffffff;
+}
+.app-bar .nav-brand svg {
+  filter: brightness(0) invert(1);
+}
+.app-bar nav.nav-group {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.app-bar .nav-btn {
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.07);
+  color: #dfe8f3;
+  box-shadow: none;
+}
+.app-bar .nav-btn:hover:not([data-on="true"]) {
+  transform: none;
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.14);
+}
+.app-bar .nav-btn[data-tone="accent"][data-on="true"],
+.app-bar .nav-btn[data-tone="navy"][data-on="true"] {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0b2545;
+  box-shadow: inset 0 -3px 0 #2f86e0;
+}
+.app-bar .nav-btn[data-tone="outline"][data-on="true"] {
+  background: #2f86e0;
+  border: 1px solid #7fb6f0;
+  color: #ffffff;
+}
+@media screen {
+  /* パネルの見出し */
+  main h2:not(#report-print h2) {
+    border-left: 4px solid var(--accent);
+    padding: 2px 0 2px 10px;
+    font-size: 18px;
+    line-height: 26px;
+    letter-spacing: 0.04em;
+  }
+  main h1:not(#report-print h1) {
+    font-size: 22px;
+    letter-spacing: 0.04em;
+  }
+  /* ボタンは平らに。大きな青いボタンは、機器の実行キーのように下に濃い線。 */
+  main button {
+    box-shadow: none;
+  }
+  main button[class*="bg-[var(--accent)]"]:not(:disabled) {
+    box-shadow: inset 0 -3px 0 rgba(6, 23, 45, 0.35);
+    letter-spacing: 0.06em;
+  }
+  main input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  main select,
+  main textarea {
+    border-radius: 4px;
+    border-color: var(--border-strong);
+    background: #ffffff;
+  }
+}
+@media screen {
+  /* 選んだ形などの札は、丸い札ではなく角の小さい札にする。 */
+  main [class*="rounded-full"]:not([class*=" w-"]):not([class^="w-"]):not(#report-print *) {
+    border-radius: 4px;
+  }
+  /* 映像の枠は、機器のモニターのように黒い縁を付ける。 */
+  main [class*="bg-[var(--video-bg)]"] {
+    border: 2px solid #06172d;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+}

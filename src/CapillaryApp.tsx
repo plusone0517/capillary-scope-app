@@ -263,8 +263,7 @@ function AppNav({
   );
   return (
     <div
-      className="sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--surface)]/95 shadow-[0_1px_8px_rgba(11,37,69,0.08)] backdrop-blur"
-      style={{ borderTop: "4px solid var(--heading)" }}
+      className="app-bar sticky top-0 z-50"
     >
       <div
         className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-6"
