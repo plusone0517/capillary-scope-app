@@ -83,7 +83,12 @@ export function AnalysisStep({
   ai,
   onAi,
   exam,
+  autoRun,
+  onAutoRunDone,
 }: {
+  /** 開いたらすぐAI解析を始める（「画像」の画面で「AI解析をする」を押して来たとき）。 */
+  autoRun?: boolean;
+  onAutoRunDone?: () => void;
   /** AIの支払い（親が持つ。解析とレポートのコメントで別々に引く）。 */
   exam: AiExam;
   /** AIによる解析への同意があるか（無いときは、画像を外へ送らない）。 */
@@ -213,6 +218,15 @@ export function AnalysisStep({
       ? skinCandidates(measure)
       : {};
   const aiDoneAll = withImage.length > 0 && withImage.every((id) => ai[shots[id]!.previewUrl]);
+  // 「画像」の画面の「AI解析をする」から来たときは、1回だけ、すぐ解析を始める。
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoRun || autoStarted.current) return;
+    autoStarted.current = true;
+    onAutoRunDone?.();
+    if (aiAllowed && exam.available && !aiDoneAll) void runAi();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun]);
   const siteGrades = grades[active] ?? {};
   const openCandidates = Object.keys(candidates).filter((item) => !siteGrades[item]);
   const total = withImage.length * items.length;
@@ -270,7 +284,8 @@ export function AnalysisStep({
                 data-testid="ai-run"
                 disabled={!aiAllowed || !exam.available || aiState.running || (aiDoneAll && !canUpgrade)}
                 onClick={() => void runAi()}
-                className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:opacity-40"
+                style={{ minHeight: 72 }}
+                className="rounded-[var(--radius)] bg-[var(--accent)] px-5 text-2xl font-bold text-white disabled:opacity-40"
               >
                 {aiState.running
                   ? "AIが解析しています…"

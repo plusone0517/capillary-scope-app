@@ -280,6 +280,9 @@ export function SiteExamScreen({
     onVideoChange: () => {},
   });
 
+  // 「画像」の画面の「AI解析をする」で進んだとき、解析の画面を開いたらすぐAIを動かす。
+  const [autoAi, setAutoAi] = useState(false);
+  const aiReady = canUseAi(consent) && aiExam.available;
   const toAnalysis = () => {
     cap.stopStream();
     setStep(1);
@@ -321,6 +324,8 @@ export function SiteExamScreen({
           onMeasured={(url, m) => {
             measured.current[url] = m;
           }}
+          autoRun={autoAi}
+          onAutoRunDone={() => setAutoAi(false)}
           aiAllowed={canUseAi(consent)}
           aiBlockedText="先に「画像に戻る」で、同意をもらってください。"
           ai={aiResults}
@@ -536,13 +541,32 @@ export function SiteExamScreen({
                   <p className="text-xl font-bold text-[var(--heading)]">
                     {order.length}か所の画像がそろいました
                   </p>
+                  {aiReady && <AiTierSelector exam={aiExam} />}
                   <button
                     type="button"
-                    onClick={toAnalysis}
-                    className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white"
+                    data-testid="to-analysis"
+                    onClick={() => {
+                      setAutoAi(aiReady);
+                      toAnalysis();
+                    }}
+                    style={{ minHeight: 72 }}
+                    className="rounded-[var(--radius)] bg-[var(--accent)] px-5 text-2xl font-bold text-white"
                   >
-                    次へ：解析
+                    {aiReady ? aiButtonLabel(aiExam, "AI解析をする", "analysis") : "次へ：解析"}
                   </button>
+                  {aiReady ? (
+                    <button
+                      type="button"
+                      onClick={toAnalysis}
+                      className="min-h-11 self-start rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
+                    >
+                      AIを使わずに進む
+                    </button>
+                  ) : (
+                    !canUseAi(consent) && aiExam.available && (
+                      <p className="text-base text-[var(--text)]">AI解析を使うには、上の「同意をもらう」を押してください。</p>
+                    )
+                  )}
                 </>
               )}
             </div>
@@ -623,10 +647,13 @@ export function SiteExamScreen({
             {done.length > 0 && done.length < order.length && (
               <button
                 type="button"
-                onClick={toAnalysis}
+                onClick={() => {
+                  setAutoAi(aiReady);
+                  toAnalysis();
+                }}
                 className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)]"
               >
-                いまある画像で解析へ進む
+                {aiReady ? "いまある画像でAI解析をする" : "いまある画像で解析へ進む"}
               </button>
             )}
           </section>
