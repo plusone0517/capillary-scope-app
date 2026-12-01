@@ -282,7 +282,7 @@ function AppNav({
           className="nav-group order-3 w-full lg:order-2 lg:w-auto lg:border-l lg:border-[var(--border)] lg:pl-3"
         >
           {item("list", "一覧", "list", view.kind === "list")}
-          {item("customers", "顧客", "customers", view.kind === "customers" || view.kind === "customer")}
+          {item("customers", "お客様", "customers", view.kind === "customers" || view.kind === "customer")}
           {item("new", "新しい観察", "new", view.kind === "new")}
           {canManage && item("manage", "管理", "manage", view.kind === "manage")}
         </nav>
@@ -912,7 +912,7 @@ function NewScreen({
 
   const handleSave = () => {
     if (!form.customer) {
-      setError("顧客を選んでください。");
+      setError("お客様を選んでください。");
       return;
     }
     if (!form.observedAtLocal || Number.isNaN(new Date(form.observedAtLocal).getTime())) {
@@ -1445,7 +1445,7 @@ function EditScreen({
 
   const handleSave = () => {
     if (!form.customer) {
-      setError("顧客を選んでください。");
+      setError("お客様を選んでください。");
       return;
     }
     if (!form.observedAtLocal || Number.isNaN(new Date(form.observedAtLocal).getTime())) {

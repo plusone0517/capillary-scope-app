@@ -111,7 +111,7 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
         )}
       </div>
       <p className="text-base leading-relaxed text-[var(--dim)]">
-        だれが・いつ・何をしたか（ログイン、顧客の画面やレポートを開いた、登録・変更・削除など）の記録です。あとから書き換えたり消したりはできません。
+        だれが・いつ・何をしたか（ログイン、お客様の画面やレポートを開いた、登録・変更・削除など）の記録です。あとから書き換えたり消したりはできません。
       </p>
 
       {!shown ? (
@@ -235,7 +235,7 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
                                 {name} 様
                               </button>
                             ) : (
-                              <span className="text-[var(--dim)]">（見られない、または削除された顧客）</span>
+                              <span className="text-[var(--dim)]">（見られない、または削除されたお客様）</span>
                             )}
                           </td>
                         </tr>

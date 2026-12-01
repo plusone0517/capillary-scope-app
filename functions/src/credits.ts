@@ -15,7 +15,7 @@
  *   AI（OpenAI）の費用は本当にかかる。
  */
 
-import { ownAiOf, readSalonAi } from "./aiProviders";
+import { ownAiOf, usableSalonAi } from "./aiProviders";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
@@ -72,6 +72,7 @@ interface Member {
   uid: string;
   name: string;
   salonId: string | null;
+  isAdmin: boolean;
 }
 
 async function loadMember(uid: string | undefined): Promise<Member> {
@@ -83,6 +84,7 @@ async function loadMember(uid: string | undefined): Promise<Member> {
     uid,
     name: typeof d.displayName === "string" && d.displayName ? d.displayName : typeof d.email === "string" ? d.email : "",
     salonId: typeof d.salonId === "string" && d.salonId ? d.salonId : null,
+    isAdmin: d.role === "admin",
   };
 }
 
@@ -124,12 +126,19 @@ export const getCreditConfig = onCall<
     trial: boolean;
     stepPrices: Record<AiTier, Record<AiStep, number>>;
     /** サロンが自分のAIのキーで使えるとき、その会社とモデル（このときクレジットは使わない）。 */
-    ownAi: { provider: string; standardModel: string; proModel: string } | null;
+    ownAi: { provider: string; standardModel: string; proModel: string; borrowedFrom: string | null } | null;
   }>
 >({ region: REGION, secrets: [stripeSecretKey] }, async (request) => {
   const m = await loadMember(request.auth?.uid);
   const { live, trial } = await liveFor(m.salonId);
-  return { live, trial, stepPrices: STEP_PRICE_YEN, ownAi: ownAiOf(await readSalonAi(m.salonId)) };
+  const usable = await usableSalonAi(m.salonId, m.isAdmin);
+  const own = usable ? ownAiOf(usable.doc) : null;
+  return {
+    live,
+    trial,
+    stepPrices: STEP_PRICE_YEN,
+    ownAi: own ? { ...own, borrowedFrom: usable?.borrowedFrom ?? null } : null,
+  };
 });
 
 /** 試しのクレジットの明細を1件足す（残高も合わせる）。 */

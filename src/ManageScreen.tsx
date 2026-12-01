@@ -275,7 +275,7 @@ function StaffSection({
       <h2 className="text-xl font-bold text-[var(--heading)]">スタッフ</h2>
       {admin && !access.salonId && (
         <p className="text-base leading-relaxed text-[var(--dim)]">
-          あなた（管理者）が新しく登録する顧客は、あなたの行で選んだサロンに入ります。サロンを選んでいないあいだは、どのサロンにも入りません。
+          あなた（管理者）が新しく登録するお客様は、あなたの行で選んだサロンに入ります。サロンを選んでいないあいだは、どのサロンにも入りません。
         </p>
       )}
       <ul className="flex flex-col gap-2">
@@ -531,12 +531,12 @@ function Unassigned({ salons }: { salons: SalonRecord[] }) {
         >
           {total === 0
             ? "サロンに入っていない記録は、ありません。"
-            : `顧客 ${count.data.customers}人、観察・レポート ${count.data.records}件`}
+            : `お客様 ${count.data.customers}人、観察・レポート ${count.data.records}件`}
         </p>
       )}
       {assign.data && (
         <p role="status" className="text-base font-bold text-[var(--heading)]">
-          顧客 {assign.data.customers}人、観察・レポート {assign.data.records}
+          お客様 {assign.data.customers}人、観察・レポート {assign.data.records}
           件を、サロンに入れました。
         </p>
       )}
@@ -618,7 +618,7 @@ export function ManageScreen({
   });
   const mine = salons.data?.salons.find((s) => s.id === access.salonId);
   const tabs: { id: ManageTab; label: string }[] = [
-    { id: "customers", label: "顧客台帳" },
+    { id: "customers", label: "お客様台帳" },
     ...(canStaff ? [{ id: "ai" as const, label: "AIの設定" }] : []),
     { id: "credit", label: "クレジット" },
     ...(canStaff ? [{ id: "staff" as const, label: "スタッフ" }] : []),

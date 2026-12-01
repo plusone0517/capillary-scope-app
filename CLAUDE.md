@@ -200,6 +200,8 @@ npx -y firebase-tools deploy --only hosting --project medipro-capillary-scope --
 
 ## 顧客管理とルーツマイル連携（2026-11-28）
 
+- **画面の言葉は「顧客」ではなく「お客様」**（2026-12-01、ユーザーの指示「顧客はお客様に変えて」）。メニュー「お客様」、管理のタブ「お客様台帳」、操作ログの「お客様の画面を開いた」など。コードの名前（`customer`・`patients`）とコメント、このファイルの説明は「顧客」のまま。画面に新しい文を足すときは「お客様」と書く。
+
 - 観察は**顧客ID（`patients` のドキュメントID）**で顧客にひも付ける。画面からは必ず顧客を選んで（または登録して）から保存する（`CustomerPicker`、`ObservationInput.customerId`）。氏名での突き合わせ（`findOrCreatePatient`）は旧経路の互換のためだけに残してあり、新しい画面からは使わない。**氏名の手入力に戻さないこと**（同姓同名の別人が1人に混ざる）。
 - 顧客の項目: 氏名、ふりがな、生年月日、性別、ルーツマイル会員番号、施設内番号（従来の「対象者ID」= `patientCode`）。登録には**会員番号か生年月日のどちらかが必須**。会員番号の重複、氏名＋生年月日の重複は登録時に止める。ルールは `src/customer.ts`（テストあり）。
 - ユーザーの方針: ルーツマイルと紐づける。会員番号でデータを引けるようにする。LINE はこのアプリの後で作る。**連絡先は持つことにした**（2026-11-29、ユーザー決定「電話とメールを持つ」。その前は「持たない」だった）。「顧客台帳」の節を参照。
@@ -250,6 +252,7 @@ npx -y firebase-tools deploy --only hosting --project medipro-capillary-scope --
 - おすすめ（`DEFAULT_MODELS`、`functions/src/aiProviders.ts`。画面の確認用の値は `src/preview/mockApi.ts`）：ChatGPT＝gpt-6-luna／gpt-6.2-sol、Gemini＝gemini-2.5-flash／gemini-2.5-pro（安定版。プレビュー版は本番向きでないので既定にしない）、Claude＝claude-sonnet-5-5／claude-opus-5-5。**本物の Gemini・Claude のキーでは、まだ一度も動かしていない**（作った呼び出しの形は、偽の通信で確かめた）。
 - **Gemini の注意**（2026-12-01 に ai.google.dev の規約・料金の頁で確かめた）：無料の枠は送った内容を Google の製品の改善に使う（支払いを登録した使い方は使わない）→ 画面で「支払いを登録したプロジェクトのキー」のチェックが無いと保存できない（`geminiPaid`。機械では確かめられない、登録した人の確認）。また規約（2026-03-23 版）が「診療の場での利用・医療の助言」を禁じている → 画面で「クリニックでは ChatGPT か Claude をおすすめ」と出している。
 - 仕組み：キーは `salonAi/{salonId}`（`provider`・`standardModel`・`proModel`・`geminiPaid`・`keys.{会社}`＝{`enc`（AES-256-GCM）・`last4`・`at`・`byName`}）。**読み書きできるのは Functions だけ**（ルールの最後の全面拒否のまま。ルールの変更は無い）。暗号の鍵は Secret Manager の `AI_KEY_ENCRYPTION_KEY`（Functions・ルールのワークフローが、無いときだけ作る。値はどこにも出さない）。Functions：`getSalonAi`・`saveSalonAi`・`removeSalonAiKey`・`listSalonAiModels`（`functions/src/salonAi.ts`）。AIの4つの関数は `resolveAiRoute` で行き先を決め（サロンのキー → なければメディプロのキー＋クレジットの引換券 → どちらも無ければ止める）、`callAi`（`aiProviders.ts`）で3社を同じ形で呼ぶ。画面からの段は、引換券と同じ欄に `own:standard`／`own:pro` を入れて送る（`api.aiTicketArgs`）。`getCreditConfig` が `ownAi` を返す。
+- **サロンに入っていない管理者（メディプロ）は、キーを登録したサロンのうち最初の1つ（サロンIDの順、停止中のサロンは除く）のキーを借りる**（2026-12-01、ユーザーの指摘「管理者画面でAPIキーつないでるから、AIの選択ボタンは出して」。管理者はサロンに入っていないため、検査の画面に推奨／高機能が出ていなかった）。`usableSalonAi`（`aiProviders.ts`）を `getCreditConfig` と `resolveAiRoute` の両方で使う。借りたときは `ownAi.borrowedFrom` にサロンの名前が入り、画面に「使うAI：◯◯（△△のキー）」と、費用はそのサロンに請求されることを出す。サロンに入っているアカウントは、自分のサロンのキーだけを使う（ほかのサロンのキーは借りない）。
 - 操作ログ：`salon.aiKey`（キーを登録した。末尾4文字だけ）・`salon.aiSettings`・`salon.aiKeyRemove`。
 - 同意の文面を、送り先を3社のいずれかと書く形に直した（版 `draft-2026-12-01a`）。各社とも「学習に使わない使い方」であることを公開資料で確かめた（`consentText.ts` の頭の注）。
 - 未対応：キーの使い過ぎを防ぐ上限（各社の管理画面で上限を決めてもらう）、サロンのキーでの費用の見える化、キーを登録したサロンへのクレジットの案内の整理。

@@ -175,14 +175,19 @@ function mockSalonAiView(salonId: string): SalonAiView {
   return { salonId, ...d, ready, defaults: MOCK_AI_DEFAULTS };
 }
 function mockOwnAi(salonId: string | null): OwnAi | null {
-  if (!salonId) return null;
-  const v = mockSalonAiView(salonId);
-  if (!v.ready || !v.provider) return null;
-  return {
-    provider: v.provider,
-    standardModel: v.standardModel ?? MOCK_AI_DEFAULTS[v.provider].standard,
-    proModel: v.proModel ?? MOCK_AI_DEFAULTS[v.provider].pro,
-  };
+  // 本番と同じ：サロンに入っていない管理者は、キーを登録したサロンのうち最初の1つを借りる。
+  const ids = salonId ? [salonId] : getAccess().role === "admin" ? salons.map((s) => s.id).sort() : [];
+  for (const id of ids) {
+    const v = mockSalonAiView(id);
+    if (!v.ready || !v.provider) continue;
+    return {
+      provider: v.provider,
+      standardModel: v.standardModel ?? MOCK_AI_DEFAULTS[v.provider].standard,
+      proModel: v.proModel ?? MOCK_AI_DEFAULTS[v.provider].pro,
+      borrowedFrom: salonId ? null : (salons.find((s) => s.id === id)?.name ?? "登録したサロン"),
+    };
+  }
+  return null;
 }
 function mockAiSalon(requested?: string): string {
   const access = getAccess();

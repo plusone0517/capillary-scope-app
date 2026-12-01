@@ -367,7 +367,7 @@ export function SimpleNewScreen({
 
   const handleSave = () => {
     if (!customer) {
-      setError("顧客を選んでください。");
+      setError("お客様を選んでください。");
       return;
     }
     setError(null);

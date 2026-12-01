@@ -64,15 +64,15 @@ export function CustomerLedger({
   }).length;
 
   return (
-    <section aria-label="顧客台帳" className="flex flex-col gap-4">
+    <section aria-label="お客様台帳" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-[var(--heading)]">顧客台帳</h2>
+        <h2 className="text-xl font-bold text-[var(--heading)]">お客様台帳</h2>
         <button
           type="button"
           onClick={onRegister}
           className="min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-base font-bold text-white"
         >
-          顧客を登録する
+          お客様を登録する
         </button>
       </div>
       <form
@@ -85,7 +85,7 @@ export function CustomerLedger({
         <label className="flex min-w-0 flex-col gap-1 text-base font-medium text-[var(--text)]" style={{ flex: "1 1 280px" }}>
           お名前・ふりがな・会員番号・電話番号・メールで探す
           <input
-            aria-label="顧客台帳を探す"
+            aria-label="お客様台帳を探す"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             className="min-h-12 w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"

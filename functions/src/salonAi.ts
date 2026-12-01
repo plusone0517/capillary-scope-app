@@ -18,6 +18,7 @@ import {
   type Provider,
   readSalonAi,
   type SalonAiDoc,
+  usableSalonAi,
 } from "./aiProviders";
 import { type AiStep, type AiTier, type ProKind, proModel, takeProCall } from "./credits";
 
@@ -216,7 +217,8 @@ export async function resolveAiRoute(args: {
   proExamId: unknown;
 }): Promise<{ route: AiRoute; own: boolean; tier: AiTier; pro: { id: string; tier: AiTier } | null } | null> {
   const who = await loadWho(args.uid);
-  const doc = await readSalonAi(who.salonId);
+  const usable = await usableSalonAi(who.salonId, who.role === "admin");
+  const doc = usable?.doc ?? null;
   const own = ownAiOf(doc);
   const tier: AiTier = args.tier === "pro" ? "pro" : "standard";
   if (own && doc?.keys?.[own.provider]) {

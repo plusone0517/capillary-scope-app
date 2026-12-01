@@ -44,8 +44,8 @@ export function CustomerPicker({
   if (value) {
     const sub = customerSubLabel(value);
     return (
-      <section aria-label="顧客" className={`flex flex-col gap-2 ${className}`}>
-        <h2 className="text-base font-medium text-[var(--text)]">顧客</h2>
+      <section aria-label="お客様" className={`flex flex-col gap-2 ${className}`}>
+        <h2 className="text-base font-medium text-[var(--text)]">お客様</h2>
         <div className="flex items-center gap-3 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--accent-bg)] p-3">
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="text-xl font-bold text-[var(--text)]">
@@ -69,11 +69,11 @@ export function CustomerPicker({
   const shown = results.slice(0, 6);
 
   return (
-    <section aria-label="顧客" className={`flex flex-col gap-2 ${className}`}>
+    <section aria-label="お客様" className={`flex flex-col gap-2 ${className}`}>
       <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
-        顧客を選ぶ（必須）
+        お客様を選ぶ（必須）
         <input
-          aria-label="顧客を探す"
+          aria-label="お客様を探す"
           type="search"
           className="min-h-14 w-full rounded-[var(--radius)] border-2 border-[var(--border-strong)] bg-[var(--surface)] px-4 text-xl text-[var(--text)]"
           value={search}
@@ -120,20 +120,20 @@ export function CustomerPicker({
             </p>
           )}
           {searching && list.data && results.length === 0 && (
-            <p className="text-base text-[var(--dim)]">該当する顧客が見つかりません。</p>
+            <p className="text-base text-[var(--dim)]">該当するお客様が見つかりません。</p>
           )}
           <button
             type="button"
             onClick={() => setRegistering(true)}
             className="min-h-12 self-start rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-4 text-base font-bold text-[var(--accent-strong)]"
           >
-            新しい顧客を登録する
+            新しいお客様を登録する
           </button>
         </>
       )}
       {registering && (
         <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
-          <h3 className="mb-3 text-lg font-bold text-[var(--text)]">新しい顧客の登録</h3>
+          <h3 className="mb-3 text-lg font-bold text-[var(--text)]">新しいお客様の登録</h3>
           {isSharedElsewhere(create.error) && (
             <div className="mb-4">
               <ShareCustomerBox

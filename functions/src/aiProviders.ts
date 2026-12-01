@@ -262,3 +262,33 @@ export function ownAiOf(doc: SalonAiDoc | null): { provider: Provider; standardM
     proModel: doc.proModel || d.pro,
   };
 }
+
+/**
+ * AIで使うサロンの設定を決める（2026-12-01、ユーザーの指摘「管理者画面でAPIキーつないでるから、AIの選択ボタンは出して」）。
+ * - 自分のサロンがあれば、そのサロンの設定だけ（ほかのサロンのキーは使わない）。
+ * - サロンに入っていない管理者（メディプロ）は、キーを登録したサロンのうち最初の1つを借りる。
+ *   借りたときは borrowedFrom にそのサロンの名前を入れ、画面に「◯◯のキーを使います」と出す。
+ */
+export async function usableSalonAi(
+  salonId: string | null,
+  isAdmin: boolean,
+): Promise<{ salonId: string; doc: SalonAiDoc; borrowedFrom: string | null } | null> {
+  if (salonId) {
+    const doc = await readSalonAi(salonId);
+    return doc && ownAiOf(doc) ? { salonId, doc, borrowedFrom: null } : null;
+  }
+  if (!isAdmin) return null;
+  const { getFirestore } = await import("firebase-admin/firestore");
+  const db = getFirestore();
+  const snap = await db.collection("salonAi").get();
+  const docs = [...snap.docs].sort((a, b) => a.id.localeCompare(b.id));
+  for (const d of docs) {
+    const doc = d.data() as SalonAiDoc;
+    if (!ownAiOf(doc)) continue;
+    const salon = await db.doc(`salons/${d.id}`).get();
+    if (salon.exists && salon.data()?.active === false) continue;
+    const name = salon.data()?.name;
+    return { salonId: d.id, doc, borrowedFrom: typeof name === "string" && name ? name : "登録したサロン" };
+  }
+  return null;
+}

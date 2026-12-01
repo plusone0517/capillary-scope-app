@@ -76,6 +76,11 @@ export function AiSettingsPanel({ salons }: { salons: SalonRecord[] }) {
           </select>
         </label>
       )}
+      {admin && !access.salonId && (
+        <p className="text-base text-[var(--dim)]">
+          あなた（管理者）はサロンに入っていないので、検査の画面では、キーを登録したサロンのキーを借りてAIを使います。
+        </p>
+      )}
       {settings.error && <Alert>{describeFirebaseError(settings.error)}</Alert>}
       {settings.data && <AiSettingsForm key={salonId} salonId={salonId} settings={settings.data} />}
     </section>

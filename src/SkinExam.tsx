@@ -409,7 +409,7 @@ export function SiteExamScreen({
                 </label>
               </section>
               {!customer && <p>お客様を選ぶと、記録に保存できます（「画像」の画面のいちばん上で選びます）。</p>}
-              {save.isSuccess && <p>顧客の画面の「肌・頭皮の記録」から、いつでも開けます。</p>}
+              {save.isSuccess && <p>お客様の画面の「肌・頭皮の記録」から、いつでも開けます。</p>}
               {save.error && (
                 <p role="alert" className="text-lg font-medium text-[var(--alert)]">
                   {describeFirebaseError(save.error)}

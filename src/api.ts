@@ -1270,7 +1270,13 @@ export function aiTicketArgs(ticket: string | null | undefined): { proExamId?: s
 }
 
 export type AiProvider = "openai" | "gemini" | "anthropic";
-export type OwnAi = { provider: AiProvider; standardModel: string; proModel: string };
+export type OwnAi = {
+  provider: AiProvider;
+  standardModel: string;
+  proModel: string;
+  /** サロンに入っていない管理者が、ほかのサロンのキーを借りているとき、そのサロンの名前。 */
+  borrowedFrom?: string | null;
+};
 export type SalonAiView = {
   salonId: string;
   provider: AiProvider | null;
@@ -1782,7 +1788,7 @@ export const api = {
   /** お渡しの記録を消す（記録した本人か管理者だけ。まちがえて残したとき用）。 */
   async deleteReportDelivery(args: { customerId: string; deliveryId: string }): Promise<{ ok: true }> {
     const snap = await getDoc(doc(db, "patients", args.customerId));
-    if (!snap.exists()) throw new Error("この顧客は見つかりませんでした。");
+    if (!snap.exists()) throw new Error("このお客様は見つかりませんでした。");
     const list = ((snap.data() as Patient).deliveries ?? []).slice();
     const target = list.find((d) => d.id === args.deliveryId);
     if (!target) return { ok: true };
@@ -1801,7 +1807,7 @@ export const api = {
   /** 顧客のメモを消す（書いた本人か管理者だけ）。 */
   async deleteCustomerMemo(args: { id: string; memoId: string }): Promise<{ ok: true }> {
     const snap = await getDoc(doc(db, "patients", args.id));
-    if (!snap.exists()) throw new Error("この顧客は見つかりませんでした。");
+    if (!snap.exists()) throw new Error("このお客様は見つかりませんでした。");
     const memos = ((snap.data() as Patient).memos ?? []).slice();
     const target = memos.find((m) => m.id === args.memoId);
     if (!target) return { ok: true };

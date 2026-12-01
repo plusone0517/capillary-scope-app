@@ -65,17 +65,17 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-[var(--heading)]">顧客</h1>
+        <h1 className="text-2xl font-bold text-[var(--heading)]">お客様</h1>
         {!registering && (
           <button type="button" className={primaryButton} onClick={() => setRegistering(true)}>
-            顧客を登録する
+            お客様を登録する
           </button>
         )}
       </div>
 
       {registering && (
-        <section aria-label="顧客の登録" className={`${cardClass} p-5`}>
-          <h2 className="mb-4 text-xl font-bold text-[var(--text)]">新しい顧客の登録</h2>
+        <section aria-label="お客様の登録" className={`${cardClass} p-5`}>
+          <h2 className="mb-4 text-xl font-bold text-[var(--text)]">新しいお客様の登録</h2>
           {isSharedElsewhere(create.error) && (
             <div className="mb-4">
               <ShareCustomerBox
@@ -110,7 +110,7 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
         }}
       >
         <input
-          aria-label="顧客を探す"
+          aria-label="お客様を探す"
           type="search"
           className="min-h-12 w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"
           value={input}
@@ -136,11 +136,11 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
           </button>
         </div>
       )}
-      {listing && list.isLoading && <LoadingState label="顧客を読み込み中…" />}
+      {listing && list.isLoading && <LoadingState label="お客様を読み込み中…" />}
       {listing && list.error && <ErrorState message={describeFirebaseError(list.error)} />}
       {listing && list.data && list.data.customers.length === 0 && (
         <p className={`${cardClass} p-5 text-lg text-[var(--dim)]`}>
-          {search ? "該当する顧客が見つかりません。" : "まだ顧客が登録されていません。"}
+          {search ? "該当するお客様が見つかりません。" : "まだお客様が登録されていません。"}
         </p>
       )}
       {listing && list.data && list.data.customers.length > 0 && (
@@ -328,15 +328,15 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
     },
   });
 
-  if (detail.isLoading) return <LoadingState label="顧客を読み込み中…" />;
+  if (detail.isLoading) return <LoadingState label="お客様を読み込み中…" />;
   if (detail.error) return <ErrorState message={describeFirebaseError(detail.error)} />;
   const customer = detail.data?.customer;
   if (!customer)
     return (
       <div className="flex flex-col gap-4">
-        <ErrorState message="この顧客は見つかりませんでした。" />
+        <ErrorState message="このお客様は見つかりませんでした。" />
         <button type="button" className={`${secondaryButton} self-start`} onClick={() => go({ kind: "customers" })}>
-          顧客の一覧に戻る
+          お客様の一覧に戻る
         </button>
       </div>
     );
@@ -359,7 +359,7 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap gap-3">
         <button type="button" className={secondaryButton} onClick={() => go({ kind: "customers" })}>
-          顧客の一覧に戻る
+          お客様の一覧に戻る
         </button>
       </div>
 

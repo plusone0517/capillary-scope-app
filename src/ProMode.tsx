@@ -283,7 +283,8 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
     return (
       <div data-testid="ai-tier" data-own="true" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
         <p className="text-base text-[var(--text)]">
-          このサロンのAI：<strong className="text-[var(--heading)]">{AI_PROVIDER_LABEL[own.provider]}</strong>
+          {own.borrowedFrom ? "使うAI" : "このサロンのAI"}：<strong className="text-[var(--heading)]">{AI_PROVIDER_LABEL[own.provider]}</strong>
+          {own.borrowedFrom && <span className="text-[var(--dim)]">（{own.borrowedFrom}のキー）</span>}
         </p>
         <div role="radiogroup" aria-label="AIのバージョン" className="grid grid-cols-2 gap-2">
           {(["standard", "pro"] as AiTier[]).map((t) => {
@@ -311,7 +312,9 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
           })}
         </div>
         <p className="text-sm text-[var(--dim)]">
-          AIの費用は、このサロンが契約しているAIの会社から請求されます（このシステムからの請求はありません）。
+          {own.borrowedFrom
+            ? `あなたはサロンに入っていないので、${own.borrowedFrom}のキーで解析します。費用は${own.borrowedFrom}が契約しているAIの会社から請求されます。`
+            : "AIの費用は、このサロンが契約しているAIの会社から請求されます（このシステムからの請求はありません）。"}
         </p>
       </div>
     );

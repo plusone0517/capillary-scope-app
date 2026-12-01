@@ -19,9 +19,9 @@ export type AuditCategory = "view" | "change" | "delete" | "login" | "admin";
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   "auth.login": "ログイン",
-  "customer.view": "顧客の画面を開いた",
-  "customer.create": "顧客を登録した",
-  "customer.update": "顧客の情報を変えた",
+  "customer.view": "お客様の画面を開いた",
+  "customer.create": "お客様を登録した",
+  "customer.update": "お客様の情報を変えた",
   "customer.consent": "お客様の同意を記録した",
   "customer.memoAdd": "メモを残した",
   "customer.memoDelete": "メモを消した",
@@ -103,7 +103,7 @@ function cell(v: string): string {
 
 /** 操作ログをCSVにする。お客様の名前は入れない（顧客IDだけ）。 */
 export function auditCsv(logs: AuditLogRecord[]): string {
-  const head = ["日時", "スタッフ", "スタッフID", "操作", "対象の種類", "対象ID", "顧客ID"];
+  const head = ["日時", "スタッフ", "スタッフID", "操作", "対象の種類", "対象ID", "お客様ID"];
   const rows = logs.map((l) => [
     l.at ? new Date(l.at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) : "",
     l.actorName ?? "",
