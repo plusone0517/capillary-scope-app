@@ -5,7 +5,7 @@
 // ・CreditReturnNotice：カード決済の画面から戻ったときのお知らせ。
 // ・CreditPanel：管理 › クレジット（残高・明細。管理者は全サロンの残高と未使用残高の合計）。
 
-import type { AiProvider } from "./api";
+import type { AiProvider, OwnAi } from "./api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api, describeFirebaseError } from "./api";
@@ -134,7 +134,8 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
 /* ---------------- 料金の段（標準・高精度）と、検査1回分の支払い ---------------- */
 
 export function useCreditConfig() {
-  return useQuery({ queryKey: ["creditConfig"], queryFn: () => api.getCreditConfig(), staleTime: 5 * 60 * 1000 });
+  // キーの登録・変更がすぐ検査の画面に出るよう、画面を開くたびに読み直す。
+  return useQuery({ queryKey: ["creditConfig"], queryFn: () => api.getCreditConfig(), staleTime: 0, refetchOnMount: "always" });
 }
 
 
@@ -273,6 +274,37 @@ export function aiButtonLabel(exam: AiExam, base: string, step: AiStep): string 
     : `${base}（${TIER_LABEL[exam.tier]}・${yen(exam.priceOf(step))}）`;
 }
 
+/** 推奨／高機能の選択。キーが無いあいだも、押せない形で出す（何を選べるか分かるように）。 */
+function VersionButtons({ exam, disabled, models }: { exam: AiExam; disabled?: boolean; models: OwnAi | null }) {
+  return (
+    <div role="radiogroup" aria-label="AIのバージョン" className="grid grid-cols-2 gap-2">
+      {(["standard", "pro"] as AiTier[]).map((t) => {
+        const on = Boolean(models) && exam.tier === t;
+        return (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            data-tier={t}
+            disabled={disabled}
+            onClick={() => exam.setTier(t)}
+            className={`flex flex-col items-start gap-0.5 rounded-[var(--radius)] border-2 px-3 py-2 text-left ${
+              on ? "border-[var(--heading)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--surface)]"
+            }`}
+            style={{ minHeight: 64, opacity: models ? 1 : 0.55 }}
+          >
+            <span className="text-lg font-bold text-[var(--heading)]">{OWN_TIER_LABEL[t]}</span>
+            <span className="text-sm text-[var(--dim)]" style={{ overflowWrap: "anywhere" }}>
+              {models ? (t === "pro" ? models.proModel : models.standardModel) : t === "pro" ? "くわしく見る（費用は高め）" : "ふだん使い"}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: boolean }) {
   const credit = useCredit();
   const [charging, setCharging] = useState(false);
@@ -286,34 +318,10 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
           {own.borrowedFrom ? "使うAI" : "このサロンのAI"}：<strong className="text-[var(--heading)]">{AI_PROVIDER_LABEL[own.provider]}</strong>
           {own.borrowedFrom && <span className="text-[var(--dim)]">（{own.borrowedFrom}のキー）</span>}
         </p>
-        <div role="radiogroup" aria-label="AIのバージョン" className="grid grid-cols-2 gap-2">
-          {(["standard", "pro"] as AiTier[]).map((t) => {
-            const on = exam.tier === t;
-            return (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                data-tier={t}
-                disabled={disabled}
-                onClick={() => exam.setTier(t)}
-                className={`flex flex-col items-start gap-0.5 rounded-[var(--radius)] border-2 px-3 py-2 text-left ${
-                  on ? "border-[var(--heading)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--surface)]"
-                }`}
-                style={{ minHeight: 64 }}
-              >
-                <span className="text-lg font-bold text-[var(--heading)]">{OWN_TIER_LABEL[t]}</span>
-                <span className="text-sm text-[var(--dim)]" style={{ overflowWrap: "anywhere" }}>
-                  {t === "pro" ? own.proModel : own.standardModel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <VersionButtons exam={exam} disabled={disabled} models={own} />
         <p className="text-sm text-[var(--dim)]">
           {own.borrowedFrom
-            ? `あなたはサロンに入っていないので、${own.borrowedFrom}のキーで解析します。費用は${own.borrowedFrom}が契約しているAIの会社から請求されます。`
+            ? `管理者のアカウントなので、${own.borrowedFrom}のキーで解析します。費用は${own.borrowedFrom}が契約しているAIの会社から請求されます。`
             : "AIの費用は、このサロンが契約しているAIの会社から請求されます（このシステムからの請求はありません）。"}
         </p>
       </div>
@@ -322,15 +330,18 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
 
   if (!exam.live) {
     return (
-      <div data-testid="ai-tier" data-live="false" role="note" className="rounded-[var(--radius)] border-2 px-3 py-2" style={{ borderColor: "#B45309", background: "#FFFBEB" }}>
+      <div data-testid="ai-tier" data-live="false" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+        <VersionButtons exam={exam} disabled models={null} />
+        <div role="note" className="rounded-[var(--radius)] border-2 px-3 py-2" style={{ borderColor: "#B45309", background: "#FFFBEB" }}>
         <p className="text-base font-bold" style={{ color: "#92400E" }}>
           AIを使うには、このサロンのAIのキーの登録が要ります。
         </p>
         <p className="text-base text-[var(--text)]">
           {getAccess().role === "staff"
             ? "サロンの責任者に、管理 › AIの設定 でキーを登録してもらってください。記録・本数の計算・ビフォーアフター・レポートは、AIなしで使えます。"
-            : "管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録してください。記録・本数の計算・ビフォーアフター・レポートは、AIなしで使えます。"}
+            : "管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録すると、推奨と高機能を選べます。記録・本数の計算・ビフォーアフター・レポートは、AIなしで使えます。"}
         </p>
+        </div>
       </div>
     );
   }
