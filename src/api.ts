@@ -287,6 +287,9 @@ export type AnalyzeSiteImageResult = {
   findings: SiteAiFinding[];
   /** その場所の傾向（1〜2文）。 */
   tendency: string;
+  /** 解析に使ったモデルと、指示の版（あとで版ごとに当たり具合を比べるため、記録に残す）。 */
+  model?: string;
+  promptVersion?: string;
 };
 /** レポートに載せるコメント（AIの下書きを、スタッフが確かめて直したもの）。 */
 export type SiteComment = { summary: string; advice: string[] };
@@ -2446,6 +2449,8 @@ export const api = {
       items: Array.isArray(res.data?.items) ? res.data.items : [],
       findings: Array.isArray(res.data?.findings) ? res.data.findings : [],
       tendency: typeof res.data?.tendency === "string" ? res.data.tendency : "",
+      ...(typeof res.data?.model === "string" ? { model: res.data.model } : {}),
+      ...(typeof res.data?.promptVersion === "string" ? { promptVersion: res.data.promptVersion } : {}),
     };
   },
 
