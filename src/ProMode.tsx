@@ -5,6 +5,7 @@
 // ・CreditReturnNotice：カード決済の画面から戻ったときのお知らせ。
 // ・CreditPanel：管理 › クレジット（残高・明細。管理者は全サロンの残高と未使用残高の合計）。
 
+import type { AiProvider } from "./api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api, describeFirebaseError } from "./api";
@@ -168,15 +169,20 @@ export function useAiExam(kind: ProKind) {
   // 画像の解析をどの段で済ませたか（高精度に切り替えたら、解析し直せるように）。
   const [analyzedTier, setAnalyzedTier] = useState<AiTier | null>(null);
   const live = Boolean(config.data?.live);
+  // サロンが自分のAIのキーを登録しているとき（2026-12-01）。クレジットは使わず、推奨／高機能を選ぶだけ。
+  const ownAi = config.data?.ownAi ?? null;
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["credit"] });
     void queryClient.invalidateQueries({ queryKey: ["creditLedger"] });
   };
   const priceOf = (step: AiStep, t: AiTier = tier) => config.data?.stepPrices?.[t]?.[step] ?? STEP_PRICE_YEN[t][step];
-  const paidFor = (step: AiStep) => Boolean(paid[step] && paid[step]!.tier === tier);
+  const paidFor = (step: AiStep) => !ownAi && Boolean(paid[step] && paid[step]!.tier === tier);
   return {
     kind,
     live,
+    ownAi,
+    /** AIを使えるか（サロンのキーがある、またはクレジットの運用中）。 */
+    available: Boolean(ownAi) || live,
     ready: !config.isLoading,
     tier,
     setTier,
@@ -185,11 +191,14 @@ export function useAiExam(kind: ProKind) {
     paidFor,
     analyzedTier,
     setAnalyzedTier,
-    /** この段で使う段（運用前は、無料の標準）。 */
-    effectiveTier: (live ? tier : "standard") as AiTier,
+    /** この段で使う段。 */
+    effectiveTier: (ownAi || live ? tier : "standard") as AiTier,
     /** AIを使う前に呼ぶ。その手順の引換券（運用前は null）を返す。足りないときはエラー。 */
     ensure: async (step: AiStep): Promise<string | null> => {
-      if (!live) return null;
+      if (!config.data) throw new Error("AIの設定を読み込んでいます。少し待ってからもう一度押してください。");
+      // サロンのキー：引換券は要らない。段だけを伝える（api.aiTicketArgs）。
+      if (ownAi) return `own:${tier}`;
+      if (!live) throw new Error(NO_AI_KEY_MESSAGE);
       const have = paid[step];
       if (have && have.tier === tier) return have.id;
       const res = await api.startProExam({ kind, tier, step }).catch((e: unknown) => {
@@ -205,7 +214,7 @@ export function useAiExam(kind: ProKind) {
     },
     /** AIを使い終わったら呼ぶ。1つも成功しなかった回は戻す。 */
     release: async (proExamId: string | null, anySucceeded: boolean): Promise<void> => {
-      if (!proExamId) return;
+      if (!proExamId || proExamId.startsWith("own:")) return;
       if (!anySucceeded) {
         const res = await api.refundProExam({ proExamId }).catch(() => ({ refunded: false }));
         if (res.refunded) {
@@ -243,8 +252,21 @@ export async function withAiExam<T>(
   }
 }
 
+/** キーの無いサロンで、AIを押したときの案内。 */
+export const NO_AI_KEY_MESSAGE =
+  "このサロンはAIのキーが登録されていません。管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録すると使えます。";
+
+export const AI_PROVIDER_LABEL: Record<AiProvider, string> = {
+  openai: "ChatGPT（OpenAI）",
+  gemini: "Gemini（Google）",
+  anthropic: "Claude（Anthropic）",
+};
+/** サロンのキーで使うときの段の呼び方（ユーザーの言葉「推奨バージョンと高機能バージョン」）。 */
+export const OWN_TIER_LABEL: Record<AiTier, string> = { standard: "推奨", pro: "高機能" };
+
 /** AIのボタンに出す、料金のついた言い方（step＝解析かレポートの文章か）。 */
 export function aiButtonLabel(exam: AiExam, base: string, step: AiStep): string {
+  if (exam.ownAi) return `${base}（${OWN_TIER_LABEL[exam.tier]}）`;
   if (!exam.live) return base;
   return exam.paidFor(step)
     ? `${base}（${TIER_LABEL[exam.tier]}・支払い済み）`
@@ -256,14 +278,55 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
   const [charging, setCharging] = useState(false);
   if (!exam.ready) return null;
 
+  if (exam.ownAi) {
+    const own = exam.ownAi;
+    return (
+      <div data-testid="ai-tier" data-own="true" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+        <p className="text-base text-[var(--text)]">
+          このサロンのAI：<strong className="text-[var(--heading)]">{AI_PROVIDER_LABEL[own.provider]}</strong>
+        </p>
+        <div role="radiogroup" aria-label="AIのバージョン" className="grid grid-cols-2 gap-2">
+          {(["standard", "pro"] as AiTier[]).map((t) => {
+            const on = exam.tier === t;
+            return (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                data-tier={t}
+                disabled={disabled}
+                onClick={() => exam.setTier(t)}
+                className={`flex flex-col items-start gap-0.5 rounded-[var(--radius)] border-2 px-3 py-2 text-left ${
+                  on ? "border-[var(--heading)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
+                style={{ minHeight: 64 }}
+              >
+                <span className="text-lg font-bold text-[var(--heading)]">{OWN_TIER_LABEL[t]}</span>
+                <span className="text-sm text-[var(--dim)]" style={{ overflowWrap: "anywhere" }}>
+                  {t === "pro" ? own.proModel : own.standardModel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-sm text-[var(--dim)]">
+          AIの費用は、このサロンが契約しているAIの会社から請求されます（このシステムからの請求はありません）。
+        </p>
+      </div>
+    );
+  }
+
   if (!exam.live) {
     return (
-      <div data-testid="ai-tier" data-live="false" className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-        <p className="text-base text-[var(--text)]">
-          <strong className="text-[var(--heading)]">標準</strong>（{TIER_MODEL_LABEL.standard}）で解析します。いまは試験運用中で、料金はかかりません。
+      <div data-testid="ai-tier" data-live="false" role="note" className="rounded-[var(--radius)] border-2 px-3 py-2" style={{ borderColor: "#B45309", background: "#FFFBEB" }}>
+        <p className="text-base font-bold" style={{ color: "#92400E" }}>
+          AIを使うには、このサロンのAIのキーの登録が要ります。
         </p>
-        <p className="text-sm text-[var(--dim)]">
-          高精度（{TIER_MODEL_LABEL.pro}・解析{yen(STEP_PRICE_YEN.pro.analysis)}、レポートの文章{yen(STEP_PRICE_YEN.pro.report)}）は、カード決済の準備ができてから使えます。
+        <p className="text-base text-[var(--text)]">
+          {getAccess().role === "staff"
+            ? "サロンの責任者に、管理 › AIの設定 でキーを登録してもらってください。記録・本数の計算・ビフォーアフター・レポートは、AIなしで使えます。"
+            : "管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録してください。記録・本数の計算・ビフォーアフター・レポートは、AIなしで使えます。"}
         </p>
       </div>
     );

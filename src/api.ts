@@ -1246,6 +1246,30 @@ async function sendSetupMail(email: string): Promise<boolean> {
   }
 }
 
+/**
+ * AIの呼び出しに付ける「券」。クレジットの引換券のID、またはサロンのキーで使うときの段（"own:standard"／"own:pro"）。
+ * サロンのキーのときは、サーバーへ aiTier として送る（2026-12-01、サロンごとのAIのキー）。
+ */
+export function aiTicketArgs(ticket: string | null | undefined): { proExamId?: string; aiTier?: "standard" | "pro" } {
+  if (!ticket) return {};
+  if (ticket === "own:pro") return { aiTier: "pro" };
+  if (ticket === "own:standard") return { aiTier: "standard" };
+  return { proExamId: ticket };
+}
+
+export type AiProvider = "openai" | "gemini" | "anthropic";
+export type OwnAi = { provider: AiProvider; standardModel: string; proModel: string };
+export type SalonAiView = {
+  salonId: string;
+  provider: AiProvider | null;
+  standardModel: string | null;
+  proModel: string | null;
+  geminiPaid: boolean;
+  keys: Partial<Record<AiProvider, { last4: string; at: number; byName: string }>>;
+  ready: boolean;
+  defaults: Record<AiProvider, { standard: string; pro: string }>;
+};
+
 export const api = {
   async listObservations(args: {
     search?: string;
@@ -1520,17 +1544,55 @@ export const api = {
   },
 
   /** クレジットの運用が始まっているか（カード決済の準備ができているか）と、料金。準備前は live: false（標準は無料）。 */
-  async getCreditConfig(): Promise<{ live: boolean; trial: boolean; stepPrices: Record<AiTier, Record<AiStep, number>> }> {
+  async getCreditConfig(): Promise<{
+    live: boolean;
+    trial: boolean;
+    stepPrices: Record<AiTier, Record<AiStep, number>>;
+    ownAi: OwnAi | null;
+  }> {
     const fn = httpsCallable<
       void,
-      { live: boolean; trial?: boolean; stepPrices?: Record<AiTier, Record<AiStep, number>> }
+      { live: boolean; trial?: boolean; stepPrices?: Record<AiTier, Record<AiStep, number>>; ownAi?: OwnAi | null }
     >(functions, "getCreditConfig");
     const res = await fn();
     return {
       live: Boolean(res.data?.live),
       trial: Boolean(res.data?.trial),
       stepPrices: res.data?.stepPrices ?? STEP_PRICE_YEN,
+      ownAi: res.data?.ownAi ?? null,
     };
+  },
+
+  /** サロンのAIの設定（会社・キーの末尾4文字・推奨と高機能のモデル）。キーそのものは返らない。 */
+  async getSalonAi(args: { salonId?: string }): Promise<SalonAiView> {
+    const fn = httpsCallable<{ salonId?: string }, SalonAiView>(functions, "getSalonAi");
+    return (await fn(args)).data;
+  },
+
+  /** 会社を選ぶ・キーを登録する・モデルを選ぶ（管理者と、そのサロンの責任者）。キーは会社に確かめてから保存される。 */
+  async saveSalonAi(args: {
+    salonId?: string;
+    provider: AiProvider;
+    apiKey?: string;
+    standardModel?: string;
+    proModel?: string;
+    geminiPaid?: boolean;
+  }): Promise<{ settings: SalonAiView; models: string[] }> {
+    const fn = httpsCallable<typeof args, { settings: SalonAiView; models: string[] }>(functions, "saveSalonAi", {
+      timeout: 60_000,
+    });
+    return (await fn(args)).data;
+  },
+
+  async removeSalonAiKey(args: { salonId?: string; provider: AiProvider }): Promise<SalonAiView> {
+    const fn = httpsCallable<typeof args, SalonAiView>(functions, "removeSalonAiKey");
+    return (await fn(args)).data;
+  },
+
+  /** 登録したキーで使えるモデルの一覧（会社に問い合わせる）。 */
+  async listSalonAiModels(args: { salonId?: string; provider: AiProvider }): Promise<{ models: string[] }> {
+    const fn = httpsCallable<typeof args, { models: string[] }>(functions, "listSalonAiModels", { timeout: 60_000 });
+    return (await fn(args)).data;
   },
 
   /** サロンをクレジットの試し（ダミー）にする・やめる（管理者だけ）。始めると1,000円分のダミーが入る。 */
@@ -2308,13 +2370,13 @@ export const api = {
     proExamId?: string | null;
   }): Promise<AnalyzeImagePatternsResult> {
     const fn = httpsCallable<
-      { imageBase64: string; mimeType: string; proExamId?: string },
+      { imageBase64: string; mimeType: string; proExamId?: string; aiTier?: "standard" | "pro" },
       AnalyzeImagePatternsResult
     >(functions, "analyzeImagePatterns", { timeout: 120_000 }); // 考える深さ medium のため、サーバーと同じ120秒まで待つ
     const res = await fn({
       imageBase64: args.image.dataBase64,
       mimeType: args.image.mimeType,
-      ...(args.proExamId ? { proExamId: args.proExamId } : {}),
+      ...aiTicketArgs(args.proExamId),
     });
     return {
       configured: Boolean(res.data?.configured),
@@ -2335,7 +2397,7 @@ export const api = {
     proExamId?: string | null;
   }): Promise<AnalyzeSiteImageResult> {
     const fn = httpsCallable<
-      { imageBase64: string; mimeType: string; target: string; siteName: string; proExamId?: string },
+      { imageBase64: string; mimeType: string; target: string; siteName: string; proExamId?: string; aiTier?: "standard" | "pro" },
       AnalyzeSiteImageResult
     >(functions, "analyzeSiteImage", { timeout: 120_000 }); // 考える深さ medium のため、サーバーと同じ120秒まで待つ
     const res = await fn({
@@ -2343,7 +2405,7 @@ export const api = {
       mimeType: args.image.mimeType,
       target: args.target,
       siteName: args.siteName,
-      ...(args.proExamId ? { proExamId: args.proExamId } : {}),
+      ...aiTicketArgs(args.proExamId),
     });
     return {
       configured: Boolean(res.data?.configured),
@@ -2364,12 +2426,12 @@ export const api = {
     /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
     proExamId?: string | null;
   }): Promise<{ configured: boolean } & SiteComment> {
-    const fn = httpsCallable<typeof args, { configured: boolean; summary: string; advice: string[] }>(
-      functions,
-      "draftSiteReport",
-    );
     const { proExamId, ...rest } = args;
-    const res = await fn(proExamId ? { ...rest, proExamId } : rest);
+    const fn = httpsCallable<
+      typeof rest & { proExamId?: string; aiTier?: "standard" | "pro" },
+      { configured: boolean; summary: string; advice: string[] }
+    >(functions, "draftSiteReport", { timeout: 120_000 });
+    const res = await fn({ ...rest, ...aiTicketArgs(proExamId) });
     return {
       configured: Boolean(res.data?.configured),
       summary: typeof res.data?.summary === "string" ? res.data.summary : "",
@@ -2431,9 +2493,10 @@ export const api = {
         clinicalFlags: string[];
         changeVsPrevLabel: string | null;
         proExamId?: string;
+        aiTier?: "standard" | "pro";
       },
       DraftReportTextResult
-    >(functions, "draftReportText");
+    >(functions, "draftReportText", { timeout: 120_000 });
     const res = await fn({
       fingerLabel: capillaryFingerLabels[args.finger] ?? args.finger,
       densityPerMm: args.densityPerMm,
@@ -2472,7 +2535,7 @@ export const api = {
       changeVsPrevLabel: args.changeVsPrev
         ? (capillaryChangeLabels[args.changeVsPrev] ?? args.changeVsPrev)
         : null,
-      ...(args.proExamId ? { proExamId: args.proExamId } : {}),
+      ...aiTicketArgs(args.proExamId),
     });
     return {
       configured: Boolean(res.data?.configured),

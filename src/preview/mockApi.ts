@@ -2,6 +2,7 @@
 // 本番ビルドには含まれない。ログインや Firebase なしで全画面を開き、
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
+import type { AiProvider, OwnAi, SalonAiView } from "../api";
 import { STEP_LABEL, STEP_PRICE_YEN } from "../credit";
 import type { AuditLogRecord } from "../auditLog";
 import { getAccess } from "../access";
@@ -149,6 +150,47 @@ const mockExams: Record<
   string,
   { price: number; kind: import("../credit").ProKind; tier: import("../credit").AiTier; step: import("../credit").AiStep }
 > = {};
+// サロンのAIの設定（確認用）。sessionStorage に持つ。キーは末尾4文字だけ覚える。
+type MockSalonAi = Omit<SalonAiView, "salonId" | "ready" | "defaults">;
+const MOCK_AI_DEFAULTS: SalonAiView["defaults"] = {
+  openai: { standard: "gpt-6-luna", pro: "gpt-6.2-sol" },
+  gemini: { standard: "gemini-2.5-flash", pro: "gemini-2.5-pro" },
+  anthropic: { standard: "claude-sonnet-5-5", pro: "claude-opus-5-5" },
+};
+const MOCK_AI_MODELS: Record<AiProvider, string[]> = {
+  openai: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna", "gpt-5"],
+  gemini: ["gemini-3.5-flash", "gemini-3.1-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+  anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+};
+function mockSalonAiAll(): Record<string, MockSalonAi> {
+  try {
+    return JSON.parse(sessionStorage.getItem("preview-salon-ai") ?? "{}") as Record<string, MockSalonAi>;
+  } catch {
+    return {};
+  }
+}
+function mockSalonAiView(salonId: string): SalonAiView {
+  const d = mockSalonAiAll()[salonId] ?? { provider: null, standardModel: null, proModel: null, geminiPaid: false, keys: {} };
+  const ready = Boolean(d.provider && d.keys[d.provider] && (d.provider !== "gemini" || d.geminiPaid));
+  return { salonId, ...d, ready, defaults: MOCK_AI_DEFAULTS };
+}
+function mockOwnAi(salonId: string | null): OwnAi | null {
+  if (!salonId) return null;
+  const v = mockSalonAiView(salonId);
+  if (!v.ready || !v.provider) return null;
+  return {
+    provider: v.provider,
+    standardModel: v.standardModel ?? MOCK_AI_DEFAULTS[v.provider].standard,
+    proModel: v.proModel ?? MOCK_AI_DEFAULTS[v.provider].pro,
+  };
+}
+function mockAiSalon(requested?: string): string {
+  const access = getAccess();
+  const id = requested || access.salonId;
+  if (!id) throw new Error("サロンを選んでください。");
+  return id;
+}
+
 function mockTrialSalons(): string[] {
   try {
     return JSON.parse(sessionStorage.getItem("preview-trial-salons") ?? "[]") as string[];
@@ -520,7 +562,57 @@ export const api: typeof RealApi = {
     await wait(50);
     const salonId = getAccess().salonId;
     const trial = Boolean(salonId && mockTrialSalons().includes(salonId));
-    return { live: Boolean(sessionStorage.getItem("preview-credit-on")) || trial, trial, stepPrices: STEP_PRICE_YEN };
+    return {
+      live: Boolean(sessionStorage.getItem("preview-credit-on")) || trial,
+      trial,
+      stepPrices: STEP_PRICE_YEN,
+      ownAi: mockOwnAi(salonId),
+    };
+  },
+  async getSalonAi(args) {
+    await wait(150);
+    return mockSalonAiView(mockAiSalon(args.salonId));
+  },
+  async saveSalonAi(args) {
+    await wait(500);
+    const salonId = mockAiSalon(args.salonId);
+    if (getAccess().role === "staff") throw new Error("AIの設定は、サロンの責任者か管理者が変えられます。");
+    const all = mockSalonAiAll();
+    const before = all[salonId] ?? { provider: null, standardModel: null, proModel: null, geminiPaid: false, keys: {} };
+    const key = args.apiKey?.trim() ?? "";
+    if (key && (key.length < 20 || key.includes("bad"))) throw new Error("このキーを受け付けませんでした。キーを確かめてください。");
+    if (!key && !before.keys[args.provider]) throw new Error("キーを貼ってください。");
+    const geminiPaid = args.geminiPaid ?? before.geminiPaid;
+    if (args.provider === "gemini" && !geminiPaid) throw new Error("Gemini は、支払いを登録したキーだけ使えます。確かめてチェックを入れてください。");
+    const changed = before.provider !== args.provider;
+    const next: MockSalonAi = {
+      provider: args.provider,
+      standardModel: args.standardModel ?? (changed ? MOCK_AI_DEFAULTS[args.provider].standard : before.standardModel),
+      proModel: args.proModel ?? (changed ? MOCK_AI_DEFAULTS[args.provider].pro : before.proModel),
+      geminiPaid,
+      keys: key ? { ...before.keys, [args.provider]: { last4: key.slice(-4), at: Date.now(), byName: "確認用スタッフ" } } : before.keys,
+    };
+    all[salonId] = next;
+    sessionStorage.setItem("preview-salon-ai", JSON.stringify(all));
+    return { settings: mockSalonAiView(salonId), models: MOCK_AI_MODELS[args.provider] };
+  },
+  async removeSalonAiKey(args) {
+    await wait(200);
+    const salonId = mockAiSalon(args.salonId);
+    const all = mockSalonAiAll();
+    const d = all[salonId];
+    if (d) {
+      const keys = { ...d.keys };
+      delete keys[args.provider];
+      all[salonId] = { ...d, keys };
+      sessionStorage.setItem("preview-salon-ai", JSON.stringify(all));
+    }
+    return mockSalonAiView(salonId);
+  },
+  async listSalonAiModels(args) {
+    await wait(300);
+    const v = mockSalonAiView(mockAiSalon(args.salonId));
+    return { models: v.keys[args.provider] ? MOCK_AI_MODELS[args.provider] : [] };
   },
   async setSalonCreditTrial(args) {
     await wait(300);

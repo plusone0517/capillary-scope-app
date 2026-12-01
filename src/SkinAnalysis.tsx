@@ -268,7 +268,7 @@ export function AnalysisStep({
               <button
                 type="button"
                 data-testid="ai-run"
-                disabled={!aiAllowed || aiState.running || (aiDoneAll && !canUpgrade)}
+                disabled={!aiAllowed || !exam.available || aiState.running || (aiDoneAll && !canUpgrade)}
                 onClick={() => void runAi()}
                 className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:opacity-40"
               >

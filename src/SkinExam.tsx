@@ -372,7 +372,7 @@ export function SiteExamScreen({
                 <button
                   type="button"
                   data-testid="draft-run"
-                  disabled={!canUseAi(consent) || draft.isPending}
+                  disabled={!canUseAi(consent) || !aiExam.available || draft.isPending}
                   onClick={() => draft.mutate()}
                   className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
                 >

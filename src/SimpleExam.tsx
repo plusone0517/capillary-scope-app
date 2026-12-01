@@ -474,7 +474,7 @@ export function SimpleNewScreen({
             <button
               type="button"
               disabled={
-                aiPhase === "working" || (images.length === 0 && !video) || !canUseAi(consent)
+                aiPhase === "working" || (images.length === 0 && !video) || !canUseAi(consent) || !aiExam.available
               }
               onClick={() => void handleAnalyze()}
               className="min-h-20 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-2xl font-bold text-white shadow-[var(--shadow-card)] disabled:opacity-40"
@@ -699,7 +699,7 @@ export function SimpleNewScreen({
             <button
               type="button"
               data-testid="draft-run"
-              disabled={!canUseAi(consent) || writing || selectedPatterns.length === 0}
+              disabled={!canUseAi(consent) || !aiExam.available || writing || selectedPatterns.length === 0}
               onClick={() => void writeReport()}
               className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
             >

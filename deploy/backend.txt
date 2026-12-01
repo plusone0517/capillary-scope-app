@@ -1,3 +1,3 @@
 functions
 # 1行目が入れるもの（functions／firestore／storage）。書き換えて main に push すると、GitHub が本番に入れる。
-# 2026-12-01 クレジットの試し（ダミー）：setSalonCreditTrial と、試しのサロンの扱い
+# 2026-12-01 サロンごとのAIのキー（ChatGPT・Gemini・Claude）：getSalonAi・saveSalonAi・removeSalonAiKey・listSalonAiModels と、AIの4つの関数の行き先の切り替え

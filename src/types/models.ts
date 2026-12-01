@@ -276,6 +276,9 @@ export type AuditAction =
   | "staff.update"
   | "customer.share"
   | "salon.assignUnassigned"
+  | "salon.aiKey"
+  | "salon.aiSettings"
+  | "salon.aiKeyRemove"
   | "claim.issue"
   | "claim.revoke"
   | "claim.consume";

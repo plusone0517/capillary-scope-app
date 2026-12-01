@@ -15,6 +15,7 @@
  *   AI（OpenAI）の費用は本当にかかる。
  */
 
+import { ownAiOf, readSalonAi } from "./aiProviders";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
@@ -118,11 +119,17 @@ async function liveFor(salonId: string | null): Promise<{ live: boolean; trial: 
 /** 画面が料金と、クレジットの運用が始まっているかを知るため。 */
 export const getCreditConfig = onCall<
   void,
-  Promise<{ live: boolean; trial: boolean; stepPrices: Record<AiTier, Record<AiStep, number>> }>
+  Promise<{
+    live: boolean;
+    trial: boolean;
+    stepPrices: Record<AiTier, Record<AiStep, number>>;
+    /** サロンが自分のAIのキーで使えるとき、その会社とモデル（このときクレジットは使わない）。 */
+    ownAi: { provider: string; standardModel: string; proModel: string } | null;
+  }>
 >({ region: REGION, secrets: [stripeSecretKey] }, async (request) => {
   const m = await loadMember(request.auth?.uid);
   const { live, trial } = await liveFor(m.salonId);
-  return { live, trial, stepPrices: STEP_PRICE_YEN };
+  return { live, trial, stepPrices: STEP_PRICE_YEN, ownAi: ownAiOf(await readSalonAi(m.salonId)) };
 });
 
 /** 試しのクレジットの明細を1件足す（残高も合わせる）。 */

@@ -39,9 +39,12 @@ import { onCall, HttpsError} from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { createHash, randomBytes} from "node:crypto";
 import { PATTERN_SUMMARIES, PATTERN_CODE_SET } from "./patterns";
-import { markProSuccess, proModel, stripeSecretKey, takeProCall } from "./credits";
+import { markProSuccess, stripeSecretKey } from "./credits";
+import { aiFailure, aiKeyEncryptionKey, callAi } from "./aiProviders";
+import { resolveAiRoute } from "./salonAi";
 import { buildSuperCapillaryPrompt, buildSuperSitePrompt, SUPER_CAPILLARY_SYSTEM, SUPER_SITE_SYSTEM } from "./superPrompts";
 export { createCreditCheckout, getCreditConfig, refundProExam, setSalonCreditTrial, startProExam, stripeWebhook } from "./credits";
+export { getSalonAi, listSalonAiModels, removeSalonAiKey, saveSalonAi } from "./salonAi";
 
 initializeApp();
 
@@ -277,6 +280,8 @@ interface AnalyzeImageRequest {
   mimeType?: string;
   /** 高精度の解析の引換券（startProExam で受け取る）。あるときだけ上位のモデルで解析する。 */
   proExamId?: string;
+  /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
+  aiTier?: "standard" | "pro";
 }
 
 interface AiPatternCandidate {
@@ -340,7 +345,7 @@ export const analyzeImagePatterns = onCall<
   AnalyzeImageRequest,
   Promise<AnalyzeImageResult>
 >(
-  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
 
@@ -359,79 +364,28 @@ export const analyzeImagePatterns = onCall<
       );
     }
 
-    let apiKey = "";
-    try {
-      apiKey = openAiApiKey.value();
-    } catch {
-      apiKey = "";
+    // 行き先：サロンのキー（推奨／高機能）か、メディプロのキー＋クレジット（salonAi.ts）。
+    const resolved = await resolveAiRoute({
+      uid: request.auth?.uid,
+      kind: "capillary",
+      step: "analysis",
+      tier: request.data?.aiTier,
+      proExamId: request.data?.proExamId,
+    });
+    if (!resolved) return { configured: false, candidates: [] };
+    const { route, own, pro } = resolved;
+    const model = route.model;
+    const ai = await callAi(route, {
+      system:
+        "あなたは爪郭毛細血管の観察を補助するアシスタントです。診断や病名の断定は行わず、決められたパターン一覧の中から「最も近い形」の候補を提示するだけです。",
+      text: buildAnalysisPrompt(),
+      images: [{ mimeType, base64: imageBase64 }],
+    });
+    if (!ai.ok) {
+      console.warn("analyzeImagePatterns failed", route.provider, route.model, ai.status, ai.detail);
+      throw aiFailure(route, ai, own);
     }
-    if (!apiKey) {
-      return { configured: false, candidates: [] };
-    }
-
-    // 高精度の引換券があるときは上位のモデル（クレジットを使う）。無いときはふつうのモデル。
-    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, "capillary", "analysis");
-    const high = pro?.tier === "pro";
-    const model = high ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
-    // 推論系モデル（gpt-5 / gpt-6 系）は Chat Completions で temperature を
-    // 受け付けないため、reasoning_effort に置き換える（深さは visionSampling を参照）。
-    const sampling = high ? { reasoning_effort: proModel().effort } : visionSampling(model);
-
-    let response: Response;
-    try {
-      response = await postVision(sampling, (samplingNow) => fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          // 再現性のため揺らぎを抑える（同じ画像には同じ応答が返りやすくし、
-          // 誰が検査しても同じ回答に近づける）。
-          ...samplingNow,
-          response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content:
-                "あなたは爪郭毛細血管の観察を補助するアシスタントです。診断や病名の断定は行わず、決められたパターン一覧の中から「最も近い形」の候補を提示するだけです。",
-            },
-            {
-              role: "user",
-              content: [
-                { type: "text", text: buildAnalysisPrompt() },
-                {
-                  type: "image_url",
-                  image_url: {
-                    url: `data:${mimeType};base64,${imageBase64}`,
-                  },
-                },
-              ],
-            },
-          ],
-        }),
-      }));
-    } catch {
-      throw new HttpsError(
-        "internal",
-        "AI解析に失敗しました。時間をおいてもう一度お試しください。",
-      );
-    }
-    if (!response.ok) {
-      throw new HttpsError(
-        "internal",
-        "AI解析に失敗しました。時間をおいてもう一度お試しください。",
-      );
-    }
-
-    const data = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const content = data.choices?.[0]?.message?.content;
-    if (typeof content !== "string") {
-      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
-    }
+    const content = ai.content;
     let parsed: unknown;
     try {
       parsed = JSON.parse(content);
@@ -511,6 +465,8 @@ interface AnalyzeSiteImageRequest {
   siteName?: string;
   /** 高精度の解析の引換券（startProExam で受け取る）。 */
   proExamId?: string;
+  /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
+  aiTier?: "standard" | "pro";
 }
 
 interface AiSiteItem {
@@ -577,7 +533,7 @@ export const analyzeSiteImage = onCall<
   AnalyzeSiteImageRequest,
   Promise<AnalyzeSiteImageResult>
 >(
-  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
 
@@ -599,52 +555,27 @@ export const analyzeSiteImage = onCall<
     const siteName =
       typeof request.data?.siteName === "string" ? request.data.siteName.slice(0, MAX_LABEL_LENGTH) : "";
 
-    let apiKey = "";
-    try {
-      apiKey = openAiApiKey.value();
-    } catch {
-      apiKey = "";
+    const resolved = await resolveAiRoute({
+      uid: request.auth?.uid,
+      kind: target,
+      step: "analysis",
+      tier: request.data?.aiTier,
+      proExamId: request.data?.proExamId,
+    });
+    if (!resolved) return { configured: false, items: [], findings: [], tendency: "" };
+    const { route, own, pro } = resolved;
+    const model = route.model;
+    const ai = await callAi(route, {
+      system:
+        "あなたは、マイクロスコープで肌と頭皮を数多く見てきた観察者です。画像を具体的に読み取り、見えたことを場所とともに伝えます。診断や病名の断定は行いません。",
+      text: buildSitePrompt(target, siteName),
+      images: [{ mimeType, base64: imageBase64 }],
+    });
+    if (!ai.ok) {
+      console.warn("analyzeSiteImage failed", route.provider, route.model, ai.status, ai.detail);
+      throw aiFailure(route, ai, own);
     }
-    if (!apiKey) return { configured: false, items: [], findings: [], tendency: "" };
-
-    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target, "analysis");
-    const high = pro?.tier === "pro";
-    const model = high ? proModel().model : process.env.OPENAI_VISION_MODEL || "gpt-6-luna";
-    const sampling = high ? { reasoning_effort: proModel().effort } : visionSampling(model);
-
-    let response: Response;
-    try {
-      response = await postVision(sampling, (samplingNow) => fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          ...samplingNow,
-          response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content:
-                "あなたは、マイクロスコープで肌と頭皮を数多く見てきた観察者です。画像を具体的に読み取り、見えたことを場所とともに伝えます。診断や病名の断定は行いません。",
-            },
-            {
-              role: "user",
-              content: [
-                { type: "text", text: buildSitePrompt(target, siteName) },
-                { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
-              ],
-            },
-          ],
-        }),
-      }));
-    } catch {
-      throw new HttpsError("internal", "AI解析に失敗しました。時間をおいてもう一度お試しください。");
-    }
-    if (!response.ok) {
-      throw new HttpsError("internal", "AI解析に失敗しました。時間をおいてもう一度お試しください。");
-    }
-    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-    const content = data.choices?.[0]?.message?.content;
+    const content: string = ai.content;
     let parsed: unknown;
     try {
       parsed = JSON.parse(typeof content === "string" ? content : "");
@@ -699,6 +630,8 @@ interface DraftSiteReportRequest {
   changes?: string[];
   /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
   proExamId?: string;
+  /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
+  aiTier?: "standard" | "pro";
 }
 
 interface DraftSiteReportResult {
@@ -719,7 +652,7 @@ const cleanList = (raw: unknown, max: number, len: number): string[] =>
  * （画面の編集できる欄に入り、スタッフが確かめてからレポートに載る）。
  */
 export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteReportResult>>(
-  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
     const target = request.data?.target;
@@ -737,16 +670,17 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
       tendency: typeof site?.tendency === "string" ? site.tendency.slice(0, MAX_REASON_LENGTH) : "",
     }));
     const changes = cleanList(request.data?.changes, 12, 100);
-    const pro = await takeProCall(request.auth?.uid, request.data?.proExamId, target, "report");
-    const high = pro?.tier === "pro";
-
-    let apiKey = "";
-    try {
-      apiKey = openAiApiKey.value();
-    } catch {
-      apiKey = "";
-    }
-    if (!apiKey) return { configured: false, summary: "", advice: [] };
+    const resolved = await resolveAiRoute({
+      uid: request.auth?.uid,
+      kind: target,
+      step: "report",
+      tier: request.data?.aiTier,
+      proExamId: request.data?.proExamId,
+    });
+    if (!resolved) return { configured: false, summary: "", advice: [] };
+    const { route, own, pro } = resolved;
+    // 高機能（高精度）なら、くわしい指示で書く。
+    const high = resolved.tier === "pro";
 
     const what = target === "skin" ? "肌" : "頭皮";
     const lines = sites.map(
@@ -778,47 +712,21 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
       '出力は次の形式の JSON のみとしてください: {"summary": "総合のコメント", "advice": ["提案1", "提案2"]}',
     ].join("\n");
 
-    const model = high ? proModel().model : process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
-    const sampling: Record<string, unknown> = high
-      ? { reasoning_effort: proModel().textEffort }
-      : /^gpt-[56]/.test(model) || /^o[0-9]/.test(model)
-        ? { reasoning_effort: "low" }
-        : { temperature: 0.3 };
-    const siteMessages = high
-      ? [
-          { role: "system", content: SUPER_SITE_SYSTEM },
-          { role: "user", content: buildSuperSitePrompt({ what, target, lines, changes }) },
-        ]
-      : [
-          {
-            role: "system",
-            content:
-              "あなたは、肌と頭皮の観察結果を、お客様に分かりやすく伝える担当者です。結果にもとづいて具体的に書き、診断や効能の断定はしません。",
-          },
-          { role: "user", content: prompt },
-        ];
-    let response: Response;
-    try {
-      response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          ...sampling,
-          response_format: { type: "json_object" },
-          messages: siteMessages,
-        }),
-      });
-    } catch {
-      throw new HttpsError("internal", "コメントの下書きに失敗しました。時間をおいてもう一度お試しください。");
+    const siteCall = high
+      ? { system: SUPER_SITE_SYSTEM, text: buildSuperSitePrompt({ what, target, lines, changes }) }
+      : {
+          system:
+            "あなたは、肌と頭皮の観察結果を、お客様に分かりやすく伝える担当者です。結果にもとづいて具体的に書き、診断や効能の断定はしません。",
+          text: prompt,
+        };
+    const ai = await callAi(route, { ...siteCall, maxTokens: 6000 });
+    if (!ai.ok) {
+      console.warn("draftSiteReport failed", route.provider, route.model, ai.status, ai.detail);
+      throw aiFailure(route, ai, own);
     }
-    if (!response.ok) {
-      throw new HttpsError("internal", "コメントの下書きに失敗しました。時間をおいてもう一度お試しください。");
-    }
-    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
     let parsed: { summary?: unknown; advice?: unknown };
     try {
-      parsed = JSON.parse(data.choices?.[0]?.message?.content ?? "");
+      parsed = JSON.parse(ai.content);
     } catch {
       throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
     }
@@ -878,6 +786,8 @@ interface DraftReportRequest {
   changeVsPrevLabel?: string | null;
   /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
   proExamId?: string;
+  /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
+  aiTier?: "standard" | "pro";
 }
 
 interface DraftReportResult {
@@ -970,7 +880,7 @@ export const draftReportText = onCall<
   DraftReportRequest,
   Promise<DraftReportResult>
 >(
-  { region: REGION, secrets: [openAiApiKey, stripeSecretKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 120 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
 
@@ -1022,26 +932,19 @@ export const draftReportText = onCall<
       }
     }
 
-    const pro = await takeProCall(request.auth?.uid, data.proExamId, "capillary", "report");
-    const high = pro?.tier === "pro";
-
-    let apiKey = "";
-    try {
-      apiKey = openAiApiKey.value();
-    } catch {
-      apiKey = "";
-    }
-    if (!apiKey) {
+    const resolved = await resolveAiRoute({
+      uid: request.auth?.uid,
+      kind: "capillary",
+      step: "report",
+      tier: data.aiTier,
+      proExamId: data.proExamId,
+    });
+    if (!resolved) {
       return { configured: false, summary: "", advice: "" };
     }
+    const { route, own, pro } = resolved;
+    const high = resolved.tier === "pro";
 
-    const model = high ? proModel().model : process.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
-    // 推論系モデルは temperature を受け付けないため reasoning_effort に置き換える。
-    const sampling: Record<string, unknown> = high
-      ? { reasoning_effort: proModel().textEffort }
-      : /^gpt-[56]/.test(model) || /^o[0-9]/.test(model)
-        ? { reasoning_effort: "low" }
-        : { temperature: 0.4 };
     const draftInput = {
       fingerLabel,
       densityPerMm,
@@ -1052,62 +955,28 @@ export const draftReportText = onCall<
       changeVsPrevLabel,
     };
 
-    let response: Response;
-    try {
-      response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          ...sampling,
-          response_format: { type: "json_object" },
-          messages: high
-            ? [
-                { role: "system", content: SUPER_CAPILLARY_SYSTEM },
-                { role: "user", content: buildSuperCapillaryPrompt(draftInput) },
-              ]
-            : [
-            {
-              role: "system",
-              content: [
-                "あなたは自由診療クリニックの毛細血管観察レポートの下書きを作るアシスタントです。",
-                "文体は、一般の人に向けた平易な日本語で、クリニックの案内のような信頼感のある落ち着いた言い回しにしてください。",
-                "summary も advice も、箇条書きではなく、流れる文章で書いてください。見出しや記号での区切りは入れないでください。",
-                "独自の比喩や凝った言い回しは使わないでください。",
-                "否定的な言い方や、注意書き・免責のような注記は書かないでください。",
-                "これは観察の記録と生活アドバイスです。診断や病名の断定、治療や製品の効能の断定はしないでください。入力にない数値や事実を作らないでください。",
-              ].join("\n"),
-            },
-            {
-              role: "user",
-              content: buildDraftPrompt(draftInput),
-            },
-          ],
-        }),
-      });
-    } catch {
-      throw new HttpsError(
-        "internal",
-        "下書きの作成に失敗しました。時間をおいてもう一度お試しください。",
-      );
+    const ai = await callAi(
+      route,
+      high
+        ? { system: SUPER_CAPILLARY_SYSTEM, text: buildSuperCapillaryPrompt(draftInput), maxTokens: 6000 }
+        : {
+            system: [
+              "あなたは自由診療クリニックの毛細血管観察レポートの下書きを作るアシスタントです。",
+              "文体は、一般の人に向けた平易な日本語で、クリニックの案内のような信頼感のある落ち着いた言い回しにしてください。",
+              "summary も advice も、箇条書きではなく、流れる文章で書いてください。見出しや記号での区切りは入れないでください。",
+              "独自の比喩や凝った言い回しは使わないでください。",
+              "否定的な言い方や、注意書き・免責のような注記は書かないでください。",
+              "これは観察の記録と生活アドバイスです。診断や病名の断定、治療や製品の効能の断定はしないでください。入力にない数値や事実を作らないでください。",
+            ].join("\n"),
+            text: buildDraftPrompt(draftInput),
+            maxTokens: 4000,
+          },
+    );
+    if (!ai.ok) {
+      console.warn("draftReportText failed", route.provider, route.model, ai.status, ai.detail);
+      throw aiFailure(route, ai, own);
     }
-    if (!response.ok) {
-      throw new HttpsError(
-        "internal",
-        "下書きの作成に失敗しました。時間をおいてもう一度お試しください。",
-      );
-    }
-
-    const resData = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const content = resData.choices?.[0]?.message?.content;
-    if (typeof content !== "string") {
-      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
-    }
+    const content = ai.content;
     let parsed: unknown;
     try {
       parsed = JSON.parse(content);

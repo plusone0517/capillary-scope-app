@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CustomerLedger } from "./CustomerLedger";
 import { AuditLogPanel } from "./AuditLogPanel";
+import { AiSettingsPanel } from "./AiSettings";
 import { CreditPanel } from "./ProMode";
 import { assignableRoles, getAccess, ROLE_LABEL, setAccess } from "./access";
 import {
@@ -593,7 +594,7 @@ function Unassigned({ salons }: { salons: SalonRecord[] }) {
   );
 }
 
-type ManageTab = "customers" | "credit" | "staff" | "salons" | "logs";
+type ManageTab = "customers" | "ai" | "credit" | "staff" | "salons" | "logs";
 
 export function ManageScreen({
   onOpenCustomer,
@@ -618,6 +619,7 @@ export function ManageScreen({
   const mine = salons.data?.salons.find((s) => s.id === access.salonId);
   const tabs: { id: ManageTab; label: string }[] = [
     { id: "customers", label: "顧客台帳" },
+    ...(canStaff ? [{ id: "ai" as const, label: "AIの設定" }] : []),
     { id: "credit", label: "クレジット" },
     ...(canStaff ? [{ id: "staff" as const, label: "スタッフ" }] : []),
     ...(admin ? [{ id: "salons" as const, label: "サロン" }] : []),
@@ -657,6 +659,7 @@ export function ManageScreen({
       )}
       {tab === "logs" && canStaff && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
       {tab === "credit" && <CreditPanel salons={salons.data?.salons ?? []} />}
+      {tab === "ai" && canStaff && salons.data && <AiSettingsPanel salons={salons.data.salons} />}
       {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}
       {(salons.error || staff.error) && (tab === "staff" || tab === "salons") && (
         <Alert>{describeFirebaseError(salons.error ?? staff.error)}</Alert>

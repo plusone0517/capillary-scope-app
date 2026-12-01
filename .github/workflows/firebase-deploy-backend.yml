@@ -53,6 +53,19 @@ jobs:
           workload_identity_provider: projects/775174442635/locations/global/workloadIdentityPools/github-pool/providers/github-provider
           service_account: github-deployer@medipro-capillary-scope.iam.gserviceaccount.com
 
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      # サロンのAIのキーを暗号化する鍵（2026-12-01）。無いときだけ作る（値はログに出さない）。
+      - name: Ensure AI key encryption secret
+        run: |
+          if ! gcloud secrets describe AI_KEY_ENCRYPTION_KEY --project medipro-capillary-scope >/dev/null 2>&1; then
+            openssl rand -base64 32 | tr -d '\n' | gcloud secrets create AI_KEY_ENCRYPTION_KEY --data-file=- --replication-policy=automatic --project medipro-capillary-scope >/dev/null
+            echo "AI_KEY_ENCRYPTION_KEY を作りました"
+          else
+            echo "AI_KEY_ENCRYPTION_KEY はあります"
+          fi
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
