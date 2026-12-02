@@ -508,6 +508,23 @@ const fromInput = (id: string, input: CustomerInput): CustomerRecord => ({
   deliveries: customers.find((c) => c.id === id)?.deliveries ?? [],
 });
 
+
+// 見本づくり用：window.__AI_FIXTURE__ に本物のAIの答えを入れておくと、それを返す（推奨／高機能ごと）。呼ばれた引数は window.__AI_CALLS__ に残す。
+type FixtureWindow = { __AI_FIXTURE__?: Record<string, unknown>; __AI_CALLS__?: { name: string; tier: string; args: unknown }[] };
+function aiFixture<T>(name: string, args: unknown, key?: string): T | undefined {
+  const w = window as unknown as FixtureWindow;
+  const ticket = (args as { proExamId?: string | null } | undefined)?.proExamId ?? "";
+  const tier = ticket === "own:pro" ? "pro" : "standard";
+  const { image: _image, ...rest } = (args ?? {}) as { image?: unknown };
+  void _image;
+  (w.__AI_CALLS__ ??= []).push({ name, tier, args: rest });
+  const byTier = w.__AI_FIXTURE__?.[name] as Record<string, unknown> | undefined;
+  const hit = byTier?.[tier] as Record<string, T> | T | undefined;
+  if (hit === undefined) return undefined;
+  return key !== undefined ? (hit as Record<string, T>)[key] : (hit as T);
+}
+type R<K extends keyof typeof RealApi> = Awaited<ReturnType<(typeof RealApi)[K]>>;
+
 export const api: typeof RealApi = {
   async listObservations(args) {
     await wait();
@@ -1004,8 +1021,10 @@ export const api: typeof RealApi = {
   async exportTrialData() {
     return { observations: [] };
   },
-  async analyzeImagePatterns() {
+  async analyzeImagePatterns(args) {
     await wait(900);
+    const fx = aiFixture<R<"analyzeImagePatterns">>("analyzeImagePatterns", args);
+    if (fx) return fx;
     // 確認用：sessionStorage に preview-ai-fail を入れると、解析が失敗する（クレジットが戻るかを見るため）。
     if (sessionStorage.getItem("preview-ai-fail")) throw new Error("確認用：解析に失敗しました。");
     return {
@@ -1016,8 +1035,10 @@ export const api: typeof RealApi = {
       ],
     };
   },
-  async draftReportText() {
+  async draftReportText(args) {
     await wait(700);
+    const fx = aiFixture<R<"draftReportText">>("draftReportText", args);
+    if (fx) return fx;
     return {
       configured: true,
       summary: "今回の観察では、左手・薬指の毛細血管を確認しました。まっすぐなヘアピン型がそろって並んでいます。",
@@ -1026,6 +1047,8 @@ export const api: typeof RealApi = {
   },
   async analyzeSiteImage(args) {
     await wait(700);
+    const fx = aiFixture<R<"analyzeSiteImage">>("analyzeSiteImage", args, `${args.target}:${args.siteName}`);
+    if (fx) return fx;
     if (sessionStorage.getItem("preview-ai-fail")) throw new Error("確認用：解析に失敗しました。");
     return {
       configured: true,
@@ -1059,6 +1082,8 @@ export const api: typeof RealApi = {
   },
   async draftSiteReport(args) {
     await wait(700);
+    const fx = aiFixture<R<"draftSiteReport">>("draftSiteReport", args, args.target);
+    if (fx) return fx;
     return {
       configured: true,
       summary: `今回は${args.sites.map((s) => s.name).join("・")}を見ました。額と鼻は毛穴が開きぎみで、皮脂が多めの傾向です。ほおは溝が浅く、表面に細かい皮むけがあり、乾燥に傾いています。場所によって様子が違うので、お手入れも場所ごとに変えるのがよさそうです。`,

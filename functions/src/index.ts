@@ -747,6 +747,157 @@ export const analyzeSiteImage = onCall<
   },
 );
 
+/* ================= 前回の画像との見比べ（高機能だけ） ================= */
+//
+// 2026-12-02、ユーザーの決定：高機能（高度）にはっきりした差をつけるため、前回の画像と今回の画像を並べて、
+// AIに「前回との違い」を場所つきで読ませる（血管・肌・頭皮）。推奨（標準）では使えない。
+// 良し悪しは書かせない（レポートの決まり：変化は事実だけ）。撮り方の違いで見え方が変わることがあるので、
+// 見比べられないときは comparable: false を返させる。
+
+const COMPARE_PROMPT_VERSION = "compare-2026-12-02a";
+
+interface CompareImagesRequest {
+  target: "capillary" | "skin" | "scalp";
+  /** 撮った場所の名前（肌・頭皮のとき。Tゾーン・頭頂部 など）。 */
+  siteName?: string;
+  previousBase64: string;
+  previousMimeType?: string;
+  currentBase64: string;
+  currentMimeType?: string;
+  proExamId?: string;
+  aiTier?: "standard" | "pro";
+}
+
+interface CompareImagesResult {
+  configured: boolean;
+  /** 2枚を見比べられたか（同じ対象が、比べられる質で写っているか）。 */
+  comparable: boolean;
+  /** 全体のまとめ（1〜3文）。見比べられないときは、その理由（撮り方の違い）を1文。 */
+  summary: string;
+  /** 前回との違い（最大4件）。location は今回の画像の上の位置。 */
+  changes: { text: string; location: { x: number; y: number } | null }[];
+  /** 前回と変わらなかったこと（1文）。 */
+  same: string;
+  model?: string;
+  promptVersion?: string;
+}
+
+const COMPARE_LOOK: Record<"capillary" | "skin" | "scalp", string> = {
+  capillary:
+    "ループ（ヘアピンの形の毛細血管）の形（まっすぐ・うねり・交差・枝分かれ）、長さ、太さ（とくに先端の丸み）、並びの向きと間隔、先端の列のそろい方、まわりの赤い点や濁り。",
+  skin:
+    "キメ（皮溝の細さ・深さ・交わり方と、皮丘の形と大きさ）、毛穴の開口の大きさ・数・形・色、まわりと比べた赤みの濃さと広がり、白い粉や薄い膜のような皮むけ、てかり。",
+  scalp:
+    "1つの毛穴から出ている毛の本数、毛の太さと太さのばらつき（細い毛の混ざり方）、毛の無い毛穴、毛穴と毛穴のすき間、地肌の色（まわりとの差で）、毛穴の黄色い点・茶色い輪、フケのような皮むけ。",
+};
+
+function buildComparePrompt(target: "capillary" | "skin" | "scalp", siteName: string): string {
+  const what =
+    target === "capillary" ? "爪の生え際（爪郭）の毛細血管" : target === "skin" ? `顔の肌（${siteName || "場所は不明"}）` : `頭皮（${siteName || "場所は不明"}）`;
+  return [
+    `添付の2枚は、同じ方の${what}を、マイクロスコープで拡大して撮ったものです。1枚目が前回、2枚目が今回です。`,
+    "2枚を見比べて、前回から今回への見た目の違いを記録してください。",
+    "",
+    "手順：",
+    "① まず2枚の撮り方を比べる：ピント、明るさ・色み、白く光る反射、写っている範囲、倍率。",
+    "② 同じ対象が、見比べられる質で写っているかを決める。片方がぼけていて細部が見えない、倍率や写っているものが大きく違う、などのときは comparable を false にし、summary にその理由を1文で書いて、changes は空にする。",
+    `③ 見比べられるときは、次のところを比べる：${COMPARE_LOOK[target]}`,
+    "④ 違いを、大事な順に最大4件、changes に書く。それぞれ「前回は〜でしたが、今回は〜です」のように、前回と今回の両方を入れた1文にする。場所は今回の画像（2枚目）の上の位置を location で示す（{\"x\": 数値, \"y\": 数値}。x は左端0・右端100、y は上端0・下端100。画像全体のことなら null）。",
+    "⑤ 撮り方の違い（明るさ・反射・ピント・写っている範囲）で見え方が変わっただけと思われることは、違いとして書かない。迷うものは「撮り方の違いもありますが」と添える。",
+    "⑥ 前回と変わらなかったことを same に1文で書く。",
+    "⑦ summary に、全体として何がどう違ったかを1〜3文でまとめる。",
+    "",
+    "書き方の決まり：",
+    "- 見た目の違いだけを書く。「良くなった」「悪くなった」「改善」「悪化」のような良し悪しの言葉は使わない。",
+    "- 病名や、病気がある・ないの判断を書かない。原因を言い切らない。お手入れや生活の助言はここでは書かない。",
+    "- 目盛りが写っていなければ、mm・µm などの数値は書かない。本数は、数えられるときだけ「前回はおよそ◯本、今回はおよそ◯本」のように書いてよい。",
+    "- 2枚のどちらにも当てはまる一般論は書かない。この2枚で実際に見えた違いだけを書く。",
+    "- やさしい日本語で、です・ます調。",
+    '出力は次の形式の JSON のみ：{"comparable": true, "summary": "まとめ", "changes": [{"text": "前回は〜でしたが、今回は〜です。", "location": {"x": 50, "y": 30}}], "same": "変わらなかったこと"}',
+  ].join("\n");
+}
+
+/**
+ * 前回の画像と今回の画像を見比べる（高機能だけ）。記録はしない（画面が保存のときに残す）。
+ * 送るのは画像2枚と対象・場所の名前だけ。氏名・ID・日付は受け取らない。
+ */
+export const compareImages = onCall<CompareImagesRequest, Promise<CompareImagesResult>>(
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 180 },
+  async (request) => {
+    await requireActiveStaff(request.auth?.uid);
+    const data = request.data;
+    const target = data?.target;
+    if (target !== "capillary" && target !== "skin" && target !== "scalp") {
+      throw new HttpsError("invalid-argument", "対象（血管・肌・頭皮）の指定が必要です。");
+    }
+    const images: { mimeType: string; base64: string }[] = [];
+    for (const [b64, mt] of [
+      [data?.previousBase64, data?.previousMimeType],
+      [data?.currentBase64, data?.currentMimeType],
+    ] as const) {
+      if (typeof b64 !== "string" || b64.length === 0) throw new HttpsError("invalid-argument", "前回と今回の画像が必要です。");
+      if (b64.length > MAX_IMAGE_BASE64_LENGTH) throw new HttpsError("invalid-argument", "画像が大きすぎます。");
+      const mimeType = mt ?? "image/jpeg";
+      if (mimeType !== "image/jpeg" && mimeType !== "image/png") {
+        throw new HttpsError("invalid-argument", "画像の形式は JPEG か PNG にしてください。");
+      }
+      images.push({ mimeType, base64: b64 });
+    }
+    const siteName = typeof data?.siteName === "string" ? data.siteName.slice(0, MAX_LABEL_LENGTH) : "";
+    const empty = { comparable: false, summary: "", changes: [], same: "" };
+
+    const resolved = await resolveAiRoute({
+      uid: request.auth?.uid,
+      kind: target,
+      step: "analysis",
+      tier: data?.aiTier,
+      proExamId: data?.proExamId,
+    });
+    if (!resolved) return { configured: false, ...empty };
+    if (resolved.tier !== "pro") {
+      throw new HttpsError("failed-precondition", "前回との見比べは、高機能で使えます。");
+    }
+    const { route, own, pro } = resolved;
+    const ai = await callAi(route, {
+      system:
+        "あなたは、マイクロスコープの拡大画像を長く見てきた観察担当者です。同じ方の前回と今回の画像を見比べ、見た目の違いだけを、場所とともに記録します。良し悪しの判断、診断や病名の断定はしません。",
+      text: buildComparePrompt(target, siteName),
+      images,
+    });
+    if (!ai.ok) {
+      console.warn("compareImages failed", route.provider, route.model, ai.status, ai.detail);
+      throw aiFailure(route, ai, own);
+    }
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(ai.content) as Record<string, unknown>;
+    } catch {
+      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
+    }
+    const comparable = parsed.comparable !== false;
+    const changes: CompareImagesResult["changes"] = [];
+    if (comparable && Array.isArray(parsed.changes)) {
+      for (const raw of parsed.changes) {
+        if (changes.length >= MAX_CANDIDATES) break;
+        if (typeof raw !== "object" || raw === null) continue;
+        const { text, location } = raw as Record<string, unknown>;
+        if (typeof text !== "string" || text.trim() === "") continue;
+        changes.push({ text: text.trim().slice(0, MAX_REASON_LENGTH), location: parseLocation(location) });
+      }
+    }
+    await markProSuccess(pro);
+    return {
+      configured: true,
+      comparable,
+      summary: typeof parsed.summary === "string" ? parsed.summary.trim().slice(0, MAX_REASON_LENGTH * 2) : "",
+      changes,
+      same: comparable && typeof parsed.same === "string" ? parsed.same.trim().slice(0, MAX_REASON_LENGTH) : "",
+      model: route.model,
+      promptVersion: COMPARE_PROMPT_VERSION,
+    };
+  },
+);
+
 /* ---------- 肌・頭皮のレポートのコメントの下書き ---------- */
 
 interface DraftSiteReportRequest {
@@ -755,6 +906,10 @@ interface DraftSiteReportRequest {
   sites: { name: string; grades: string[]; findings: string[]; tendency: string }[];
   /** 前回から変わった項目（あれば）。「Tゾーン 毛穴の目立ち：目立つ → やや目立つ」の形。 */
   changes?: string[];
+  /** 高機能で、AIが前回と今回の画像を見比べて書いた違い（場所の名前つき）。 */
+  compareNotes?: string[];
+  /** 前回の記録があるか（無ければ初回。前回のことにはふれさせない）。 */
+  hasPrevious?: boolean;
   /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
   proExamId?: string;
   /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
@@ -797,6 +952,8 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
       tendency: typeof site?.tendency === "string" ? site.tendency.slice(0, MAX_REASON_LENGTH) : "",
     }));
     const changes = cleanList(request.data?.changes, 12, 100);
+    const compareNotes = cleanList(request.data?.compareNotes, 16, MAX_REASON_LENGTH);
+    const hasPrevious = request.data?.hasPrevious === true || changes.length > 0 || compareNotes.length > 0;
     const resolved = await resolveAiRoute({
       uid: request.auth?.uid,
       kind: target,
@@ -820,7 +977,9 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
       "評価は A〜F の6段階です（A がいちばん上、F がいちばん下。かっこの中は、その段階の見え方）。コメントの中で評価の文字にふれてかまいません。",
       changes.length > 0
         ? `前回から変わった項目：${changes.join(" / ")}`
-        : "（前回との比較はありません。コメントの中で、前回のこと・比較できないことには一切ふれないでください。）",
+        : hasPrevious
+          ? "前回と比べて、段階が変わった項目はありませんでした。"
+          : "（初回のため前回との比較はありません。コメントの中で、前回のこと・比較できないことには一切ふれないでください。）",
       "",
       "summary（総合のコメント）: 4〜6文。この方の今回の結果だけに当てはまる内容にしてください。どの場所で何が目立ったか、場所どうしの違い（例：額と鼻は皮脂が多め、ほおは乾燥ぎみ）、全体としてどんな傾向か、前回から変わった項目があればその事実、を流れる文章で書きます。箇条書きにしないでください。",
       `advice（お手入れの提案）: 2〜3件。今回の結果に合わせた、今日からできる具体的な内容にしてください（${
@@ -840,7 +999,7 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
     ].join("\n");
 
     const siteCall = high
-      ? { system: SUPER_SITE_SYSTEM, text: buildSuperSitePrompt({ what, target, lines, changes }) }
+      ? { system: SUPER_SITE_SYSTEM, text: buildSuperSitePrompt({ what, target, lines, changes, compareNotes, hasPrevious }) }
       : {
           system:
             "あなたは、肌と頭皮の観察結果を、お客様に分かりやすく伝える担当者です。結果にもとづいて具体的に書き、診断や効能の断定はしません。",
@@ -911,6 +1070,8 @@ interface DraftReportRequest {
   clinicalFlags?: string[];
   /** 前回との変化の表示名。初回などは null。 */
   changeVsPrevLabel?: string | null;
+  /** 高機能で、AIが前回と今回の画像を見比べて書いた違い。 */
+  compareNotes?: string[];
   /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
   proExamId?: string;
   /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
@@ -945,6 +1106,7 @@ function buildDraftPrompt(input: {
   patterns: DraftReportPatternInput[];
   clinicalFlags: string[];
   changeVsPrevLabel: string | null;
+  compareNotes?: string[];
 }): string {
   const lines: string[] = [];
   lines.push("次は、爪郭毛細血管の観察で記録された所見です。");
@@ -973,13 +1135,16 @@ function buildDraftPrompt(input: {
       ? `臨床フラグ：${input.clinicalFlags.join("、")}`
       : "臨床フラグ：なし",
   );
-  lines.push(`前回との変化：${input.changeVsPrevLabel ?? "記録なし"}`);
+  lines.push(`前回との変化：${input.changeVsPrevLabel ?? "記録なし（初回）"}`);
   lines.push("");
   lines.push(
     "この所見をもとに、レポートに載せる「所見のまとめ」と「アドバイス」の下書きを作ってください。",
   );
   lines.push(
     "summary には、今回の観察で確認した内容（指、密度、流れと色の印象、見られた形とその読み方、前回との変化）を書いてください。",
+  );
+  lines.push(
+    "「記録なし」の項目と、初回で前回が無いことには、ふれないでください（「記録がありません」「比較できません」のような文は書かない）。",
   );
   lines.push(
     "advice には、この所見をふまえて日常生活で取り組める具体的な内容（食事、運動、睡眠、冷えへの備えなど、所見と結びつくもの）を書いてください。",
@@ -1080,6 +1245,7 @@ export const draftReportText = onCall<
       patterns,
       clinicalFlags,
       changeVsPrevLabel,
+      compareNotes: cleanList(data.compareNotes, 8, MAX_REASON_LENGTH),
     };
 
     const ai = await callAi(
@@ -1094,6 +1260,7 @@ export const draftReportText = onCall<
               "独自の比喩や凝った言い回しは使わないでください。",
               "否定的な言い方や、注意書き・免責のような注記は書かないでください。",
               "これは観察の記録と生活アドバイスです。診断や病名の断定、治療や製品の効能の断定はしないでください。入力にない数値や事実を作らないでください。",
+              "「血行を促す」「血流が良くなる」「巡りが良くなる」「改善する」のような、行動で体の働きが変わると約束する言い方はしないでください。行動は、行動そのものだけを書きます。",
             ].join("\n"),
             text: buildDraftPrompt(draftInput),
             maxTokens: 4000,

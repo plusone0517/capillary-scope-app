@@ -34,15 +34,21 @@ export function buildSuperCapillaryPrompt(input: {
   }[];
   clinicalFlags: string[];
   changeVsPrevLabel: string | null;
+  compareNotes?: string[];
 }): string {
   const out: string[] = [];
+  const compare = input.compareNotes ?? [];
   out.push("【この方の今回の結果】");
   out.push(`観察した指：${input.fingerLabel || "記録なし"}`);
   out.push(input.densityPerMm != null ? `本数：1mmあたり${input.densityPerMm}本` : "本数：数えていません");
-  out.push(`前回との変化：${input.changeVsPrevLabel ?? "記録なし（初回、または前回と比べていません）"}`);
+  out.push(`前回との変化：${input.changeVsPrevLabel ?? "初回（前回の記録はありません。前回のことにはふれないでください）"}`);
   if (input.flowLabel) out.push(`流れの印象：${input.flowLabel}`);
   if (input.colorLabel) out.push(`色の印象：${input.colorLabel}`);
   out.push(input.clinicalFlags.length > 0 ? `医療機関で確かめたい所見：${input.clinicalFlags.join("、")}` : "医療機関で確かめたい所見：なし");
+  if (compare.length > 0) {
+    out.push("前回の画像と今回の画像を見比べて分かった違い：");
+    for (const c of compare) out.push(`  ・${c}`);
+  }
   out.push("");
   out.push("【見られた形と、それぞれの手がかり】");
   if (input.patterns.length === 0) {
@@ -64,6 +70,9 @@ export function buildSuperCapillaryPrompt(input: {
   out.push("  3. 見られた形を、目安の重いものから順に、見え方 → この一覧での見方、の順で説明します。この一覧での見方は「〜の傾向として見る形です」のように、言い切らずに書きます。");
   out.push("  4. 形が2つ以上あるときは、この方の結果の組み合わせとして、共通して読み取れること（たとえば、どちらも巡りに関わる形であること）を1〜2文でまとめます。手がかりに書いてある範囲を出ないこと。");
   out.push("  5. 研究で分かっていることは、手がかりに書いてある内容だけを「研究では〜と報告されています」の形で書きます。手がかりに無い研究・数字・割合は書きません。");
+  if (compare.length > 0) {
+    out.push("  5の次に、前回の画像と見比べて分かった違いを、事実として2〜3文で書きます（「前回の画像と並べると、〜」のように）。良し悪しの評価はしません。");
+  }
   out.push("  6. 最後の1文で、次回の観察で何を比べるか（同じ指を同じ条件で撮って、本数と形の変化を見る、など）を書きます。");
   out.push("advice（アドバイス）：5〜7文の、流れる文章。");
   out.push("  ・見られた形の生活のヒントを土台にして、この方の結果とのつながりが強いものから順に、今日から・今週からできる具体的な行動を書きます（時間帯・量・回数などの目安は、一般的な範囲で添えてかまいません）。");
@@ -77,7 +86,7 @@ export function buildSuperCapillaryPrompt(input: {
   out.push("【必ず守ること（書き終えたら、出力の前に1つずつ確かめてください）】");
   out.push("- 病名を書かない。病気がある・ない、の判断を書かない。");
   out.push("- 「治る」「改善する」「良くなる」「効果がある」「予防できる」のような、結果を約束する言い方をしない。ヒントを守れば形が変わる、とも書かない。");
-  out.push("- 「原因は〜です」と言い切らない。");
+  out.push("- 「原因は〜です」と言い切らない。「血行を促す」「巡りが良くなる」のような、行動で体の働きが変わると約束する言い方をしない。");
   out.push("- 入力に無い数値・事実・研究を作らない。");
   out.push("- 商品名・成分名・サプリメント・薬をすすめない。");
   out.push("- 形の名前は、手がかりに書いてある正式名称のまま使う（言い換えや愛称にしない）。");
@@ -102,23 +111,36 @@ export function buildSuperSitePrompt(input: {
   target: "skin" | "scalp";
   lines: string[];
   changes: string[];
+  compareNotes?: string[];
+  hasPrevious?: boolean;
 }): string {
   const out: string[] = [];
+  const compare = input.compareNotes ?? [];
   out.push(`【この方の今回の${input.what}の結果】`);
   out.push(...input.lines);
   out.push("評価は A〜F の6段階です（A がいちばん上、F がいちばん下。かっこの中は、その段階の見え方）。");
   out.push(
     input.changes.length > 0
       ? `前回から変わった項目：${input.changes.join(" / ")}`
-      : "前回との比較：ありません（コメントの中で、前回のこと・比べられないことには一切ふれないでください）。",
+      : input.hasPrevious
+        ? "前回から段階が変わった項目：ありません（すべて前回と同じ段階でした）。"
+        : "前回との比較：ありません（初回です。コメントの中で、前回のこと・比べられないことには一切ふれないでください）。",
   );
+  if (compare.length > 0) {
+    out.push("前回の画像と今回の画像を見比べて分かった違い（場所ごと）：");
+    for (const c of compare) out.push(`  ・${c}`);
+  }
   out.push("");
   out.push("【書くもの】");
   out.push("summary（今回の所見）：6〜8文の、流れる文章。次の順に書きます。");
   out.push("  1. はじめの1文で、全体の印象を伝えます（目立つ点が無ければ、今の状態を保ちましょう、の趣旨。あれば、続けて見ていきましょう、の趣旨）。");
   out.push("  2. 場所ごとに、いちばん目立つ点を、評価の文字（A〜F）と見えたことを使って具体的に書きます。");
   out.push("  3. 場所どうしの違い（たとえば、額と鼻は皮脂が多め、ほおは乾燥ぎみ）を、この方の結果からまとめます。");
-  out.push("  4. 前回から変わった項目があれば、その事実を書きます（良し悪しの評価はしません）。");
+  out.push(
+    compare.length > 0
+      ? "  4. 前回の画像と見比べて分かった違いと、段階が変わった項目を、場所ごとに事実として書きます（「前回の画像と並べると、〜」のように。良し悪しの評価はしません）。"
+      : "  4. 前回から段階が変わった項目があれば、その事実を書きます（良し悪しの評価はしません）。前回の記録が無いときは、前回のことにはふれません。",
+  );
   out.push("  5. 最後の1文で、次回、どの場所の何を比べるかを書きます。");
   out.push(
     `advice（お手入れの提案）：4〜5件。それぞれ1〜2文で、「〜してみましょう」「〜がおすすめです」の提案の言い方にします。この方の結果とのつながりが強いものから順に、朝・夜のどちらで、どの場所に、どうするかまで具体的に書きます（${
