@@ -359,7 +359,7 @@ export function SimpleNewScreen({
         changeNote: changeNoteOf(prev?.patterns ?? null, selectedPatterns),
         compareNotes:
           aiCompare?.comparable && compareUrl === images[primaryIndex]?.previewUrl
-            ? [aiCompare.summary, ...aiCompare.changes.map((c) => c.text), aiCompare.same].filter(Boolean)
+            ? [...aiCompare.changes.map((c) => c.text), aiCompare.same].filter(Boolean)
             : [],
         proExamId,
       });

@@ -193,7 +193,7 @@ export function SiteExamScreen({
       const compareNotes = shown.flatMap((site) => {
         const c = compares[shots[site.id]!.previewUrl];
         if (!c?.comparable) return [];
-        return [c.summary, ...c.changes.map((x) => x.text), c.same].filter(Boolean).map((t) => `${site.name}：${t}`);
+        return [...c.changes.map((x) => x.text), c.same].filter(Boolean).map((t) => `${site.name}：${t}`);
       });
       return api.draftSiteReport({
         target: kind,
