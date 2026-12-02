@@ -8,10 +8,12 @@
 
 import { GradeCell, SiteGradeChart } from "./SiteGradeChart";
 import type { ReactNode } from "react";
-import type { AnalyzeSiteImageResult, SiteAiFinding, SiteComment } from "./api";
+import type { AiCompareResult, AnalyzeSiteImageResult, SiteComment } from "./api";
 import { gradeScore, itemAverages, type ExamItem, type SiteGrades } from "./examItems";
 import { compareSites } from "./siteCompare";
 import { LogoMark } from "./Logo";
+import { MarkedImage } from "./MarkedImage";
+import { AiCompareNotes } from "./AiCompare";
 import { formatDate, formatDateTime, printReport } from "./ReportView";
 import {
   SITE_REPORT_INTRO,
@@ -35,6 +37,7 @@ export function ReportStep({
   note,
   ai,
   comment,
+  compares,
 }: {
   /** 場所 → AIの読み取り（画像に印を重ね、見えたことを画像の下に出す）。 */
   ai?: Partial<Record<string, AnalyzeSiteImageResult | null>>;
@@ -52,6 +55,8 @@ export function ReportStep({
   subjectName?: string | null;
   /** 前回の記録（あれば、前回との比較を出す）。 */
   previous?: { observedAt: string; images: Partial<Record<string, string>>; grades: Record<string, SiteGrades> } | null;
+  /** 高機能で、前回の画像と見比べた結果（場所ごと）。 */
+  compares?: Partial<Record<string, AiCompareResult | null>>;
   /** 印刷ボタンの横に並べるボタン（戻る・保存など）。 */
   actions?: ReactNode;
   /** ボタンの下に出す一言。 */
@@ -197,12 +202,22 @@ export function ReportStep({
                 {comparison.map(({ site, changes, sameCount }) => (
                   <div key={site.id} className="r-nobreak r-stack" style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)", gap: 12, alignItems: "start" }}>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                      {([["前回", previous.images[site.id]], ["今回", images[site.id]]] as const).map(([when, url]) => (
-                        <figure key={when} className="m-0">
-                          <img src={url} alt={`${site.name}の${when}の画像`} className="r-compare-img w-full rounded" style={{ aspectRatio: "4 / 3", objectFit: "cover" }} />
-                          <figcaption className="r-src">{when}</figcaption>
-                        </figure>
-                      ))}
+                      {([["前回", previous.images[site.id]], ["今回", images[site.id]]] as const).map(([when, url]) => {
+                        const cmp = compares?.[site.id];
+                        const marks = when === "今回" && cmp?.comparable ? cmp.changes : [];
+                        // 印は画像全体に対する位置なので、見比べた回は前回・今回とも切り抜かずに出す。
+                        const whole = Boolean(cmp?.comparable && cmp.changes.length > 0);
+                        return (
+                          <figure key={when} className="m-0">
+                            {marks.length > 0 ? (
+                              <MarkedImage src={url!} alt={`${site.name}の${when}の画像`} findings={marks} small className="r-compare-img w-full rounded" />
+                            ) : (
+                              <img src={url} alt={`${site.name}の${when}の画像`} className="r-compare-img w-full rounded" style={whole ? undefined : { aspectRatio: "4 / 3", objectFit: "cover" }} />
+                            )}
+                            <figcaption className="r-src">{when}</figcaption>
+                          </figure>
+                        );
+                      })}
                     </div>
                     <div>
                       <p className="r-small" style={{ fontWeight: 700, color: "var(--heading)" }}>
@@ -215,7 +230,12 @@ export function ReportStep({
                       ))}
                       {changes.length === 0 && sameCount > 0 && <p className="r-small">前回と同じ段階でした。</p>}
                       {changes.length > 0 && sameCount > 0 && <p className="r-small">ほかの項目は、前回と同じ段階でした。</p>}
-                      {changes.length === 0 && sameCount === 0 && <p className="r-small">比べられる項目がありませんでした。</p>}
+                      {changes.length === 0 && sameCount === 0 && !compares?.[site.id]?.comparable && <p className="r-small">比べられる項目がありませんでした。</p>}
+                      {compares?.[site.id] && (
+                        <div className="mt-1">
+                          <AiCompareNotes compare={compares[site.id]!} />
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -268,52 +288,4 @@ export function ReportStep({
   );
 }
 
-/**
- * 画像に、AIが見つけた場所の印（番号つきの丸）を重ねる。
- * 画像そのものには描き込まない（解析に使う画像をそのまま残すため）。
- */
-export function MarkedImage({
-  src,
-  alt,
-  findings,
-  maxHeight,
-}: {
-  src: string;
-  alt: string;
-  findings: SiteAiFinding[];
-  maxHeight?: string;
-}) {
-  return (
-    <div style={{ position: "relative", display: "inline-block", lineHeight: 0, maxWidth: "100%" }}>
-      <img src={src} alt={alt} className="rounded" style={{ display: "block", maxWidth: "100%", maxHeight, width: maxHeight ? undefined : "100%" }} />
-      {findings.map((f, i) =>
-        f.location ? (
-          <span
-            key={i}
-            data-testid="finding-mark"
-            aria-hidden
-            style={{
-              position: "absolute",
-              left: `${f.location.x}%`,
-              top: `${f.location.y}%`,
-              transform: "translate(-50%, -50%)",
-              width: 26,
-              height: 26,
-              borderRadius: 9999,
-              border: "2px solid #ffffff",
-              background: "var(--accent)",
-              color: "#ffffff",
-              fontSize: 14,
-              fontWeight: 700,
-              lineHeight: "22px",
-              textAlign: "center",
-              boxShadow: "0 1px 3px rgba(11,37,69,0.5)",
-            }}
-          >
-            {i + 1}
-          </span>
-        ) : null,
-      )}
-    </div>
-  );
-}
+export { MarkedImage } from "./MarkedImage";

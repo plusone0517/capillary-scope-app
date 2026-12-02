@@ -9,9 +9,10 @@
 // 両方あるときは、AIの候補を使う。
 
 import { useEffect, useRef, useState } from "react";
-import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
+import { api, describeFirebaseError, type AnalyzeSiteImageResult, type StoredAiCompare } from "./api";
 import { AiTierSelector, aiButtonLabel, type AiExam } from "./ProMode";
-import { MarkedImage } from "./SiteReport";
+import { MarkedImage } from "./MarkedImage";
+import { AiCompareNotes } from "./AiCompare";
 import type { CapturedImage } from "./camera";
 import {
   NOT_EVALUABLE,
@@ -85,7 +86,15 @@ export function AnalysisStep({
   exam,
   autoRun,
   onAutoRunDone,
+  previous,
+  compares,
+  onCompare,
 }: {
+  /** 前回の記録（高機能のとき、場所ごとに前回の画像と見比べる）。場所 → 保存先のパス。 */
+  previous?: { id: string; observedAt: string; paths: Partial<Record<string, string>> } | null;
+  /** 見比べの結果（画像の previewUrl ごと）。 */
+  compares?: Record<string, StoredAiCompare>;
+  onCompare?: (previewUrl: string, result: StoredAiCompare) => void;
   /** 開いたらすぐAI解析を始める（「画像」の画面で「AI解析をする」を押して来たとき）。 */
   autoRun?: boolean;
   onAutoRunDone?: () => void;
@@ -176,6 +185,29 @@ export function AnalysisStep({
           return;
         }
         succeeded += 1;
+        // 高機能：前回の同じ場所の画像と見比べる（前回の画像があるときだけ）。
+        const prevPath = previous?.paths[id];
+        if (exam.effectiveTier === "pro" && previous && prevPath && onCompare) {
+          try {
+            const before = await api.fetchStoredImageInput(prevPath);
+            if (before.dataBase64) {
+              const cmp = await api.compareImages({
+                target: kind,
+                siteName: sites.find((s) => s.id === id)?.name ?? "",
+                previous: before,
+                current: { dataBase64: img.dataBase64, mimeType: img.mimeType },
+                proExamId,
+              });
+              if (cmp.configured) {
+                const { configured: _c, ...rest } = cmp;
+                void _c;
+                onCompare(img.previewUrl, { ...rest, previousId: previous.id, previousObservedAt: previous.observedAt });
+              }
+            }
+          } catch {
+            // 見比べられなくても、解析の結果はそのまま使う。
+          }
+        }
         // 前にふつうのAIで入れた段階のうち、スタッフが直していないものは、上位のAIの判定に入れ替える。
         const before = aiGradesOf(items, ai[img.previewUrl]?.items);
         onAi(img.previewUrl, res);
@@ -463,6 +495,16 @@ export function AnalysisStep({
             {site.number}　{site.name}
           </figcaption>
         </figure>
+        {image && compares?.[image.previewUrl] && (
+          <section aria-label="前回の画像と見比べて" data-testid="analysis-compare" className="order-3 mt-3 flex flex-col gap-1">
+            <h3 className="text-lg font-bold text-[var(--text)]">前回の画像と見比べて</h3>
+            {compares[image.previewUrl]!.comparable && compares[image.previewUrl]!.changes.length > 0 ? (
+              <AiCompareNotes compare={compares[image.previewUrl]!} numbered={false} />
+            ) : (
+              <p className="text-base text-[var(--dim)]">{compares[image.previewUrl]!.summary || compares[image.previewUrl]!.same}</p>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

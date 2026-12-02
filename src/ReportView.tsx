@@ -40,6 +40,7 @@ import {
   shapeGuideByCode,
 } from "./reportGuide";
 import { LogoMark } from "./Logo";
+import { AiCompareBlock } from "./AiCompare";
 import {
 colorLabel,
 conditionSummaryText,
@@ -527,6 +528,9 @@ export function ReportBody({
               <p className="r-small mt-2">
                 {prev ? conditionSummaryText(prev, obs) : null}
               </p>
+            )}
+            {obs.aiCompare && obs.aiCompare.previousId === prev.id && (
+              <AiCompareBlock compare={obs.aiCompare} currentSrc={primary?.url ?? null} />
             )}
             <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
               {compareRows.map((row) => (

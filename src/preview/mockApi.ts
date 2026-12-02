@@ -289,6 +289,7 @@ function recordBase(over: Partial<ObservationRecord> & { id: string }): Observat
     receiveToken: null,
     subjectName: "山田 花子",
     subjectId: null,
+    aiCompare: null,
     observedAt: daysAgo(0),
     finger: "left_ring",
     roomTempC: null,
@@ -475,9 +476,9 @@ const siteExams: SiteExamRecord[] = [
     observedAt: "2026-10-20T10:00:00.000Z",
     guideVersion: "site-guide-2026-11-29",
     sites: [
-      { siteId: "t_zone", imageUrl: samplePatch("#d9b8b0"), grades: { texture: "c", pores: "e", redness: "b", dryness: "b" }, ai: null },
-      { siteId: "u_zone", imageUrl: samplePatch("#e0c2b8"), grades: { texture: "e", pores: "b", redness: "d", dryness: "e" }, ai: null },
-      { siteId: "nose", imageUrl: samplePatch("#d4b0a8"), grades: { texture: "c", pores: "f", redness: "b", dryness: "b" }, ai: null },
+      { siteId: "t_zone", imageUrl: samplePatch("#d9b8b0"), storagePath: samplePatch("#d9b8b0"), grades: { texture: "c", pores: "e", redness: "b", dryness: "b" }, ai: null, compare: null },
+      { siteId: "u_zone", imageUrl: samplePatch("#e0c2b8"), storagePath: samplePatch("#e0c2b8"), grades: { texture: "e", pores: "b", redness: "d", dryness: "e" }, ai: null, compare: null },
+      { siteId: "nose", imageUrl: samplePatch("#d4b0a8"), storagePath: samplePatch("#d4b0a8"), grades: { texture: "c", pores: "f", redness: "b", dryness: "b" }, ai: null, compare: null },
     ],
     comment: null,
   },
@@ -515,8 +516,10 @@ function aiFixture<T>(name: string, args: unknown, key?: string): T | undefined 
   const w = window as unknown as FixtureWindow;
   const ticket = (args as { proExamId?: string | null } | undefined)?.proExamId ?? "";
   const tier = ticket === "own:pro" ? "pro" : "standard";
-  const { image: _image, ...rest } = (args ?? {}) as { image?: unknown };
+  const { image: _image, previous: _prev, current: _cur, ...rest } = (args ?? {}) as { image?: unknown; previous?: unknown; current?: unknown };
   void _image;
+  void _prev;
+  void _cur;
   (w.__AI_CALLS__ ??= []).push({ name, tier, args: rest });
   const byTier = w.__AI_FIXTURE__?.[name] as Record<string, unknown> | undefined;
   const hit = byTier?.[tier] as Record<string, T> | T | undefined;
@@ -891,6 +894,7 @@ export const api: typeof RealApi = {
         summaryNote: args.summaryNote ?? null,
         summary: args.summaryNote ?? "今回の観察では、左手・薬指の毛細血管を確認しました。",
         referralGiven: args.referralGiven,
+        aiCompare: args.aiCompare ?? null,
         images:
           args.images.length > 0
             ? args.images.map((img, i) => ({
@@ -1105,6 +1109,8 @@ export const api: typeof RealApi = {
       sites: args.sites.map((site) => ({
         siteId: site.siteId,
         imageUrl: `data:${site.image.mimeType};base64,${site.image.dataBase64}`,
+        storagePath: `data:${site.image.mimeType};base64,${site.image.dataBase64}`,
+        compare: ((site.measures as { compare?: SiteExamRecord["sites"][number]["compare"] } | null | undefined)?.compare ?? null),
         grades: site.grades,
         ai: ((site.measures as { ai?: unknown } | null | undefined)?.ai ?? null) as SiteExamRecord["sites"][number]["ai"],
       })),
@@ -1120,8 +1126,30 @@ export const api: typeof RealApi = {
         .sort((a, b) => b.observedAt.localeCompare(a.observedAt)),
     };
   },
-  async fetchStoredImageInput(): Promise<ImageInput> {
-    return { dataBase64: "", mimeType: "image/png" };
+  async fetchStoredImageInput(path: string): Promise<ImageInput> {
+    // 確認用：保存先のパスが data URL ならそのまま、観察の画像のIDなら、その画像の data URL を読む。
+    const url = path.startsWith("data:") ? path : (store.flatMap((o) => o.images).find((i) => i.id === path)?.url ?? "");
+    const m = /^data:(image\/(?:png|jpeg|svg\+xml));base64,(.*)$/.exec(url);
+    if (!m) return { dataBase64: "", mimeType: "image/png" };
+    return { dataBase64: m[2]!, mimeType: m[1] === "image/png" ? "image/png" : "image/jpeg" };
+  },
+  async compareImages(args) {
+    await wait(800);
+    if (sessionStorage.getItem("preview-ai-fail")) throw new Error("確認用：見比べに失敗しました。");
+    const key = args.target === "capillary" ? "capillary" : `${args.target}:${args.siteName ?? ""}`;
+    const fx = aiFixture<R<"compareImages">>("compareImages", args, key);
+    if (fx) return fx;
+    return {
+      configured: true,
+      comparable: true,
+      summary: "前回と比べて、右側の様子に違いが見られます。",
+      changes: [
+        { text: "前回は右上の点がまばらでしたが、今回は数が増えて見えます。", location: { x: 70, y: 25 } },
+        { text: "前回は中央の線がはっきりしていましたが、今回はやや浅く見えます。", location: { x: 48, y: 55 } },
+      ],
+      same: "左側の様子は、前回とほぼ同じです。",
+      model: "確認用",
+    };
   },
   async fetchStoredBlob() {
     return new Blob();

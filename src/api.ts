@@ -210,6 +210,8 @@ export type ObservationRecord = {
   densityFields: StoredDensityField[];
   /** この観察の顧客（会員番号・生年月日など）。顧客が読めない場合は null。 */
   customer: CustomerRecord | null;
+  /** 高機能で、前回の画像と見比べた結果（無ければ null）。 */
+  aiCompare: StoredAiCompare | null;
 };
 
 export type ObservationListItem = {
@@ -280,6 +282,38 @@ export type ImageInput = {
 /** 肌・頭皮の画像のAI解析（試作）の結果。項目 → 段階の候補と理由。 */
 export type SiteAiItem = { item: string; grade: string; reason: string };
 export type SiteAiFinding = { text: string; location: { x: number; y: number } | null };
+
+/** 高機能で、AIが前回と今回の画像を見比べた結果（Functions の compareImages）。 */
+export type AiCompareResult = {
+  /** 見比べられたか（同じ対象が、比べられる質で写っていたか）。 */
+  comparable: boolean;
+  /** 全体のまとめ。見比べられなかったときは、その理由。 */
+  summary: string;
+  /** 前回との違い。location は今回の画像の上の位置。 */
+  changes: SiteAiFinding[];
+  /** 前回と変わらなかったこと。 */
+  same: string;
+  model?: string;
+  promptVersion?: string;
+};
+/** 記録に残す見比べの結果（どの回と比べたか）。 */
+export type StoredAiCompare = AiCompareResult & { previousId: string; previousObservedAt: string };
+
+function cleanCompare(raw: unknown): StoredAiCompare | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Partial<StoredAiCompare>;
+  if (typeof c.previousId !== "string" || !Array.isArray(c.changes)) return null;
+  return {
+    comparable: c.comparable !== false,
+    summary: typeof c.summary === "string" ? c.summary : "",
+    changes: c.changes.filter((x): x is SiteAiFinding => Boolean(x) && typeof x.text === "string"),
+    same: typeof c.same === "string" ? c.same : "",
+    previousId: c.previousId,
+    previousObservedAt: typeof c.previousObservedAt === "string" ? c.previousObservedAt : "",
+    ...(c.model ? { model: c.model } : {}),
+    ...(c.promptVersion ? { promptVersion: c.promptVersion } : {}),
+  };
+}
 export type AnalyzeSiteImageResult = {
   configured: boolean;
   items: SiteAiItem[];
@@ -324,7 +358,16 @@ export type SiteExamRecord = {
   target: "skin" | "scalp";
   observedAt: string;
   guideVersion: string | null;
-  sites: { siteId: string; imageUrl: string; grades: Record<string, string>; ai: AnalyzeSiteImageResult | null }[];
+  sites: {
+    siteId: string;
+    imageUrl: string;
+    /** 保存先のパス（次の回に、前回の画像として読み直すため）。 */
+    storagePath: string;
+    grades: Record<string, string>;
+    ai: AnalyzeSiteImageResult | null;
+    /** 高機能で、前回の画像と見比べた結果。 */
+    compare: StoredAiCompare | null;
+  }[];
   comment: SiteComment | null;
 };
 
@@ -390,6 +433,8 @@ export type InterventionInput = {
 export type ObservationInput = {
   /** 28種の形を、AIの判定からスタッフがどう直したか（AIを使ったときだけ。patternReview.ts）。 */
   patternReview?: PatternReview | null;
+  /** 高機能で、前回の画像と見比べた結果（見比べた回だけ）。 */
+  aiCompare?: StoredAiCompare | null;
   /**
    * 顧客ID。指定があれば、この顧客の観察として保存する（氏名での突き合わせはしない）。
    * 同姓同名の別人が1人に混ざらないよう、画面からは必ずこれを渡す。
@@ -1026,6 +1071,7 @@ async function toRecord(
     densityMeasurement: normalizeMeasurement(obs.densityMeasurement),
     densityFields: storedFieldsOf(obs),
     customer: patient ? toCustomer(obs.patientId, patient) : null,
+    aiCompare: cleanCompare((obs as { aiCompare?: unknown }).aiCompare),
   };
 }
 
@@ -1079,6 +1125,7 @@ function observationDataFromInput(
     patterns: input.patterns,
     // AIを使った回だけ残す（渡されないときは、保存済みの値を消さない）。
     ...(input.patternReview !== undefined ? { patternReview: input.patternReview } : {}),
+    ...(input.aiCompare !== undefined ? { aiCompare: input.aiCompare } : {}),
     clinicalFlags: {
       giant: input.flagGiant,
       hemorrhage: input.flagHemorrhage,
@@ -2282,12 +2329,14 @@ export const api = {
         siteId: string;
         storagePath: string;
         grades?: Record<string, string>;
-        measures?: { ai?: AnalyzeSiteImageResult | null } | null;
+        measures?: { ai?: AnalyzeSiteImageResult | null; compare?: unknown } | null;
       }[]) {
         const ai = site.measures?.ai;
         sites.push({
           siteId: site.siteId,
           imageUrl: await downloadUrl(site.storagePath),
+          storagePath: site.storagePath,
+          compare: cleanCompare(site.measures?.compare),
           grades: normalizeGrades(site.grades),
           // 古い記録は、AIの結果が項目の並びだけだった。その形は使わない。
           ai: ai && !Array.isArray(ai) && Array.isArray(ai.findings) ? ai : null,
@@ -2455,6 +2504,51 @@ export const api = {
   },
 
   /**
+   * 高機能：前回の画像と今回の画像を見比べる（Functions の compareImages）。画像2枚と対象・場所の名前だけを送る
+   * （氏名・ID・日付は送らない）。呼ぶ前に、画面側で同意（AIによる解析）を確かめること。
+   */
+  async compareImages(args: {
+    target: "capillary" | "skin" | "scalp";
+    siteName?: string;
+    previous: ImageInput;
+    current: ImageInput;
+    proExamId?: string | null;
+  }): Promise<{ configured: boolean } & AiCompareResult> {
+    const fn = httpsCallable<
+      {
+        target: string;
+        siteName?: string;
+        previousBase64: string;
+        previousMimeType: string;
+        currentBase64: string;
+        currentMimeType: string;
+        proExamId?: string;
+        aiTier?: "standard" | "pro";
+      },
+      { configured: boolean } & AiCompareResult
+    >(functions, "compareImages", { timeout: 180_000 });
+    const res = await fn({
+      target: args.target,
+      ...(args.siteName ? { siteName: args.siteName } : {}),
+      previousBase64: args.previous.dataBase64,
+      previousMimeType: args.previous.mimeType,
+      currentBase64: args.current.dataBase64,
+      currentMimeType: args.current.mimeType,
+      ...aiTicketArgs(args.proExamId),
+    });
+    const d = res.data;
+    return {
+      configured: Boolean(d?.configured),
+      comparable: d?.comparable !== false,
+      summary: typeof d?.summary === "string" ? d.summary : "",
+      changes: Array.isArray(d?.changes) ? d.changes : [],
+      same: typeof d?.same === "string" ? d.same : "",
+      ...(typeof d?.model === "string" ? { model: d.model } : {}),
+      ...(typeof d?.promptVersion === "string" ? { promptVersion: d.promptVersion } : {}),
+    };
+  },
+
+  /**
    * 肌・頭皮のレポートのコメントの下書き。Functions の draftSiteReport に、場所ごとの結果だけを送る
    * （氏名・ID・画像は送らない）。下書きを返すだけで、保存はしない。
    */
@@ -2462,6 +2556,10 @@ export const api = {
     target: "skin" | "scalp";
     sites: { name: string; grades: string[]; findings: string[]; tendency: string }[];
     changes: string[];
+    /** 高機能で、前回の画像と見比べて分かった違い（場所の名前つき）。 */
+    compareNotes?: string[];
+    /** 前回の記録があるか。 */
+    hasPrevious?: boolean;
     /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
     proExamId?: string | null;
   }): Promise<{ configured: boolean } & SiteComment> {
@@ -2497,6 +2595,10 @@ export const api = {
     flagLoss: boolean;
     flagRamified: boolean;
     changeVsPrev: string | null;
+    /** 前回との関係を、そのまま言葉で渡すとき（「前回と同じ形」など）。changeVsPrev より優先する。 */
+    changeNote?: string | null;
+    /** 高機能で、前回の画像と見比べて分かった違い。 */
+    compareNotes?: string[];
     /** この検査の引換券（標準／高精度）。 */
     proExamId?: string | null;
   }): Promise<DraftReportTextResult> {
@@ -2531,6 +2633,7 @@ export const api = {
         }[];
         clinicalFlags: string[];
         changeVsPrevLabel: string | null;
+        compareNotes?: string[];
         proExamId?: string;
         aiTier?: "standard" | "pro";
       },
@@ -2571,9 +2674,12 @@ export const api = {
         ];
       }),
       clinicalFlags: flagLabels,
-      changeVsPrevLabel: args.changeVsPrev
-        ? (capillaryChangeLabels[args.changeVsPrev] ?? args.changeVsPrev)
-        : null,
+      changeVsPrevLabel: args.changeNote
+        ? args.changeNote
+        : args.changeVsPrev
+          ? (capillaryChangeLabels[args.changeVsPrev] ?? args.changeVsPrev)
+          : null,
+      ...(args.compareNotes && args.compareNotes.length > 0 ? { compareNotes: args.compareNotes } : {}),
       ...aiTicketArgs(args.proExamId),
     });
     return {

@@ -8,7 +8,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, describeFirebaseError, type AnalyzeSiteImageResult } from "./api";
+import { api, describeFirebaseError, type AnalyzeSiteImageResult, type StoredAiCompare } from "./api";
 import { NOT_EVALUABLE, aiGradesOf, reviewOf } from "./examItems";
 import { compareSites } from "./siteCompare";
 import { gradeLabel } from "./siteReportGuide";
@@ -153,6 +153,8 @@ export function SiteExamScreen({
   const measured = useRef<Record<string, SkinMeasures | null>>({});
   // AIの読み取り（画像の previewUrl ごと）。解析の画面・レポート・保存で使う。
   const [aiResults, setAiResults] = useState<Record<string, AnalyzeSiteImageResult>>({});
+  // 高機能：前回の画像と見比べた結果（画像の previewUrl ごと）。
+  const [compares, setCompares] = useState<Record<string, StoredAiCompare>>({});
   // レポートに載せるコメント（AIの下書きを、スタッフが直せる）。お手入れの提案は1行に1つ。
   const [summaryText, setSummaryText] = useState("");
   const [adviceText, setAdviceText] = useState("");
@@ -188,10 +190,17 @@ export function SiteExamScreen({
             c.changes.map((ch) => `${c.site.name} ${ch.itemLabel}：${ch.before} → ${ch.after}`),
           )
         : [];
+      const compareNotes = shown.flatMap((site) => {
+        const c = compares[shots[site.id]!.previewUrl];
+        if (!c?.comparable) return [];
+        return [c.summary, ...c.changes.map((x) => x.text), c.same].filter(Boolean).map((t) => `${site.name}：${t}`);
+      });
       return api.draftSiteReport({
         target: kind,
         proExamId,
         changes,
+        compareNotes,
+        hasPrevious: Boolean(prev),
         sites: shown.map((site) => {
           const result = aiResults[shots[site.id]!.previewUrl];
           return {
@@ -226,6 +235,7 @@ export function SiteExamScreen({
               measures: {
                 local: measured.current[img.previewUrl] ?? null,
                 ai: aiResults[img.previewUrl] ?? null,
+                compare: compares[img.previewUrl] ?? null,
                 // AIの判定から、スタッフがどこを直したか（主観の入り方を後から確かめるため）。
                 review: reviewOf(items, grades[id], aiGradesOf(items, aiResults[img.previewUrl]?.items)),
               },
@@ -333,6 +343,9 @@ export function SiteExamScreen({
           aiBlockedText="先に「画像に戻る」で、同意をもらってください。"
           ai={aiResults}
           onAi={(url, result) => setAiResults((prev) => ({ ...prev, [url]: result }))}
+          previous={previousRef(history.data?.exams, save.data?.id)}
+          compares={compares}
+          onCompare={(url, result) => setCompares((prev) => ({ ...prev, [url]: result }))}
         />
       )}
 
@@ -347,6 +360,7 @@ export function SiteExamScreen({
           subjectName={customer?.displayName}
           previous={previousOf(history.data?.exams, save.data?.id)}
           ai={Object.fromEntries(Object.entries(shots).map(([id, img]) => [id, img ? aiResults[img.previewUrl] ?? null : null]))}
+          compares={Object.fromEntries(Object.entries(shots).map(([id, img]) => [id, img ? compares[img.previewUrl] ?? null : null]))}
           comment={comment}
           actions={
             <>
@@ -791,6 +805,16 @@ function ExamSteps({ active }: { active: number }) {
       })}
     </ol>
   );
+}
+
+/** 前回の記録の、場所ごとの画像の保存先（高機能で見比べるため）。 */
+function previousRef(
+  exams: { id: string; observedAt: string; sites: { siteId: string; storagePath: string }[] }[] | undefined,
+  justSavedId: string | undefined,
+) {
+  const prev = exams?.find((e) => e.id !== justSavedId);
+  if (!prev) return null;
+  return { id: prev.id, observedAt: prev.observedAt, paths: Object.fromEntries(prev.sites.map((s) => [s.siteId, s.storagePath])) };
 }
 
 /** 前回の記録（いま保存したばかりの回は除く）を、レポートに渡す形にする。 */

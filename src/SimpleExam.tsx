@@ -29,8 +29,10 @@ import {
   UNCONFIRMED_CONSENT,
   type ConsentState,
 } from "./consent";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, describeFirebaseError, type AiPatternCandidate } from "./api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, describeFirebaseError, type AiPatternCandidate, type StoredAiCompare } from "./api";
+import { AiCompareNotes } from "./AiCompare";
+import { MarkedImage } from "./MarkedImage";
 import { AiTierSelector, aiButtonLabel, useAiExam } from "./ProMode";
 import {
   CaptureControls,
@@ -85,6 +87,14 @@ function flagsFromPatterns(patterns: string[]) {
       patterns.includes("branching_neo") ||
       patterns.includes("tissue_proliferation"),
   };
+}
+
+/** 前回の形と今回の形の関係を、文章の下書きに渡す言葉にする（前回が無ければ null＝初回）。 */
+function changeNoteOf(prevPatterns: string[] | null, now: string[]): string | null {
+  if (!prevPatterns) return null;
+  const names = (codes: string[]) => codes.map((c) => capillaryPatternByCode[c]?.name ?? c).join("、") || "記録なし";
+  const same = prevPatterns.length === now.length && prevPatterns.every((c) => now.includes(c));
+  return same ? `前回と同じ形（${names(now)}）` : `前回の形：${names(prevPatterns)}／今回の形：${names(now)}`;
 }
 
 export function SimpleNewScreen({
@@ -144,6 +154,31 @@ export function SimpleNewScreen({
   // AIが初めに選んだ形（スタッフがどこを直したかを比べ、保存のときに残す）。
   const [aiPatterns, setAiPatterns] = useState<string[] | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
+  // 高機能：前回の画像と見比べた結果と、見比べた今回の画像（代表画像が変わったら、保存しない）。
+  const [aiCompare, setAiCompare] = useState<StoredAiCompare | null>(null);
+  const [compareUrl, setCompareUrl] = useState<string | null>(null);
+  const [compareError, setCompareError] = useState<string | null>(null);
+  // このお客様の前回の観察（形と代表画像）。前回との関係を文章の下書きに渡し、高機能では画像を見比べる。
+  const previous = useQuery({
+    queryKey: ["previous-capillary", customer?.id ?? null],
+    enabled: Boolean(customer),
+    staleTime: 0,
+    queryFn: async () => {
+      const { observations } = await api.getCustomer({ id: customer!.id });
+      const last = observations[0];
+      if (!last) return null;
+      const { observation } = await api.getObservation({ id: last.id });
+      if (!observation) return null;
+      const primary = observation.images.find((i) => i.isPrimary) ?? observation.images[0];
+      return {
+        id: observation.id,
+        observedAt: observation.observedAt,
+        patterns: observation.patterns,
+        imagePath: primary?.id ?? null,
+      };
+    },
+  });
+  const prev = previous.data ?? null;
 
   const togglePattern = (code: string) => {
     setSelectedPatterns((current) =>
@@ -159,6 +194,9 @@ export function SimpleNewScreen({
     if (aiPhase === "working") return;
     setError(null);
     setAiNote(null);
+    setAiCompare(null);
+    setCompareUrl(null);
+    setCompareError(null);
 
     // 解析対象の組み立て：動画フレーム（最大4枚）を先に、静止画を続けて、
     // 合計最大5枚まで。
@@ -232,6 +270,29 @@ export function SimpleNewScreen({
       setAiProgress({ done: i + 1, total: targets.length });
     }
     setAiProgress(null);
+    // 高機能：前回の代表画像と、今回の代表画像を見比べる（前回の記録があるときだけ）。
+    const current = images[primaryIndex];
+    if (perImage.length > 0 && aiExam.effectiveTier === "pro" && prev?.imagePath && current) {
+      try {
+        const before = await api.fetchStoredImageInput(prev.imagePath);
+        if (before.dataBase64) {
+          const cmp = await api.compareImages({
+            target: "capillary",
+            previous: before,
+            current: { dataBase64: current.dataBase64, mimeType: current.mimeType },
+            proExamId,
+          });
+          if (cmp.configured) {
+            const { configured: _c, ...rest } = cmp;
+            void _c;
+            setAiCompare({ ...rest, previousId: prev.id, previousObservedAt: prev.observedAt });
+            setCompareUrl(current.previewUrl);
+          }
+        }
+      } catch (e) {
+        setCompareError(`前回の画像と見比べられませんでした：${describeFirebaseError(e)}`);
+      }
+    }
     // 1枚も解析できなかった高精度の回は、クレジットを戻す。
     await aiExam.release(proExamId, perImage.length > 0);
     if (perImage.length > 0) aiExam.setAnalyzedTier(aiExam.effectiveTier);
@@ -295,6 +356,11 @@ export function SimpleNewScreen({
         flagLoss: flags.flagLoss,
         flagRamified: flags.flagRamified,
         changeVsPrev: null,
+        changeNote: changeNoteOf(prev?.patterns ?? null, selectedPatterns),
+        compareNotes:
+          aiCompare?.comparable && compareUrl === images[primaryIndex]?.previewUrl
+            ? [aiCompare.summary, ...aiCompare.changes.map((c) => c.text), aiCompare.same].filter(Boolean)
+            : [],
         proExamId,
       });
       await aiExam.release(proExamId, res.configured);
@@ -341,6 +407,7 @@ export function SimpleNewScreen({
         ...flagsFromPatterns(selectedPatterns),
         patterns: selectedPatterns,
         patternReview: aiPatterns ? patternReviewOf(aiPatterns, selectedPatterns) : undefined,
+        aiCompare: aiCompare && compareUrl === images[primaryIndex]?.previewUrl ? aiCompare : undefined,
         summaryNote: summaryText.trim() || undefined,
         adviceMemo: adviceText.trim() || undefined,
         referralGiven: false,
@@ -360,6 +427,7 @@ export function SimpleNewScreen({
     },
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ["observations"] });
+      void queryClient.invalidateQueries({ queryKey: ["previous-capillary"] });
       go({ kind: "report", id: res.id });
     },
     onError: (e) => {
@@ -562,6 +630,21 @@ export function SimpleNewScreen({
                 )}
               </div>
             )}
+
+            {aiPhase === "done" && aiCompare && compareUrl === images[primaryIndex]?.previewUrl && (
+              <section aria-label="前回の画像と見比べて" data-testid="exam-compare" className="flex flex-col gap-2">
+                <h3 className="text-lg font-bold text-[var(--text)]">前回の画像と見比べて</h3>
+                {aiCompare.comparable && aiCompare.changes.length > 0 ? (
+                  <>
+                    <MarkedImage src={compareUrl} alt="今回の画像（前回との違いの場所）" findings={aiCompare.changes} maxHeight="260px" />
+                    <AiCompareNotes compare={aiCompare} />
+                  </>
+                ) : (
+                  <p className="text-base text-[var(--dim)]">{aiCompare.summary || aiCompare.same}</p>
+                )}
+              </section>
+            )}
+            {compareError && <p className="text-base text-[var(--alert)]">{compareError}</p>}
 
             {/* 選択中のパターンと、手で直すための入口 */}
             <div className="flex flex-col gap-3">
