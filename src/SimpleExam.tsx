@@ -640,7 +640,7 @@ export function SimpleNewScreen({
                     <AiCompareNotes compare={aiCompare} />
                   </>
                 ) : (
-                  <p className="text-base text-[var(--dim)]">{aiCompare.summary || aiCompare.same}</p>
+                  <p className="text-base text-[var(--dim)]">{aiCompare.comparable ? aiCompare.same || aiCompare.summary : aiCompare.summary}</p>
                 )}
               </section>
             )}

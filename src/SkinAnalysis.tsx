@@ -501,7 +501,11 @@ export function AnalysisStep({
             {compares[image.previewUrl]!.comparable && compares[image.previewUrl]!.changes.length > 0 ? (
               <AiCompareNotes compare={compares[image.previewUrl]!} numbered={false} />
             ) : (
-              <p className="text-base text-[var(--dim)]">{compares[image.previewUrl]!.summary || compares[image.previewUrl]!.same}</p>
+              <p className="text-base text-[var(--dim)]">
+                {compares[image.previewUrl]!.comparable
+                  ? compares[image.previewUrl]!.same || compares[image.previewUrl]!.summary
+                  : compares[image.previewUrl]!.summary}
+              </p>
             )}
           </section>
         )}

@@ -6,7 +6,16 @@ import { MarkedImage } from "./MarkedImage";
 
 /** 違いの文の一覧（番号つき）と、変わらなかったこと。 */
 export function AiCompareNotes({ compare, numbered = true }: { compare: AiCompareResult; numbered?: boolean }) {
-  if (!compare.comparable || compare.changes.length === 0) return null;
+  if (!compare.comparable) return null;
+  // 違いが見当たらなかった回は、変わらなかったことだけを出す。
+  if (compare.changes.length === 0) {
+    const text = compare.same || compare.summary;
+    return text ? (
+      <p data-testid="ai-compare" className="r-small">
+        {text}
+      </p>
+    ) : null;
+  }
   return (
     <div data-testid="ai-compare" className="flex flex-col gap-1">
       {compare.changes.map((c, i) => (
@@ -41,7 +50,18 @@ export function AiCompareNotes({ compare, numbered = true }: { compare: AiCompar
 
 /** 見比べの結果を、今回の画像（印つき）と文で出す。血管のレポート用。 */
 export function AiCompareBlock({ compare, currentSrc }: { compare: AiCompareResult; currentSrc: string | null }) {
-  if (!compare.comparable || compare.changes.length === 0) return null;
+  if (!compare.comparable) return null;
+  if (compare.changes.length === 0) {
+    if (!compare.same && !compare.summary) return null;
+    return (
+      <div className="r-nobreak mt-3 flex flex-col gap-1">
+        <h3 className="r-small" style={{ fontWeight: 700, color: "var(--heading)" }}>
+          前回の画像と見比べて（AI）
+        </h3>
+        <AiCompareNotes compare={compare} />
+      </div>
+    );
+  }
   return (
     <div className="r-nobreak mt-3 flex flex-col gap-2">
       <h3 className="r-small" style={{ fontWeight: 700, color: "var(--heading)" }}>
