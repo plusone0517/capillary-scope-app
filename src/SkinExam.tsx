@@ -112,7 +112,10 @@ export function SiteExamScreen({
   kind,
   research,
   customerId,
+  onRestart,
 }: {
+  /** 保存のあと「次の観察をはじめる」を押したとき（親が画面を作り直す）。 */
+  onRestart?: () => void;
   /** 顧客の画面から開いたときの、その顧客。 */
   customerId?: string;
   go: SimpleGo;
@@ -357,6 +360,16 @@ export function SiteExamScreen({
               >
                 {save.isSuccess ? "保存しました" : save.isPending ? "保存しています…" : "記録に保存する"}
               </button>
+              {save.isSuccess && onRestart && (
+                <button
+                  type="button"
+                  data-testid="site-restart"
+                  onClick={onRestart}
+                  className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white"
+                >
+                  次の観察をはじめる
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setStep(1)}

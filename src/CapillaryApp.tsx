@@ -1742,6 +1742,8 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
 export function CapillaryApp() {
   const [view, setView] = useState<View>({ kind: "list" });
   const [mode, setMode] = useState<AppMode>(() => loadMode());
+  // 肌・頭皮：保存のあと「次の観察をはじめる」で、画面を作り直す。
+  const [examSeq, setExamSeq] = useState(0);
   const go = (v: View) => {
     setView(v);
     window.scrollTo({ top: 0 });
@@ -1793,7 +1795,17 @@ export function CapillaryApp() {
         {view.kind === "new" &&
           (target !== "capillary" ? (
             // key：対象を切り替えたら、撮った画像を持ち越さない。
-            <SiteExamScreen key={target} go={go} kind={target} research={mode === "research"} customerId={view.customerId} />
+            <SiteExamScreen
+              key={`${target}:${examSeq}`}
+              go={go}
+              kind={target}
+              research={mode === "research"}
+              customerId={view.customerId}
+              onRestart={() => {
+                setExamSeq((n) => n + 1);
+                window.scrollTo({ top: 0 });
+              }}
+            />
           ) : mode === "simple" ? (
             <SimpleNewScreen go={go} customerId={view.customerId} />
           ) : (
