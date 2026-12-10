@@ -911,7 +911,10 @@ export function CaptureMediaDisplay({
   fullscreenNote,
   captureDisabled = false,
   stageImage,
+  stageNode,
 }: {
+  /** カメラが止まっているあいだ、枠いっぱいに出すもの（血管：AIの印つきの画像）。stageImage より優先。 */
+  stageNode?: ReactNode;
   /** カメラが止まっているあいだ、枠に大きく出す画像（肌・頭皮：いま見ている場所の画像）。 */
   stageImage?: { src: string; alt: string } | null;
   /** 撮影ボタンを押せなくする（撮る場所がもう残っていないとき）。 */
@@ -1178,7 +1181,11 @@ export function CaptureMediaDisplay({
             className="absolute inset-0 h-full w-full object-contain"
           />
           {!cameraOn &&
-            (stageImage ? (
+            (stageNode ? (
+              <div data-testid="stage-node" className="absolute inset-0 flex">
+                {stageNode}
+              </div>
+            ) : stageImage ? (
               <img src={stageImage.src} alt={stageImage.alt} data-testid="stage-image" className="absolute inset-0 h-full w-full object-contain" />
             ) : images.length > 0 ? (
               // カメラが止まっているあいだは、代表画像を大きく出す（黒い枠のままにしない。2026-12-10）。

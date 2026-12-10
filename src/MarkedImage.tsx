@@ -1,4 +1,5 @@
 import type React from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SiteAiFinding } from "./api";
 
 /**
@@ -55,6 +56,35 @@ export function MarkedImage({
           </span>
         ) : null,
       )}
+    </div>
+  );
+}
+
+/**
+ * 右の画像の枠。パソコン・iPad の横長の画面（1024px以上）では、枠の高さが決まっているので、
+ * その高さを測って画像の最大の高さにする（画像が下の場所の名前の帯にかぶらないように）。
+ * それより狭い画面では、画面の高さの7割まで。
+ */
+export function FittedImage({ children }: { children: (maxHeight: string) => React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [maxHeight, setMaxHeight] = useState("70dvh");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const update = () => setMaxHeight(wide.matches && el.clientHeight > 0 ? `${el.clientHeight}px` : "70dvh");
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    wide.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      wide.removeEventListener("change", update);
+    };
+  }, []);
+  return (
+    <div ref={ref} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      {children(maxHeight)}
     </div>
   );
 }

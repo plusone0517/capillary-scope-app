@@ -43,6 +43,8 @@ export type AnnotationItem = {
 };
 
 type Props = {
+  /** 1024px以上の画面で、画像を出さない（同じ画像を別の大きな枠に出しているとき）。 */
+  hideImageOnWide?: boolean;
   /** 注釈を重ねる元の画像のURL。 */
   imageUrl: string;
   imageAlt: string;
@@ -57,7 +59,7 @@ function markerColorClass(clinical: boolean | undefined): string {
   return clinical ? "bg-[var(--alert)]" : "bg-[var(--accent)]";
 }
 
-export function AnnotatedImage({ imageUrl, imageAlt, items, listLabel }: Props) {
+export function AnnotatedImage({ imageUrl, imageAlt, items, listLabel, hideImageOnWide }: Props) {
   // 強調中の項目（マーカーと一覧の相互ハイライト用）。
   const [activeId, setActiveId] = useState<string | null>(null);
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
@@ -71,7 +73,8 @@ export function AnnotatedImage({ imageUrl, imageAlt, items, listLabel }: Props) 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative">
+      {/* 横長の画面では、印つきの画像は右の大きな枠に出す（ここでは出さない）。 */}
+      <div className={hideImageOnWide ? "relative lg:hidden" : "relative"}>
         <img
           src={imageUrl}
           alt={imageAlt}

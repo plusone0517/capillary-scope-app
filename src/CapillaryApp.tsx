@@ -923,9 +923,9 @@ function NewScreen({
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">新しい観察</h1>
+        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">新しい観察</h1>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -940,7 +940,7 @@ function NewScreen({
       {/* lg以上：左＝操作・所見フォーム（カラム内スクロール）、右＝画像画面（全面）。
           lg未満：ラッパーを display:contents にして従来どおりの縦積み
           （見出し→メディア上部固定→操作→フォーム）に戻す。 */}
-      <div className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-21.75rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6">
+      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-13rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-8 lg:overflow-y-auto lg:pr-1">
           <CaptureIntro
             support={cap.support}
@@ -1456,9 +1456,9 @@ function EditScreen({
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">レポートを編集</h1>
+        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">レポートを編集</h1>
         <button
           type="button"
           onClick={() => go({ kind: "report", id })}
@@ -1472,7 +1472,7 @@ function EditScreen({
 
       {/* lg以上：左＝操作・所見フォーム（カラム内スクロール）、右＝画像・動画の表示面。
           lg未満：ラッパーを display:contents にして従来どおりの縦積みに戻す。 */}
-      <div className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-21.75rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6">
+      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-13rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-8 lg:overflow-y-auto lg:pr-1">
           {obs.images.length < 5 && (
             <div className="order-2 flex flex-col gap-3">

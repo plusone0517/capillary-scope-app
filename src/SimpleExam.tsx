@@ -32,7 +32,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type AiPatternCandidate, type StoredAiCompare } from "./api";
 import { AiCompareNotes } from "./AiCompare";
-import { MarkedImage } from "./MarkedImage";
+import { FittedImage, MarkedImage } from "./MarkedImage";
 import { AiTierSelector, aiButtonLabel, useAiExam } from "./ProMode";
 import {
   CaptureControls,
@@ -585,6 +585,7 @@ export function SimpleNewScreen({
                     imageAlt="AI解析の代表画像（番号マーカーつき）"
                     items={annotationItems}
                     listLabel="AIの所見（番号つき）"
+                    hideImageOnWide
                   />
                 )}
                 {onOtherImages.length > 0 && (
@@ -827,6 +828,23 @@ export function SimpleNewScreen({
             cap={cap}
             className="order-3 lg:h-full"
             afterImages={<VideoStillNote still={still} className="lg:shrink-0" />}
+            stageNode={
+              aiPhase === "done" && representativeUrl && annotationItems.length > 0 ? (
+                <FittedImage>
+                  {(maxHeight) => (
+                    <MarkedImage
+                      src={representativeUrl}
+                      alt="AI解析の代表画像（番号つき）"
+                      maxHeight={maxHeight}
+                      findings={annotationItems.map((a) => ({
+                        text: a.heading,
+                        location: a.x != null && a.y != null ? { x: a.x, y: a.y } : null,
+                      }))}
+                    />
+                  )}
+                </FittedImage>
+              ) : undefined
+            }
           />
         </div>
       </div>
