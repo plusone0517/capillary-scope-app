@@ -289,10 +289,10 @@ function VersionButtons({ exam, disabled, models }: { exam: AiExam; disabled?: b
             data-tier={t}
             disabled={disabled}
             onClick={() => exam.setTier(t)}
-            className={`flex flex-col items-start gap-0.5 rounded-[var(--radius)] border-2 px-3 py-2 text-left ${
+            className={`flex flex-wrap items-baseline gap-x-2 gap-y-0 rounded-[var(--radius)] border-2 px-3 py-1.5 text-left ${
               on ? "border-[var(--heading)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--surface)]"
             }`}
-            style={{ minHeight: 64, opacity: models ? 1 : 0.55 }}
+            style={{ minHeight: 48, opacity: models ? 1 : 0.55 }}
           >
             <span className="text-lg font-bold text-[var(--heading)]">{OWN_TIER_LABEL[t]}</span>
             <span className="text-sm text-[var(--dim)]" style={{ overflowWrap: "anywhere" }}>
@@ -354,10 +354,10 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
               data-tier={t}
               disabled={disabled}
               onClick={() => exam.setTier(t)}
-              className={`flex flex-col items-start gap-0.5 rounded-[var(--radius)] border-2 px-3 py-2 text-left ${
+              className={`flex flex-wrap items-baseline gap-x-2 gap-y-0 rounded-[var(--radius)] border-2 px-3 py-1.5 text-left ${
                 on ? "border-[var(--heading)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--surface)]"
               }`}
-              style={{ minHeight: 64 }}
+              style={{ minHeight: 48 }}
             >
               <span className="text-lg font-bold text-[var(--heading)]">
                 {TIER_LABEL[t]}

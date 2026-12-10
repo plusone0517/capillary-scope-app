@@ -910,7 +910,10 @@ export function CaptureMediaDisplay({
   stillOnly = false,
   fullscreenNote,
   captureDisabled = false,
+  stageImage,
 }: {
+  /** カメラが止まっているあいだ、枠に大きく出す画像（肌・頭皮：いま見ている場所の画像）。 */
+  stageImage?: { src: string; alt: string } | null;
   /** 撮影ボタンを押せなくする（撮る場所がもう残っていないとき）。 */
   captureDisabled?: boolean;
   cap: CapturePanelApi;
@@ -1145,7 +1148,7 @@ export function CaptureMediaDisplay({
     videoStyle.objectFit = "fill";
   }
 
-  if (support.kind !== "ok" && images.length === 0 && !video) return null;
+  if (support.kind !== "ok" && images.length === 0 && !video && !stageImage) return null;
 
   return (
     <div
@@ -1174,11 +1177,22 @@ export function CaptureMediaDisplay({
             style={videoStyle}
             className="absolute inset-0 h-full w-full object-contain"
           />
-          {!cameraOn && (
-            <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-base text-white/75">
-              カメラは停止中です
-            </p>
-          )}
+          {!cameraOn &&
+            (stageImage ? (
+              <img src={stageImage.src} alt={stageImage.alt} data-testid="stage-image" className="absolute inset-0 h-full w-full object-contain" />
+            ) : images.length > 0 ? (
+              // カメラが止まっているあいだは、代表画像を大きく出す（黒い枠のままにしない。2026-12-10）。
+              <img
+                src={(images[primaryIndex] ?? images[0])!.previewUrl}
+                alt="代表画像"
+                data-testid="stage-image"
+                className="absolute inset-0 h-full w-full object-contain"
+              />
+            ) : (
+              <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-base text-white/75">
+                カメラは停止中です
+              </p>
+            ))}
           {recording && (
             <p
               className="absolute left-2 top-2 rounded bg-[var(--alert)] px-2 py-0.5 text-sm font-bold text-white"

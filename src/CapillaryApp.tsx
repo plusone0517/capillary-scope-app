@@ -1788,7 +1788,7 @@ export function CapillaryApp() {
         userEmail={authNow.status === "ready" ? (authNow.staff.email ?? "") : ""}
       />
       <main
-        className={`mx-auto w-full px-4 pb-10 pt-4 sm:px-6 ${wideView ? "max-w-[1680px]" : "max-w-6xl"}`}
+        className={`mx-auto w-full px-4 sm:px-6 ${wideView ? "max-w-[1680px] pb-3 pt-3" : "max-w-6xl pb-10 pt-4"}`}
       >
         <CreditReturnNotice />
         {view.kind === "list" && <ListScreen go={go} mode={mode} />}

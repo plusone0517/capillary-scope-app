@@ -275,8 +275,8 @@ export function AnalysisStep({
   };
 
   return (
-    <div className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6">
-      <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-5 lg:overflow-y-auto lg:pr-1">
+    <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
+      <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pr-1">
         <section aria-label="場所" className="order-1 flex flex-col gap-3">
           <h2 className="text-xl font-bold text-[var(--text)]">2. 解析</h2>
           <div className="flex flex-wrap gap-2" role="group" aria-label="場所">

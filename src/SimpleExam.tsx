@@ -497,15 +497,15 @@ export function SimpleNewScreen({
   );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">
+        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">
           新しい観察（一般検査）
         </h1>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
-          className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+          className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
         >
           一覧に戻る
         </button>
@@ -516,22 +516,22 @@ export function SimpleNewScreen({
           （名前→説明→メディア（上部sticky）→操作→AI→保存）に戻す。
           高さの差し引きは研究用の新しい観察（21.75rem）から、一般検査には
           ないステップ表示とその分の gap を引いたもの。 */}
-      <div className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6">
-        <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-8 lg:overflow-y-auto lg:pr-1">
+      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
+        <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pr-1">
           <section aria-label="対象者" className="order-1 flex flex-col gap-2">
             <CustomerPicker value={customer} onChange={setCustomer} />
             <ConsentFields
               value={consent}
               onChange={setConsent}
               idPrefix="simple-consent"
-              className="mt-2"
+              className="mt-0"
               compact
               customer={customer}
             />
           </section>
           <CaptureIntro support={cap.support} className="order-2" />
           <CaptureControls cap={cap} className="order-4" />
-          <section aria-label="AI解析" className="order-5 flex flex-col gap-4">
+          <section aria-label="AI解析" className="order-5 flex flex-col gap-2">
             <h2 className="text-xl font-bold text-[var(--text)]">2. AI解析</h2>
             <AiTierSelector exam={aiExam} disabled={aiPhase === "working"} />
             <button
@@ -540,7 +540,7 @@ export function SimpleNewScreen({
                 aiPhase === "working" || (images.length === 0 && !video) || !canUseAi(consent) || !aiExam.available
               }
               onClick={() => void handleAnalyze()}
-              className="min-h-20 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-2xl font-bold text-white shadow-[var(--shadow-card)] disabled:opacity-40"
+              className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white shadow-[var(--shadow-card)] disabled:opacity-40"
             >
               {aiPhase === "working"
                 ? aiProgress
@@ -816,7 +816,7 @@ export function SimpleNewScreen({
               type="button"
               disabled={create.isPending}
               onClick={handleSave}
-              className="min-h-16 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
+              className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
               {create.isPending ? "保存しています…" : "保存してレポートを作成"}
             </button>

@@ -169,7 +169,7 @@ export function ConsentFields({
   return (
     <section
       aria-label="同意の記録"
-      className={`flex flex-col ${compact ? "gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3" : "gap-4"} ${className}`}
+      className={`flex ${compact ? "flex-row flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2" : "flex-col gap-4"} ${className}`}
     >
       {!compact && <h2 className="text-xl font-bold text-[var(--text)]">同意の記録</h2>}
       {complete ? (
@@ -195,7 +195,7 @@ export function ConsentFields({
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-base font-bold text-white"
+            className="min-h-11 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-base font-bold text-white"
           >
             同意をもらう
           </button>
@@ -224,7 +224,7 @@ export function ConsentFields({
           onClose={() => setOpen(false)}
         />
       )}
-      <details>
+      <details className={compact ? "open:basis-full" : ""}>
         <summary className="cursor-pointer text-base text-[var(--dim)]">
           同意いただけない項目があるとき
         </summary>

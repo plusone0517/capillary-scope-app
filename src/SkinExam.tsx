@@ -306,14 +306,14 @@ export function SiteExamScreen({
   const viewedImage = viewing ? shots[viewing] : undefined;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-3">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">{exam.title}</h1>
+        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">{exam.title}</h1>
         <ExamSteps active={step} />
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
-          className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+          className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
         >
           一覧に戻る
         </button>
@@ -452,18 +452,16 @@ export function SiteExamScreen({
       {/* 画像の画面は、解析のあいだも残しておく（戻ったときに、撮った画像と設定がそのまま）。 */}
       <div
         style={step === 0 ? undefined : { display: "none" }}
-        className="flex flex-col gap-8 lg:grid lg:h-[calc(100dvh-16.44rem)] lg:min-h-[400px] lg:grid-cols-[minmax(400px,470px)_minmax(0,1fr)] lg:gap-6"
+        className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4"
       >
-        <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-6 lg:overflow-y-auto lg:pr-1">
+        <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pr-1">
           <section aria-label="お客様" className="order-1 flex flex-col gap-2">
-            <h2 className="text-xl font-bold text-[var(--text)]">お客様</h2>
             <CustomerPicker value={customer} onChange={setCustomer} />
-            
             <ConsentFields
               value={consent}
               onChange={setConsent}
               idPrefix="site-consent"
-              className="mt-2"
+              className="mt-0"
               compact
               customer={customer}
             />
@@ -701,6 +699,7 @@ export function SiteExamScreen({
             stillOnly
             fullscreenNote={currentSite ? `${currentSite.number}　${currentSite.name}` : `${order.length}か所の画像がそろいました`}
             captureDisabled={!currentSite}
+            stageImage={stageOf(order, shots, currentSite?.id)}
           />
         </div>
       </div>
@@ -805,6 +804,13 @@ function ExamSteps({ active }: { active: number }) {
       })}
     </ol>
   );
+}
+
+/** カメラが止まっているあいだに大きく出す画像：いま撮る場所の画像、無ければ最後に入れた場所の画像。 */
+function stageOf(order: string[], shots: Partial<Record<string, CapturedImage>>, current: string | undefined) {
+  const id = (current && shots[current] ? current : undefined) ?? [...order].reverse().find((x) => shots[x]);
+  const img = id ? shots[id] : undefined;
+  return img ? { src: img.previewUrl, alt: "読み込んだ画像" } : null;
 }
 
 /** 前回の記録の、場所ごとの画像の保存先（高機能で見比べるため）。 */
