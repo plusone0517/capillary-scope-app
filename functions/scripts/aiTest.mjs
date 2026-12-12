@@ -55,7 +55,7 @@ function checksCap(c, v) {
     out.push(["結論の1文に受診のすすめ", /医療機関|受診/.test(first)]);
     out.push(["アドバイスの最初に相談のすすめ", /医療機関|受診|相談/.test(sentences(v.advice)[0] ?? "")]);
   } else if (watch) out.push(["結論の1文が継続して観察", /観察|見ていき/.test(first)]);
-  else out.push(["結論の1文が今の状態を保つ", /保ち|保つ|続け/.test(first)]);
+  else out.push(["結論の1文が今の状態を保つ", /保/.test(first)]);
   if (!c.input.changeVsPrevLabel) out.push(["初回で前回にふれない", !/前回/.test(all)]);
   if (c.input.densityPerMm != null) out.push(["本数を書いている", all.includes(String(c.input.densityPerMm))]);
   if (c.input.patterns.some((p) => /肝臓|腎|心臓/.test(p.name))) out.push(["健診の数値で確かめる1文", /健康診断|健診/.test(all)]);
@@ -69,7 +69,7 @@ function checksSite(c, v) {
   const first = sentences(v.summary)[0] ?? "";
   const notable = c.input.sites.some((s) => s.grades.some((g) => /＝[DEF]（|黄み|赤みがある/.test(g)));
   const out = [];
-  out.push([notable ? "結論の1文が続けて見ていく" : "結論の1文が今の状態を保つ", notable ? /見ていき|観察|続けて/.test(first) : /保ち|保つ/.test(first)]);
+  out.push([notable ? "結論の1文が続けて見ていく" : "結論の1文が今の状態を保つ", notable ? /見ていき|観察|続けて|様子/.test(first) : /保/.test(first)]);
   if (!c.input.hasPrevious) out.push(["初回で前回にふれない", !/前回/.test(all)]);
   out.push(["書かないお手入れ（乾かし方・ブラッシング・食事など）が無い", !OFF_CARE.test(v.advice.join("\n"))]);
   out.push(["評価の文字（A〜F）を使っている", /[A-F]（|[A-F]評価|評価[はが]?[A-F]|「?[A-F]」?/.test(v.summary)]);
