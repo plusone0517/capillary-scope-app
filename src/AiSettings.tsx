@@ -16,7 +16,7 @@ const PROVIDER_NOTE: Record<AiProvider, string> = {
   anthropic: "Anthropic の管理画面（Console）で作ったキー。送った画像は学習に使われません。",
 };
 
-const card = "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5";
+const card = "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3";
 const field =
   "min-h-12 w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]";
 const primary =
@@ -57,13 +57,8 @@ export function AiSettingsPanel({ salons }: { salons: SalonRecord[] }) {
     );
   }
   return (
-    <section aria-label="AIの設定" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-bold text-[var(--heading)]">AIの設定</h2>
-        <p className="text-base text-[var(--text)]">
-          このサロンでAIを使うには、AIの会社のキーを1つ登録します。AIの費用は、その会社からサロンに直接請求されます。キーはこのシステムの中で暗号化して保管し、画面には末尾の4文字だけを出します。
-        </p>
-      </div>
+    <section aria-label="AIの設定" className="flex flex-col gap-3">
+      <h2 className="text-xl font-bold text-[var(--heading)]">AIの設定</h2>
       {admin && salons.length > 1 && (
         <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]" style={{ maxWidth: 420 }}>
           設定するサロン
@@ -75,11 +70,6 @@ export function AiSettingsPanel({ salons }: { salons: SalonRecord[] }) {
             ))}
           </select>
         </label>
-      )}
-      {admin && (
-        <p className="text-base text-[var(--dim)]">
-          管理者のアカウントは、自分のサロンにキーが無いとき、メディプロのキー（ChatGPT）でAIを使います（クレジットは使いません）。ここで登録するのは、サロンが使うキーです。
-        </p>
       )}
       {settings.error && <Alert>{describeFirebaseError(settings.error)}</Alert>}
       {settings.data && <AiSettingsForm key={salonId} salonId={salonId} settings={settings.data} />}
@@ -261,9 +251,6 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
 
       <div className={`${card} flex flex-col gap-3`}>
         <h3 className="text-lg font-bold text-[var(--heading)]">3. 推奨と高機能のバージョン</h3>
-        <p className="text-base text-[var(--text)]">
-          検査の画面で「推奨」と「高機能」を選べます。それぞれに使うAIのバージョンを決めます。はじめは、おすすめが入っています。
-        </p>
         {!hasKey && <p className="text-base text-[var(--dim)]">キーを登録すると、使えるバージョンの一覧が出ます。</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">

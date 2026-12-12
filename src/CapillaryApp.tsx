@@ -1101,19 +1101,19 @@ function ReportScreen({
     );
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="no-print flex flex-wrap items-center gap-3">
+    <div className="flex flex-col gap-3">
+      <div className="no-print flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
-          className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+          className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
         >
           一覧に戻る
         </button>
         <button
           type="button"
           onClick={() => go({ kind: "edit", id })}
-          className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+          className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
         >
           編集する
         </button>
@@ -1121,7 +1121,7 @@ function ReportScreen({
           <button
             type="button"
             onClick={() => go({ kind: "compare", beforeId: prevId, afterId: id })}
-            className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)]"
+            className="min-h-12 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-4 text-base font-bold text-[var(--accent-strong)]"
           >
             前回と比べる（ビフォアアフター）
           </button>
@@ -1130,7 +1130,7 @@ function ReportScreen({
           <button
             type="button"
             onClick={() => go({ kind: "measure", id })}
-            className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+            className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
           >
             血流速度を測る
           </button>
@@ -1139,7 +1139,7 @@ function ReportScreen({
           <button
             type="button"
             onClick={() => printReport("large")}
-            className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+            className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
           >
             印刷する
           </button>
@@ -1151,19 +1151,19 @@ function ReportScreen({
             type="button"
             disabled={finalize.isPending}
             onClick={() => finalize.mutate()}
-            className="ml-auto min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-7 text-xl font-bold text-white disabled:opacity-40"
+            className="ml-auto min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white disabled:opacity-40"
           >
             {finalize.isPending ? "確定しています…" : "レポートを確定する"}
           </button>
         ) : (
           <span className="ml-auto flex flex-wrap items-center gap-3">
-            <span className="rounded-full bg-[var(--accent)] px-4 py-2 text-base font-bold text-white">
+            <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-sm font-bold text-white">
               確定済み
             </span>
             <button
               type="button"
               onClick={() => printReport("large")}
-              className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-7 text-xl font-bold text-white"
+              className="min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white"
             >
               印刷する
             </button>
@@ -1194,7 +1194,7 @@ function ReportScreen({
             type="button"
             disabled={finalize.isPending}
             onClick={() => finalize.mutate()}
-            className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)] disabled:opacity-40"
+            className="min-h-12 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-4 text-base font-bold text-[var(--accent-strong)] disabled:opacity-40"
           >
             {finalize.isPending ? "作成しています…" : "QRコードを付ける"}
           </button>

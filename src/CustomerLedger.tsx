@@ -64,7 +64,7 @@ export function CustomerLedger({
   }).length;
 
   return (
-    <section aria-label="お客様台帳" className="flex flex-col gap-4">
+    <section aria-label="お客様台帳" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-[var(--heading)]">お客様台帳</h2>
         <button
@@ -106,12 +106,6 @@ export function CustomerLedger({
           {showAll && !search ? "一覧を閉じる" : "全員を表示する"}
         </button>
       </form>
-
-      {!listing && (
-        <p className="rounded-[var(--radius)] bg-[var(--paper)] p-4 text-base leading-relaxed text-[var(--dim)]">
-          お客様と一緒に画面を見ることがあるため、開いただけでは名前を出していません。探すか「全員を表示する」を押してください。
-        </p>
-      )}
 
       {listing && (
         <>

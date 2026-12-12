@@ -101,7 +101,7 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
   };
 
   return (
-    <section aria-label="操作ログ" className="flex flex-col gap-4">
+    <section aria-label="操作ログ" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-[var(--heading)]">操作ログ</h2>
         {shown && (
@@ -110,9 +110,6 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
           </button>
         )}
       </div>
-      <p className="text-base leading-relaxed text-[var(--dim)]">
-        だれが・いつ・何をしたか（ログイン、お客様の画面やレポートを開いた、登録・変更・削除など）の記録です。あとから書き換えたり消したりはできません。
-      </p>
 
       {!shown ? (
         <button type="button" className={`${buttonOn} self-start`} onClick={() => setShown(true)}>
