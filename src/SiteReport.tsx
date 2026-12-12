@@ -38,7 +38,10 @@ export function ReportStep({
   ai,
   comment,
   compares,
+  qrDataUrl,
 }: {
+  /** レポートを開けるQRコード（あれば、印刷の最後に載せる）。 */
+  qrDataUrl?: string | null;
   /** 場所 → AIの読み取り（画像に印を重ね、見えたことを画像の下に出す）。 */
   ai?: Partial<Record<string, AnalyzeSiteImageResult | null>>;
   /** レポートに載せるコメント（あれば、決まった文とお手入れのヒントの代わりに出す）。 */
@@ -282,6 +285,13 @@ export function ReportStep({
             {!hasComment && <p className="r-body mt-1">{guide.text}</p>}
             <p className="r-body">{guide.next}</p>
           </div>
+
+          {qrDataUrl && (
+            <div className="r-keep mt-8 flex items-center gap-4 border-t border-[var(--border)] pt-4">
+              <img src={qrDataUrl} alt="レポートのQRコード" data-testid="site-report-qr" className="h-28 w-28 shrink-0 bg-white" />
+              <p className="r-small">スマートフォンのカメラで読み取ると、このレポートを開けます。</p>
+            </div>
+          )}
         </div>
       </div>
     </div>

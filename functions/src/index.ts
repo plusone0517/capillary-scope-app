@@ -45,6 +45,7 @@ import { resolveAiRoute } from "./salonAi";
 import { buildSuperCapillaryPrompt, buildSuperSitePrompt, SUPER_CAPILLARY_SYSTEM, SUPER_SITE_SYSTEM } from "./superPrompts";
 export { createCreditCheckout, getCreditConfig, refundProExam, setSalonCreditTrial, startProExam, stripeWebhook } from "./credits";
 export { getSalonAi, listSalonAiModels, removeSalonAiKey, saveSalonAi } from "./salonAi";
+export { consumeClaimForRoots, openSharedReport } from "./sharedReport";
 
 initializeApp();
 
@@ -170,87 +171,10 @@ memberId: string;
 */
 export const verifyAndConsumeClaim = onCall<VerifyClaimRequest>(
 { region: REGION},
-async (request) => {
-const { reportId, token, memberId} = request.data?? {};
-if (
-typeof reportId!== "string" ||
-typeof token!== "string" ||
-typeof memberId!== "string" ||
-memberId.length === 0
-) {
-throw new HttpsError(
-"invalid-argument",
-"reportId / token / memberId が必要です。",
-);
-}
-
-const db = getFirestore();
-const tokenHash = hashToken(token);
-
-const payload = await db.runTransaction(async (tx) => {
-const claimsSnap = await tx.get(
-db
-.collection("claims")
-.where("reportId", "==", reportId)
-.where("tokenHash", "==", tokenHash)
-.limit(1),
-);
-if (claimsSnap.empty) {
-throw new HttpsError("not-found", "受け取り情報が見つかりません。");
-}
-const claimDoc = claimsSnap.docs[0];
-const claim = claimDoc.data();
-
-if (claim.revoked) {
-throw new HttpsError("failed-precondition", "このQRは無効化されています。");
-}
-if (claim.usedAt) {
-throw new HttpsError("already-exists", "取り込み済みです。");
-}
-if ((claim.expiresAt as Timestamp).toMillis() < Date.now()) {
-throw new HttpsError("deadline-exceeded", "有効期限が切れています。");
-}
-
-const reportRef = db.doc(`reports/${reportId}`);
-const reportSnap = await tx.get(reportRef);
-if (!reportSnap.exists) {
-throw new HttpsError("not-found", "レポートが見つかりません。");
-}
-const report = reportSnap.data()!;
-
-const observationSnap = await tx.get(
-db.doc(`observations/${report.observationId}`),
-);
-if (!observationSnap.exists) {
-throw new HttpsError("not-found", "観察データが見つかりません。");
-}
-
-// 使用済み化（1回限り）。この更新が二重取り込み防止の正になる。
-tx.update(claimDoc.ref, {
-usedAt: FieldValue.serverTimestamp(),
-usedByMemberId: memberId,
-});
-
-return {
-claimId: claimDoc.id,
-report: { id: reportSnap.id,...report},
-observation: { id: observationSnap.id,...observationSnap.data()},
-};
-});
-
-await db.collection("auditLogs").add({
-actorUid: "roots-mile-functions",
-action: "claim.consume",
-targetType: "claim",
-targetId: payload.claimId,
-at: FieldValue.serverTimestamp(),
-detail: `memberId=${memberId} reportId=${reportId}`,
-});
-
-// 画像・動画は Storage パス（observations の images/videos）だけを返す。
-// 実ファイルのコピーは、ルーツ側 Functions がこのプロジェクトの
-// バケットから読み取り、会員本人の領域へ書き込む（バケット間コピー）。
-return payload;
+async () => {
+// 2026-12-12: この口は誰でも呼べる形だったため止めた。ルーツマイルからの取り込みは
+// consumeClaimForRoots（Google の ID トークンでルーツマイルの実行アカウントを確かめる）を使う。
+throw new HttpsError("permission-denied", "この呼び出し口は使われていません。");
 },
 );
 

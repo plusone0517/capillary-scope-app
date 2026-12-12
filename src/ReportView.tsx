@@ -16,6 +16,7 @@
 
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import { sharedReportUrl } from "./sharedReportUrl";
 import type { ObservationRecord } from "./api";
 import {
 capillaryChangeLabels,
@@ -125,8 +126,9 @@ export function useQrDataUrl(id: string, token: string | null): string | null {
       return;
     }
     let cancelled = false;
-    const payload = JSON.stringify({ app: "capillary-report", v: 1, id, token });
-    QRCode.toDataURL(payload, { width: 480, margin: 2 })
+    // スマホのカメラで読むと、そのままレポートが開くアドレス（2026-12-12。その前は文字の並びで、読んでも開けなかった）。
+    const payload = sharedReportUrl(window.location.origin, id, token);
+    QRCode.toDataURL(payload, { width: 480, margin: 2, errorCorrectionLevel: "M" })
       .then((url) => {
         if (!cancelled) setDataUrl(url);
       })
@@ -714,7 +716,7 @@ export function ReportBody({
               className="h-28 w-28 shrink-0 bg-white"
             />
             <p className="r-small">
-              ルーツマイルで読み取ると、このレポートを取り込めます（取り込み機能は今後対応予定）。レポート番号：{obs.reportId ?? obs.id}
+              スマートフォンのカメラで読み取ると、このレポートを開けます。
             </p>
           </div>
         )}
@@ -726,42 +728,37 @@ export function ReportBody({
 }
 
 export function ReceiveQr({
-  id,
-  token,
   qrDataUrl,
 }: {
-  id: string;
-  token: string;
+  id?: string;
+  token?: string;
   qrDataUrl: string | null;
 }) {
   return (
     <section
-      aria-label="受け取りQRコード"
-      className="no-print flex flex-col items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]"
+      aria-label="レポートのQRコード"
+      className="no-print flex flex-wrap items-center gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3"
     >
-      <h2 className="text-xl font-bold text-[var(--heading)]">受け取りQRコード</h2>
       {qrDataUrl ? (
         <img
           src={qrDataUrl}
-          alt="受け取りQRコード"
-          className="h-60 w-60 rounded border border-[var(--border)] bg-white p-1"
+          alt="レポートのQRコード"
+          data-testid="report-qr"
+          className="h-40 w-40 rounded border border-[var(--border)] bg-white p-1"
         />
       ) : (
         <p className="text-lg text-[var(--dim)]">QRコードを作成しています…</p>
       )}
-      <p className="max-w-xl text-center text-base leading-relaxed text-[var(--text)]">
-        ルーツマイルでこのQRコードを読み取ると、このレポートを取り込めます（取り込み機能は今後対応予定）。QRコードに入っているのはレポート番号と受け取り用コードだけで、健康データそのものは含まれていません。
-      </p>
-      <p className="text-base text-[var(--dim)]">
-        レポート番号：{id}／受け取りコード：{token}
-      </p>
-      <button
-        type="button"
-        onClick={() => printReport("large")}
-        className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg font-medium text-[var(--text)]"
-      >
-        レポートと一緒に印刷する
-      </button>
+      <div className="flex flex-col gap-2">
+        <h2 className="text-lg font-bold text-[var(--heading)]">レポートのQRコード</h2>
+        <button
+          type="button"
+          onClick={() => printReport("large")}
+          className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base font-medium text-[var(--text)]"
+        >
+          レポートと一緒に印刷する
+        </button>
+      </div>
     </section>
   );
 }

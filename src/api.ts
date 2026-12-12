@@ -981,6 +981,33 @@ async function toRecord(
 ): Promise<ObservationRecord> {
   const patient = await loadPatient(obs.patientId);
   const reportInfo = await findReportForObservation(id);
+  return buildRecord(id, obs, {
+    patient,
+    customer: patient ? toCustomer(obs.patientId, patient) : null,
+    reportInfo,
+    receiveToken: cachedClaimToken(reportInfo?.id ?? null),
+    urlFor: downloadUrl,
+    withVideo: true,
+  });
+}
+
+type RecordContext = {
+  patient: Patient | null;
+  customer: CustomerRecord | null;
+  reportInfo: { id: string; report: Report } | null;
+  receiveToken: string | null;
+  urlFor: (path: string) => Promise<string>;
+  withVideo: boolean;
+};
+
+/** 観察の文書から画面の形を作る（スタッフの画面と、QRで開くレポートの両方で使う）。 */
+async function buildRecord(
+  id: string,
+  obs: Observation,
+  ctx: RecordContext,
+): Promise<ObservationRecord> {
+  const { patient, reportInfo } = ctx;
+  const downloadUrl = ctx.urlFor;
   const flow = flowToCompat(obs);
   const study = studyToCompat(obs.study ?? null);
 
@@ -1001,7 +1028,7 @@ async function toRecord(
       isPrimary: media.isPrimary ?? false,
     });
   }
-  const firstVideo = (obs.videos ?? [])[0];
+  const firstVideo = ctx.withVideo ? (obs.videos ?? [])[0] : undefined;
   let video: ObservationVideoRecord | null = null;
   if (firstVideo) {
     let url = "";
@@ -1035,7 +1062,7 @@ async function toRecord(
     id,
     patientId: obs.patientId,
     reportId: reportInfo?.id ?? null,
-    receiveToken: cachedClaimToken(reportInfo?.id ?? null),
+    receiveToken: ctx.receiveToken,
     subjectName: patient?.displayName ?? "",
     subjectId: patient?.patientCode ? patient.patientCode : null,
     observedAt: obs.recordedAt?.toDate
@@ -1070,8 +1097,151 @@ async function toRecord(
     },
     densityMeasurement: normalizeMeasurement(obs.densityMeasurement),
     densityFields: storedFieldsOf(obs),
-    customer: patient ? toCustomer(obs.patientId, patient) : null,
+    customer: ctx.customer,
     aiCompare: cleanCompare((obs as { aiCompare?: unknown }).aiCompare),
+  };
+}
+
+/** 肌・頭皮の記録の文書から画面の形を作る（スタッフの画面と、QRで開くレポートの両方で使う）。 */
+async function siteExamFromDoc(
+  id: string,
+  data: DocumentData,
+  customerId: string,
+  urlFor: (path: string) => Promise<string>,
+): Promise<SiteExamRecord> {
+  const sites = [];
+  for (const site of (data.sites ?? []) as {
+    siteId: string;
+    storagePath: string;
+    grades?: Record<string, string>;
+    measures?: { ai?: AnalyzeSiteImageResult | null; compare?: unknown } | null;
+  }[]) {
+    const ai = site.measures?.ai;
+    let imageUrl = "";
+    try {
+      imageUrl = await urlFor(site.storagePath);
+    } catch {
+      imageUrl = "";
+    }
+    sites.push({
+      siteId: site.siteId,
+      imageUrl,
+      storagePath: site.storagePath,
+      compare: cleanCompare(site.measures?.compare),
+      grades: normalizeGrades(site.grades),
+      // 古い記録は、AIの結果が項目の並びだけだった。その形は使わない。
+      ai: ai && !Array.isArray(ai) && Array.isArray(ai.findings) ? ai : null,
+    });
+  }
+  return {
+    id,
+    customerId,
+    target: data.target,
+    observedAt: data.observedAt,
+    guideVersion: data.guideVersion ?? null,
+    sites,
+    comment: data.comment && typeof data.comment.summary === "string" ? data.comment : null,
+  };
+}
+
+/** サーバーから届いた文書の日時（{__ts: ミリ秒}）を Firestore の Timestamp に戻す。 */
+function reviveTimestamps(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(reviveTimestamps);
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value as object);
+    const ts = (value as { __ts?: unknown }).__ts;
+    if (keys.length === 1 && typeof ts === "number") return Timestamp.fromMillis(ts);
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = reviveTimestamps(v);
+    return out;
+  }
+  return value;
+}
+
+/** QRコードで開いたレポート（お客様のスマホ）。 */
+export type SharedReportView =
+  | {
+      kind: "capillary";
+      reportId: string;
+      expiresAt: string;
+      importedAt: string | null;
+      observation: ObservationRecord;
+      previous: ObservationRecord | null;
+      history: { id: string; observedAt: string; value: number | null }[];
+    }
+  | {
+      kind: "siteExam";
+      reportId: string;
+      expiresAt: string;
+      importedAt: string | null;
+      subjectName: string;
+      exam: SiteExamRecord;
+      previous: SiteExamRecord | null;
+    };
+
+export type SharedReportWire = {
+  kind: "capillary" | "siteExam";
+  reportId: string;
+  expiresAt: string;
+  importedAt: string | null;
+  patient: { displayName: string; memberNumber: string | null };
+  finalizedAt?: string | null;
+  observation?: { id: string; data: unknown };
+  exam?: { id: string; data: unknown };
+  previous: { id: string; data: unknown } | null;
+  history?: { id: string; observedAt: string; value: number | null }[];
+  urls: Record<string, string>;
+};
+
+/** サーバーの答えを画面の形へ（テストでも使う）。 */
+export async function sharedReportFromWire(w: SharedReportWire): Promise<SharedReportView> {
+  const urlFor = async (path: string) => w.urls[path] ?? "";
+  const patient = { displayName: w.patient.displayName, memberNumber: w.patient.memberNumber ?? undefined } as unknown as Patient;
+  const customer = {
+    id: "",
+    displayName: w.patient.displayName,
+    nameKana: null,
+    birthDate: null,
+    sex: null,
+    memberNumber: w.patient.memberNumber,
+    localCode: null,
+    note: null,
+    phone: null,
+    email: null,
+    postalCode: null,
+    address: null,
+    memos: [],
+    deliveries: [],
+    consent: null,
+  } as CustomerRecord;
+  if (w.kind === "siteExam" && w.exam) {
+    const exam = await siteExamFromDoc(w.exam.id, reviveTimestamps(w.exam.data) as DocumentData, "", urlFor);
+    const previous = w.previous
+      ? await siteExamFromDoc(w.previous.id, reviveTimestamps(w.previous.data) as DocumentData, "", urlFor)
+      : null;
+    return { kind: "siteExam", reportId: w.reportId, expiresAt: w.expiresAt, importedAt: w.importedAt, subjectName: w.patient.displayName, exam, previous };
+  }
+  const build = (id: string, data: unknown, finalizedAt: string | null) =>
+    buildRecord(id, reviveTimestamps(data) as Observation, {
+      patient,
+      customer,
+      reportInfo: finalizedAt
+        ? { id: w.reportId, report: { finalizedAt: Timestamp.fromDate(new Date(finalizedAt)) } as unknown as Report }
+        : null,
+      receiveToken: null,
+      urlFor,
+      withVideo: false,
+    });
+  const observation = await build(w.observation!.id, w.observation!.data, w.finalizedAt ?? null);
+  const previous = w.previous ? await build(w.previous.id, w.previous.data, null) : null;
+  return {
+    kind: "capillary",
+    reportId: w.reportId,
+    expiresAt: w.expiresAt,
+    importedAt: w.importedAt,
+    observation,
+    previous,
+    history: w.history ?? [],
   };
 }
 
@@ -2188,6 +2358,30 @@ export const api = {
     return { ok: true };
   },
 
+  /** QRコードで開くレポート（ログインなし。トークンが鍵）。 */
+  async openSharedReport(args: { reportId: string; token: string }): Promise<SharedReportView> {
+    const call = httpsCallable<{ reportId: string; token: string }, SharedReportWire>(functions, "openSharedReport");
+    const res = await call(args);
+    return sharedReportFromWire(res.data);
+  },
+
+  /** 肌・頭皮の記録の受け取りQR（トークンはこの1回だけ返る）。 */
+  async issueReportQr(args: { reportId: string }): Promise<{ token: string; expiresAt: string }> {
+    const issue = httpsCallable<{ reportId: string }, { claimId: string; token: string; expiresAt: string }>(functions, "issueClaimToken");
+    const res = await issue({ reportId: args.reportId });
+    try {
+      window.sessionStorage.setItem(CLAIM_TOKEN_KEY(args.reportId), res.data.token);
+    } catch {
+      // 保存できなくても、この画面の表示には戻り値のトークンを使う。
+    }
+    return { token: res.data.token, expiresAt: res.data.expiresAt };
+  },
+
+  /** この端末で発行した受け取りQRのトークン（無ければ null）。 */
+  cachedReportQr(reportId: string): string | null {
+    return cachedClaimToken(reportId);
+  },
+
   /**
    * 確定：reports ドキュメントを作成し、観察を finalized にして、
    * Functions の issueClaimToken で受け取りトークンを発行する。
@@ -2324,33 +2518,7 @@ export const api = {
     for (const d of snap.docs) {
       const data = d.data();
       if (args.target && data.target !== args.target) continue;
-      const sites = [];
-      for (const site of (data.sites ?? []) as {
-        siteId: string;
-        storagePath: string;
-        grades?: Record<string, string>;
-        measures?: { ai?: AnalyzeSiteImageResult | null; compare?: unknown } | null;
-      }[]) {
-        const ai = site.measures?.ai;
-        sites.push({
-          siteId: site.siteId,
-          imageUrl: await downloadUrl(site.storagePath),
-          storagePath: site.storagePath,
-          compare: cleanCompare(site.measures?.compare),
-          grades: normalizeGrades(site.grades),
-          // 古い記録は、AIの結果が項目の並びだけだった。その形は使わない。
-          ai: ai && !Array.isArray(ai) && Array.isArray(ai.findings) ? ai : null,
-        });
-      }
-      exams.push({
-        id: d.id,
-        customerId: args.customerId,
-        target: data.target,
-        observedAt: data.observedAt,
-        guideVersion: data.guideVersion ?? null,
-        sites,
-        comment: data.comment && typeof data.comment.summary === "string" ? data.comment : null,
-      });
+      exams.push(await siteExamFromDoc(d.id, data, args.customerId, downloadUrl));
     }
     exams.sort((a, b) => b.observedAt.localeCompare(a.observedAt));
     return { exams };

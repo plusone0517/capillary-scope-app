@@ -1190,16 +1190,13 @@ function ReportScreen({
           finalizeObservation は確定済みでも再発行だけを行う。 */}
       {obs.status === "finalized" && !obs.receiveToken && (
         <div className="no-print flex flex-wrap items-center gap-3">
-          <p className="text-base text-[var(--dim)]">
-            受け取りQRコードはまだ発行されていません。
-          </p>
           <button
             type="button"
             disabled={finalize.isPending}
             onClick={() => finalize.mutate()}
             className="min-h-14 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)] disabled:opacity-40"
           >
-            {finalize.isPending ? "発行しています…" : "受け取りQRを発行する"}
+            {finalize.isPending ? "作成しています…" : "QRコードを付ける"}
           </button>
         </div>
       )}

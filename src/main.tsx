@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { SharedReportPage } from "./SharedReportPage";
 import "./styles.css";
 import "./theme.css";
 
@@ -10,7 +11,11 @@ const isDevStage = import.meta.env.VITE_APP_STAGE === "dev";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {window.location.pathname.startsWith("/r/") ? (
+      <SharedReportPage pathname={window.location.pathname} hash={window.location.hash} />
+    ) : (
+      <App />
+    )}
     {isDevStage && (
       <div
         className="no-print"

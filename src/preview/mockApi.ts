@@ -1005,13 +1005,56 @@ export const api: typeof RealApi = {
     o.flowSpeedMmPerSec = null;
     return { ok: true };
   },
+  async openSharedReport(args) {
+    await wait(300);
+    if (args.token !== "preview-token-for-ui-check") throw new Error("このQRコードではレポートを開けません。");
+    const expiresAt = new Date(Date.now() + 90 * 86400000).toISOString();
+    const site = siteExams.find((e) => e.id === args.reportId);
+    if (site) {
+      const previous =
+        siteExams
+          .filter((e) => e.customerId === site.customerId && e.target === site.target && e.observedAt < site.observedAt)
+          .sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0] ?? null;
+      return {
+        kind: "siteExam",
+        reportId: site.id,
+        expiresAt,
+        importedAt: null,
+        subjectName: customerOf(site.customerId)?.displayName ?? "",
+        exam: site,
+        previous,
+      };
+    }
+    const o = store.find((x) => x.reportId === args.reportId);
+    if (!o) throw new Error("このQRコードではレポートを開けません。");
+    const mine = store
+      .filter((x) => x.patientId === o.patientId && x.observedAt <= o.observedAt)
+      .sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+    const previous = mine.filter((x) => x.id !== o.id).slice(-1)[0] ?? null;
+    return {
+      kind: "capillary",
+      reportId: args.reportId,
+      expiresAt,
+      importedAt: null,
+      observation: o,
+      previous,
+      history: mine.map((x) => ({ id: x.id, observedAt: x.observedAt, value: x.densityPerMm })),
+    };
+  },
+  async issueReportQr() {
+    await wait(200);
+    return { token: "preview-token-for-ui-check", expiresAt: new Date(Date.now() + 90 * 86400000).toISOString() };
+  },
+  cachedReportQr() {
+    return null;
+  },
   async finalizeObservation(args) {
     await wait(300);
     const o = find(args.id);
     o.status = "finalized";
     o.reportId = `rep-${o.id}`;
     o.finalizedAt = new Date().toISOString();
-    o.receiveToken = "preview-token";
+    o.receiveToken = "preview-token-for-ui-check";
     return { receiveToken: o.receiveToken, claimError: null };
   },
   async deleteObservation(args) {
