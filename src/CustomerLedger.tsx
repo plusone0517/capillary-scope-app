@@ -64,7 +64,7 @@ export function CustomerLedger({
   }).length;
 
   return (
-    <section aria-label="お客様台帳" className="flex flex-col gap-4">
+    <section aria-label="お客様台帳" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-[var(--heading)]">お客様台帳</h2>
         <button

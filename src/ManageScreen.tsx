@@ -20,7 +20,7 @@ import {
 import type { StaffRole } from "./types/models";
 
 const card =
-  "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5";
+  "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3";
 const field =
   "min-h-12 w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]";
 const primary =
@@ -64,7 +64,7 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
     },
   });
   return (
-    <section aria-label="サロン" className={`${card} flex flex-col gap-4`}>
+    <section aria-label="サロン" className={`${card} flex flex-col gap-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">サロン</h2>
       {salons.length === 0 && (
         <p className="text-base text-[var(--dim)]">
@@ -272,7 +272,7 @@ function StaffSection({
     s.uid !== selfUid() && (admin || s.role === "staff");
 
   return (
-    <section aria-label="スタッフ" className={`${card} flex flex-col gap-4`}>
+    <section aria-label="スタッフ" className={`${card} flex flex-col gap-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">スタッフ</h2>
       {admin && !access.salonId && (
         <p className="text-base leading-relaxed text-[var(--dim)]">
@@ -629,9 +629,9 @@ export function ManageScreen({
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold text-[var(--heading)]">管理</h1>
+        <h1 className="text-xl font-bold text-[var(--heading)]">管理</h1>
         <p data-testid="manage-role" className="text-base text-[var(--dim)]">
           あなたの役割：{ROLE_LABEL[access.role]}
           {admin

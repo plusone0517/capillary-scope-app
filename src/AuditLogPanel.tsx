@@ -101,7 +101,7 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
   };
 
   return (
-    <section aria-label="操作ログ" className="flex flex-col gap-4">
+    <section aria-label="操作ログ" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-[var(--heading)]">操作ログ</h2>
         {shown && (

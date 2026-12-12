@@ -16,7 +16,7 @@ const PROVIDER_NOTE: Record<AiProvider, string> = {
   anthropic: "Anthropic の管理画面（Console）で作ったキー。送った画像は学習に使われません。",
 };
 
-const card = "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5";
+const card = "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3";
 const field =
   "min-h-12 w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]";
 const primary =
@@ -57,7 +57,7 @@ export function AiSettingsPanel({ salons }: { salons: SalonRecord[] }) {
     );
   }
   return (
-    <section aria-label="AIの設定" className="flex flex-col gap-4">
+    <section aria-label="AIの設定" className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
         <h2 className="text-xl font-bold text-[var(--heading)]">AIの設定</h2>
         <p className="text-base text-[var(--text)]">

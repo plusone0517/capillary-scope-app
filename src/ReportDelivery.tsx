@@ -102,7 +102,7 @@ export function ReportDeliveryBox({
   const mine = (customer.data?.customer?.deliveries ?? []).filter((d) => d.reportId === reportId);
 
   return (
-    <section aria-label="お渡しの記録" data-testid="delivery-box" className={`no-print ${card} flex flex-col gap-3 p-4`}>
+    <section aria-label="お渡しの記録" data-testid="delivery-box" className={`no-print ${card} flex flex-col gap-2 p-3`}>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-bold text-[var(--heading)]">お渡しの記録</h2>
         <span className="text-base text-[var(--dim)]" data-testid="delivery-status">
@@ -204,7 +204,7 @@ export function DeliveryHistory({
   const remove = useRemoveDelivery(customerId);
   const last = deliveries[0];
   return (
-    <section aria-label="レポートのお渡し" data-testid="delivery-history" className={`${card} flex flex-col gap-3 p-5`}>
+    <section aria-label="レポートのお渡し" data-testid="delivery-history" className={`${card} flex flex-col gap-2 p-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">レポートのお渡し（{deliveries.length}件）</h2>
       {deliveries.length === 0 ? (
         <p className="text-base text-[var(--dim)]">
