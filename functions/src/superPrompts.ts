@@ -37,9 +37,12 @@ export function buildSuperCapillaryPrompt(input: {
   clinicalFlags: string[];
   changeVsPrevLabel: string | null;
   compareNotes?: string[];
+  /** 今回の評価（A〜F）と区切り。 */
+  grades?: string[];
 }): string {
   const out: string[] = [];
   const compare = input.compareNotes ?? [];
+  const grades = input.grades ?? [];
   out.push("【この方の今回の結果】");
   out.push(`観察した指：${input.fingerLabel || "記録なし"}`);
   out.push(input.densityPerMm != null ? `本数：1mmあたり${input.densityPerMm}本` : "本数：数えていません");
@@ -50,6 +53,10 @@ export function buildSuperCapillaryPrompt(input: {
   if (compare.length > 0) {
     out.push("前回の画像と今回の画像を見比べて分かった違い：");
     for (const c of compare) out.push(`  ・${c}`);
+  }
+  if (grades.length > 0) {
+    out.push("今回の評価（A〜F の6段階。A がいちばん上。かっこの中は、今回の中身と、その評価の区切り）：");
+    for (const g of grades) out.push(`  ・${g}`);
   }
   out.push("");
   out.push("【見られた形と、それぞれの手がかり】");
@@ -69,6 +76,9 @@ export function buildSuperCapillaryPrompt(input: {
   out.push("summary（所見のまとめ）：7〜10文の、流れる文章。次の順に書きます。");
   out.push("  1. はじめの1文で、今回の結論を伝えます。見られた形の目安のうち、いちばん重いものに合わせます（医療機関で確かめたい所見があれば「医療機関への受診をおすすめします」、継続して観察の形があれば「継続して観察しましょう」、どちらも無ければ「今の状態を保ちましょう」の趣旨）。");
   out.push("  2. 本数を数えていれば、その数と、前回との変化を事実として書きます。多い・少ない、良い・悪いの評価はしません。");
+  if (grades.length > 0) {
+    out.push("  2の中で、今回の評価の文字（本数と形の整い）と、その文字になった理由を書きます。理由は、かっこの中の今回の中身と区切り（目安とされる本数、見られた形の種類の数）だけを使います（例：「本数の評価はCです。7本以上が目安とされる中で、今回は6本台でした。」）。");
+  }
   out.push("  3. 見られた形を、目安の重いものから順に、見え方 → この一覧での見方、の順で説明します。この一覧での見方は「〜の傾向として見る形です」のように、言い切らずに書きます。");
   out.push("  4. 形が2つ以上あるときは、この方の結果の組み合わせとして、共通して読み取れること（たとえば、どちらも巡りに関わる形であること）を1〜2文でまとめます。手がかりに書いてある範囲を出ないこと。");
   out.push("  5. 研究で分かっていることは、手がかりに書いてある内容だけを「研究では〜と報告されています」の形で書きます。手がかりに無い研究・数字・割合は書きません。");
@@ -116,12 +126,19 @@ export function buildSuperSitePrompt(input: {
   changes: string[];
   compareNotes?: string[];
   hasPrevious?: boolean;
+  /** 評価した項目の、A〜F の見方。 */
+  basis?: string[];
 }): string {
   const out: string[] = [];
   const compare = input.compareNotes ?? [];
+  const basis = input.basis ?? [];
   out.push(`【この方の今回の${input.what}の結果】`);
   out.push(...input.lines);
   out.push("評価は A〜F の6段階です（A がいちばん上、F がいちばん下。かっこの中は、その段階の見え方）。");
+  if (basis.length > 0) {
+    out.push("項目ごとの評価の見方：");
+    for (const b of basis) out.push(`  ・${b}`);
+  }
   out.push(
     input.changes.length > 0
       ? `前回から変わった項目：${input.changes.join(" / ")}`
@@ -137,7 +154,7 @@ export function buildSuperSitePrompt(input: {
   out.push("【書くもの】");
   out.push("summary（今回の所見）：6〜8文の、流れる文章。次の順に書きます。");
   out.push("  1. はじめの1文で、全体の印象を伝えます（目立つ点が無ければ、今の状態を保ちましょう、の趣旨。あれば、続けて見ていきましょう、の趣旨）。");
-  out.push("  2. 場所ごとに、いちばん目立つ点を、評価の文字（A〜F）と見えたことを使って具体的に書きます。");
+  out.push("  2. 場所ごとに、いちばん目立つ点を、評価の文字（A〜F）と見えたことを使って具体的に書きます。評価の文字には、その文字にした理由（何がどのくらい見えたか、評価の見方のどこに当たるか）を添えます。目立たなかった項目は、評価の文字だけを添えてまとめて1文にします。");
   out.push("  3. 場所どうしの違い（たとえば、額と鼻は皮脂が多め、ほおは乾燥ぎみ）を、この方の結果からまとめます。");
   out.push(
     compare.length > 0

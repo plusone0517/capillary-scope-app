@@ -60,6 +60,10 @@ function checksCap(c, v) {
   if (c.input.densityPerMm != null) out.push(["本数を書いている", all.includes(String(c.input.densityPerMm))]);
   if (c.input.patterns.some((p) => /肝臓|腎|心臓/.test(p.name))) out.push(["健診の数値で確かめる1文", /健康診断|健診/.test(all)]);
   for (const p of c.input.patterns) out.push([`形の正式名称「${p.name}」`, all.includes(p.name)]);
+  for (const g of c.input.grades ?? []) {
+    const [item, letter] = g.split(/[ （]/);
+    out.push([`評価の文字「${item} ${letter}」`, new RegExp(`${letter}(です|でした|評価|に当た|と|（|、|。)|評価[はが]?「?${letter}`).test(v.summary)]);
+  }
   out.push(["箇条書きの記号なし", !/^[・\-●■]/m.test(all)]);
   return out;
 }
@@ -90,13 +94,13 @@ async function runOne(kind, c, tierName) {
     texts = (v) => [v.summary, v.advice];
     ruleKind = "capillary";
   } else {
-    const { target, changes, compareNotes, hasPrevious } = c.input;
+    const { target, changes, compareNotes, hasPrevious, basis } = c.input;
     const what = target === "skin" ? "肌" : "頭皮";
     const lines = siteDraftLines(c.input.sites);
     call = {
       ...(high
-        ? { system: SUPER_SITE_SYSTEM, text: buildSuperSitePrompt({ what, target, lines, changes, compareNotes, hasPrevious }) }
-        : { system: SITE_DRAFT_SYSTEM, text: buildSiteDraftPrompt({ target, lines, changes, hasPrevious }) }),
+        ? { system: SUPER_SITE_SYSTEM, text: buildSuperSitePrompt({ what, target, lines, changes, compareNotes, hasPrevious, basis }) }
+        : { system: SITE_DRAFT_SYSTEM, text: buildSiteDraftPrompt({ target, lines, changes, hasPrevious, basis }) }),
       maxTokens: 6000,
     };
     parse = (content) => parseSiteDraft(content, high);

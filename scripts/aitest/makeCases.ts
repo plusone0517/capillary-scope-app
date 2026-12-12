@@ -6,7 +6,9 @@
 import { writeFileSync } from "node:fs";
 import { capillaryClinicalFlagLabels, capillaryPatternByCode } from "../../src/data/capillary-patterns";
 import { FOLLOW_LEVEL_LABELS, shapeGuideByCode } from "../../src/reportGuide";
-import { gradeText, scalpItems, skinItems, type ExamItem } from "../../src/examItems";
+import { gradeScore, gradeText, scalpItems, skinItems, type ExamItem } from "../../src/examItems";
+import { capillaryGradeLines } from "../../src/capillaryGrades";
+import { SCALP_GRADE_BASIS, SKIN_GRADE_BASIS } from "../../src/gradeBasis";
 
 function patternsOf(codes: string[]) {
   return codes.map((code) => {
@@ -152,6 +154,19 @@ const site = [
     },
   },
 ];
+
+// 画面（src/api.ts・src/SkinExam.tsx）と同じく、評価（A〜F）と区切り、評価の見方を足す。
+const capCodes: Record<string, string[]> = { C1: ["normal"], C2: ["tortuous", "sugar_excess", "liver_decline"], C3: ["giant", "tortuous"] };
+for (const c of capillary) {
+  (c.input as Record<string, unknown>).grades = capillaryGradeLines(capCodes[c.id]!, c.input.clinicalFlags.length, c.input.densityPerMm);
+}
+for (const c of site) {
+  const items = c.input.target === "skin" ? skinItems : scalpItems;
+  const labels = c.input.sites.flatMap((x) => x.grades.map((g) => g.split("＝")[0]!));
+  (c.input as Record<string, unknown>).basis = (c.input.target === "skin" ? SKIN_GRADE_BASIS : SCALP_GRADE_BASIS)
+    .filter((b) => labels.includes(b.item) && items.some((item) => item.label === b.item && item.grades.some((g) => gradeScore(item, g.id) !== null)))
+    .map((b) => `${b.item}：${b.text}`);
+}
 
 writeFileSync("functions/scripts/aitest-cases.json", JSON.stringify({ capillary, site }, null, 2) + "\n");
 console.log("wrote functions/scripts/aitest-cases.json");

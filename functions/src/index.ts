@@ -943,6 +943,8 @@ interface DraftSiteReportRequest {
   compareNotes?: string[];
   /** 前回の記録があるか（無ければ初回。前回のことにはふれさせない）。 */
   hasPrevious?: boolean;
+  /** 評価した項目の、A〜F の見方（「項目：見方」）。 */
+  basis?: string[];
   /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
   proExamId?: string;
   /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
@@ -1000,10 +1002,11 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
 
     const what = target === "skin" ? "肌" : "頭皮";
     const lines = siteDraftLines(sites);
-    const prompt = buildSiteDraftPrompt({ target, lines, changes, hasPrevious });
+    const basis = cleanList(request.data?.basis, 8, 300);
+    const prompt = buildSiteDraftPrompt({ target, lines, changes, hasPrevious, basis });
 
     const siteCall = high
-      ? { system: SUPER_SITE_SYSTEM, text: buildSuperSitePrompt({ what, target, lines, changes, compareNotes, hasPrevious }) }
+      ? { system: SUPER_SITE_SYSTEM, text: buildSuperSitePrompt({ what, target, lines, changes, compareNotes, hasPrevious, basis }) }
       : {
           system: SITE_DRAFT_SYSTEM,
           text: prompt,
@@ -1049,6 +1052,8 @@ interface DraftReportRequest {
   changeVsPrevLabel?: string | null;
   /** 高機能で、AIが前回と今回の画像を見比べて書いた違い。 */
   compareNotes?: string[];
+  /** 今回の評価（A〜F）と区切り。 */
+  grades?: string[];
   /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
   proExamId?: string;
   /** サロンのキーで使うときの段（standard＝推奨、pro＝高機能）。 */
@@ -1166,6 +1171,7 @@ export const draftReportText = onCall<
       clinicalFlags,
       changeVsPrevLabel,
       compareNotes: cleanList(data.compareNotes, 8, MAX_REASON_LENGTH),
+      grades: cleanList(data.grades, 2, 400),
     };
 
     const capCall =

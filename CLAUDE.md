@@ -324,6 +324,7 @@ npx -y firebase-tools deploy --only hosting --project medipro-capillary-scope --
 - 3つのレポートの「今回の評価」の下に「評価の根拠」の欄（`src/GradeBasis.tsx`、文は `src/gradeBasis.ts`、版 `GRADE_BASIS_VERSION`、テストあり）。項目ごとに、何を見て A〜F を付けているかと、その見方の出どころをお客様向けの言葉で書く。肌・頭皮は、評価した項目の分だけ出す。
 - 書いてよいのは本文で確かめたことだけ。出典は `gradeBasis.ts` の頭の注（レポートには論文名を出さない）。「区切りはこのアプリで6段階に分けたもの」と必ず添える（区切りそのものを確かめた研究は無い）。
 - 病名（強皮症など）は書かない。テストで使わない言い方を確かめている。
+- **AIの文章にも、評価の文字と理由を書かせる。** 血管は `capillaryGradeLines`（`src/capillaryGrades.ts`。今回の文字・中身・区切り）を `draftReportText` の `grades` で、肌・頭皮は評価した項目の見方を `draftSiteReport` の `basis` で渡す（`src/api.ts`・`src/SkinExam.tsx`）。指示の版は draft-2026-12-12c・site-draft-2026-12-12b。
 
 ## 本物のAIで下書きを試す（2026-12-12）
 

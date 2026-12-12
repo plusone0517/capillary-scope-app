@@ -42,3 +42,21 @@ describe("本数", () => {
     expect(densityGrade(6.44).detail).toBe("1mmあたり6.4本");
   });
 });
+
+import { capillaryGradeLines } from "./capillaryGrades";
+import { findBannedPhrases } from "../functions/src/draftRules";
+
+describe("capillaryGradeLines（AIに渡す評価と区切り）", () => {
+  it("形と本数の文字と区切りを渡す", () => {
+    const lines = capillaryGradeLines(["normal"], 0, 6.4);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^形の整い A（正常な形だけ。/);
+    expect(lines[1]).toMatch(/^本数 C（1mmあたり6.4本。区切り：A 8本以上／/);
+    expect(findBannedPhrases(lines, "capillary")).toEqual([]);
+    expect(lines.join("")).not.toMatch(/強皮症|糖尿病|診断/);
+  });
+  it("記録が無い項目は渡さない", () => {
+    expect(capillaryGradeLines([], 0, null)).toEqual([]);
+    expect(capillaryGradeLines([], 1, null)[0]).toMatch(/^形の整い F/);
+  });
+});

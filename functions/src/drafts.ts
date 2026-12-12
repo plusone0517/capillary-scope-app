@@ -38,9 +38,9 @@ export interface DraftReportPatternInput {
 
 /**
  * 標準（推奨）のレポート文の指示の版。変えたら上げる（2026-12-12a：28種の旧い説明（原因・症状・未病）を渡すのをやめ、
- * レポートと同じ説明（目安・見え方・この一覧での見方・研究で分かっていること・生活のヒント）を渡す。結論から書く順を決めた。12-12b：見られた形は、どれも正式名称で1回は書く。本物のAIの試験で、推奨が1つの名前を落としたため）。
+ * レポートと同じ説明（目安・見え方・この一覧での見方・研究で分かっていること・生活のヒント）を渡す。結論から書く順を決めた。12-12b：見られた形は、どれも正式名称で1回は書く。本物のAIの試験で、推奨が1つの名前を落としたため。12-12c：今回の評価（A〜F）と区切りを渡し、評価の文字とその理由を書かせる。ユーザーの指示「評価の根拠をコメントにいれて」）。
  */
-export const DRAFT_PROMPT_VERSION = "draft-2026-12-12b";
+export const DRAFT_PROMPT_VERSION = "draft-2026-12-12c";
 
 export function buildDraftPrompt(input: {
   fingerLabel: string;
@@ -51,8 +51,11 @@ export function buildDraftPrompt(input: {
   clinicalFlags: string[];
   changeVsPrevLabel: string | null;
   compareNotes?: string[];
+  /** 今回の評価（A〜F）と区切り。src/capillaryGrades.ts の capillaryGradeLines。 */
+  grades?: string[];
 }): string {
   const lines: string[] = [];
+  const grades = input.grades ?? [];
   const compare = input.compareNotes ?? [];
   lines.push("次は、爪の生え際（爪郭）の毛細血管の観察で記録された結果です。");
   if (input.fingerLabel) lines.push(`観察した指：${input.fingerLabel}`);
@@ -73,6 +76,10 @@ export function buildDraftPrompt(input: {
       ? `医療機関で確かめたい所見：${input.clinicalFlags.join("、")}`
       : "医療機関で確かめたい所見：なし",
   );
+  if (grades.length > 0) {
+    lines.push("今回の評価（A〜F の6段階。A がいちばん上。かっこの中は、今回の中身と、その評価の区切り）：");
+    for (const g of grades) lines.push(`  ・${g}`);
+  }
   if (input.patterns.length > 0) {
     lines.push("見られた形と、それぞれの手がかり：");
     input.patterns.forEach((p, i) => {
@@ -93,6 +100,11 @@ export function buildDraftPrompt(input: {
   lines.push(
     "advice（アドバイス）：3〜4文の流れる文章。見られた形の生活のヒントを土台に、この方の結果とのつながりが強いものから、今日からできる具体的な行動を書きます。手がかりに無い食品・栄養素・健康法は持ち込みません。臓器の名前がつく形があるときは、健康診断の数値で確かめておくことを1文入れます。",
   );
+  if (grades.length > 0) {
+    lines.push(
+      "summary の中で、本数と形を書くところに、今回の評価の文字（A〜F）と、その文字になった理由を1文ずつ入れます（例：「本数は1mmあたり6.4本で、評価はCです。7本以上が目安とされる中で、6本台にあたります。」「形の整いはCです。継続して見たい形が1種類見られたためです。」）。理由は、今回の中身と区切りに書いてあることだけで書きます。",
+    );
+  }
   if (input.clinicalFlags.length > 0) {
     lines.push("医療機関で確かめたい所見があるので、advice のはじめに、このレポートを持って医療機関に相談することを穏やかにすすめてください。");
   }
@@ -137,13 +149,17 @@ export function buildSiteDraftPrompt(input: {
   lines: string[];
   changes: string[];
   hasPrevious: boolean;
+  /** 評価した項目の、A〜F の見方（src/gradeBasis.ts）。 */
+  basis?: string[];
 }): string {
   const { target, lines, changes, hasPrevious } = input;
+  const basis = input.basis ?? [];
   const what = target === "skin" ? "肌" : "頭皮";
   return [
     `マイクロスコープで${what}を観察した結果です。お客様にお渡しするレポートのコメントを書いてください。`,
     ...lines,
     "評価は A〜F の6段階です（A がいちばん上、F がいちばん下。かっこの中は、その段階の見え方）。D・E・F と、頭皮の黄み・赤みを「目立つ点」とします。",
+    ...(basis.length > 0 ? ["項目ごとの評価の見方：", ...basis.map((b) => `  ・${b}`)] : []),
     changes.length > 0
       ? `前回から変わった項目：${changes.join(" / ")}`
       : hasPrevious
@@ -152,8 +168,8 @@ export function buildSiteDraftPrompt(input: {
     "",
     "summary（今回の所見）: 4〜6文の流れる文章。次の順に書きます。",
     "  1. はじめの1文で結論を伝えます。目立つ点が無ければ「今の状態を保ちましょう」、あれば「続けて見ていきましょう」の趣旨。",
-    "  2. 目立つ点のある場所ごとに、評価の文字（A〜F）と見えたことを使って、どこに何がどう見えたかを書きます。",
-    "  3. 場所どうしの違いがあれば1文で（例：Tゾーンは毛穴が目立ち、Uゾーンは乾燥のサインが見られました）。目立たなかった項目は、まとめて1文で軽くふれる程度にします。",
+    "  2. 目立つ点のある場所ごとに、評価の文字（A〜F）と見えたことを使って、どこに何がどう見えたかを書きます。評価の文字を書くときは、その文字にした理由（何がどのくらい見えたか、評価の見方のどこに当たるか）を同じ文か次の文で書きます。",
+    "  3. 場所どうしの違いがあれば1文で（例：Tゾーンは毛穴が目立ち、Uゾーンは乾燥のサインが見られました）。目立たなかった項目は、評価の文字だけを添えて、まとめて1文で軽くふれる程度にします（例：キメと赤みはBでした）。",
     "  4. 前回から変わった項目があれば、その事実だけを書きます（良し悪しの評価はしません）。",
     "advice（お手入れの提案）: 2〜3件。それぞれ1〜2文で、「〜しましょう」「〜がおすすめです」の提案の言い方にします。",
     ...siteCareRules(target),

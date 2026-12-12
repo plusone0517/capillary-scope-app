@@ -4,7 +4,7 @@
  * 確かめた内容だけ。毛の本数・太さ・ばらつきには確かめられたお手入れが無いので、相談の案内だけ。
  * 標準・高機能のどちらの指示にも入れる。範囲を変えたら SITE_DRAFT_PROMPT_VERSION を上げる。
  */
-export const SITE_DRAFT_PROMPT_VERSION = "site-draft-2026-12-12a";
+export const SITE_DRAFT_PROMPT_VERSION = "site-draft-2026-12-12b"; // b：評価の見方を渡し、評価の文字とその理由を書かせる
 
 export function siteCareRules(target: "skin" | "scalp"): string[] {
   const allowed =

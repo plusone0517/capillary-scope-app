@@ -77,3 +77,24 @@ export function densityGrade(density: number | null | undefined): CapillaryGrade
   const band = DENSITY_BANDS.find((b) => d >= b.min)!;
   return { score: band.score, detail: `1mmあたり${d}本` };
 }
+
+/**
+ * AIにレポートの文章を書かせるときに渡す、今回の評価と、その評価の区切り（2026-12-12、ユーザーの指示「評価の根拠をコメントにいれて」）。
+ * 区切りの出どころは src/gradeBasis.ts の注。
+ */
+export function capillaryGradeLines(patterns: string[], flagCount: number, density: number | null | undefined): string[] {
+  const lines: string[] = [];
+  const shape = shapeGrade(patterns, flagCount);
+  if (shape.score !== null) {
+    lines.push(
+      `形の整い ${scoreLetter(shape.score)}（${shape.detail}。区切り：A 正常な形だけ／B ヘアピン型・うねる形・1〜2回の交差といった、健康な方にも多い形だけ／C〜E それ以外の形の種類が1種・2種・3種以上／F 医療機関で確かめたい形がある）`,
+    );
+  }
+  const count = densityGrade(density);
+  if (count.score !== null) {
+    lines.push(
+      `本数 ${scoreLetter(count.score)}（${count.detail}。区切り：${DENSITY_BANDS.map((b) => `${scoreLetter(b.score)} ${b.text}`).join("／")}。7本以上は特別な変化の無い側の目安、3本以下は形とあわせて詳しく確かめる目安とされ、健康な方をUSBの拡大鏡で数えた研究では平均6.7本でした）`,
+    );
+  }
+  return lines;
+}
