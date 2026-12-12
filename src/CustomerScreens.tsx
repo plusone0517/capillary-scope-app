@@ -12,7 +12,7 @@ import { daysSince, japanDate, summarizeVisits, type VisitEvent } from "./visits
 import { capillaryFingerLabels, capillaryPatternByCode } from "./patterns";
 import { formatDateTime } from "./ReportView";
 import { LoadingState } from "./States";
-import { TrendChart } from "./TrendChart";
+import { ProgressView } from "./ProgressView";
 
 function ErrorState({ message }: { message: string }) {
   return (
@@ -399,13 +399,11 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
 
       <CustomerMemos customerId={customer.id} memos={customer.memos} />
 
-      <section aria-label="本数の推移" className={`${cardClass} flex flex-col gap-3 p-5`}>
-        <h2 className="text-xl font-bold text-[var(--heading)]">本数の推移</h2>
-        <TrendChart
-          rows={observations.map((o) => ({ id: o.id, observedAt: o.observedAt, value: o.densityPerMm }))}
-          onOpen={(oid) => go({ kind: "report", id: oid })}
-        />
-      </section>
+      <ProgressView
+        customerId={customer.id}
+        observations={observations}
+        onOpenReport={(oid) => go({ kind: "report", id: oid })}
+      />
 
       <SiteExamHistory customerId={customer.id} subjectName={customer.displayName} />
 

@@ -483,6 +483,18 @@ const siteExams: SiteExamRecord[] = [
     ],
     comment: null,
   },
+  {
+    // 経過の確認用：同じお客様の、前の回の肌の記録。
+    id: "site-pre",
+    customerId: customers[0]!.id,
+    target: "skin",
+    observedAt: "2026-09-15T10:00:00.000Z",
+    guideVersion: "site-guide-2026-11-29",
+    sites: [
+      { siteId: "t_zone", imageUrl: samplePatch("#d2aca4"), storagePath: samplePatch("#d2aca4"), grades: { texture: "d", pores: "e", redness: "c", dryness: "d" }, ai: null, compare: null },
+    ],
+    comment: null,
+  },
 ];
 function assertSavable(input: CustomerInput, ignoreId?: string) {
   const invalid = validateCustomerInput(input);
