@@ -10,6 +10,7 @@
 // （src/aiAnalysis.ts）。集約結果は所見のパターン選択の下書きとして入り、
 // スタッフは外す／足すことができるが、基本はAIの結果で進む。
 
+import { WordingCheck } from "./WordingCheck";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
 import { patternReviewOf, type AiAnalysisMeta } from "./patternReview";
 import { useEffect, useRef, useState } from "react";
@@ -812,6 +813,7 @@ export function SimpleNewScreen({
                 className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-lg text-[var(--text)]"
               />
             </label>
+            <WordingCheck texts={[summaryText, adviceText]} kind="capillary" />
               </>
             ) : (
               <button

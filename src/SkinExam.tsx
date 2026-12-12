@@ -6,6 +6,7 @@
 // 撮った画像は「画像を保存する」で端末に保存できる（解析の作り込みに使う画像を集めるため）。
 // 肌は、角質のめくれ（乾燥のサイン）が見えなくなるので、オイルを使わずに撮る。
 
+import { WordingCheck } from "./WordingCheck";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, describeFirebaseError, type AnalyzeSiteImageResult, type StoredAiCompare } from "./api";
@@ -436,6 +437,7 @@ export function SiteExamScreen({
                     className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 text-lg leading-relaxed"
                   />
                 </label>
+                <WordingCheck texts={[summaryText, adviceText]} kind="site" />
               </section>
               {!customer && <p>保存するには、「画像」の画面でお客様を選んでください。</p>}
               
