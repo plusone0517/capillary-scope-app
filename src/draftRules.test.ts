@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findBannedPhrases, rewriteInstruction } from "../functions/src/draftRules";
+import { siteCareRules } from "../functions/src/siteCare";
 
 describe("findBannedPhrases", () => {
   it("結果を約束する言い方を拾う", () => {
@@ -49,5 +50,17 @@ describe("アプリの決まった文面は拾わない", () => {
   it("肌・頭皮の決まった文面", () => {
     const hits = allGuideTexts().flatMap((t) => findBannedPhrases([t], "site").map((h) => `${h}: ${t}`));
     expect(hits).toEqual([]);
+  });
+});
+
+describe("肌・頭皮のお手入れの範囲（siteCare）", () => {
+  it("指示の文そのものが、使わない言い方に引っかからない", () => {
+    expect(findBannedPhrases([...siteCareRules("skin"), ...siteCareRules("scalp")], "site")).toEqual([]);
+  });
+  it("頭皮の毛には、お手入れを書かず相談の案内だけにする", () => {
+    const scalp = siteCareRules("scalp").join("\n");
+    expect(scalp).toContain("お手入れは書かず");
+    expect(scalp).toContain("乾かし方");
+    expect(scalp).toContain("書かない");
   });
 });

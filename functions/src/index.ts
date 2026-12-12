@@ -43,6 +43,7 @@ import { markProSuccess, stripeSecretKey } from "./credits";
 import { aiFailure, aiKeyEncryptionKey, callAi } from "./aiProviders";
 import { resolveAiRoute } from "./salonAi";
 import { DRAFT_RULES_VERSION, findBannedPhrases, rewriteInstruction } from "./draftRules";
+import { SITE_DRAFT_PROMPT_VERSION, siteCareRules } from "./siteCare";
 import { buildSuperCapillaryPrompt, buildSuperSitePrompt, SUPER_CAPILLARY_SYSTEM, SUPER_SITE_SYSTEM } from "./superPrompts";
 export { createCreditCheckout, getCreditConfig, refundProExam, setSalonCreditTrial, startProExam, stripeWebhook } from "./credits";
 export { getSalonAi, listSalonAiModels, removeSalonAiKey, saveSalonAi } from "./salonAi";
@@ -942,6 +943,7 @@ interface DraftSiteReportResult {
   advice: string[];
   /** 書き直しても残った、使わない言い方（スタッフが直す）。 */
   flagged?: string[];
+  promptVersion?: string;
 }
 
 const cleanList = (raw: unknown, max: number, len: number): string[] =>
@@ -994,28 +996,28 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
     const prompt = [
       `マイクロスコープで${what}を観察した結果です。お客様にお渡しするレポートのコメントを書いてください。`,
       ...lines,
-      "評価は A〜F の6段階です（A がいちばん上、F がいちばん下。かっこの中は、その段階の見え方）。コメントの中で評価の文字にふれてかまいません。",
+      "評価は A〜F の6段階です（A がいちばん上、F がいちばん下。かっこの中は、その段階の見え方）。D・E・F と、頭皮の黄み・赤みを「目立つ点」とします。",
       changes.length > 0
         ? `前回から変わった項目：${changes.join(" / ")}`
         : hasPrevious
           ? "前回と比べて、段階が変わった項目はありませんでした。"
           : "（初回のため前回との比較はありません。コメントの中で、前回のこと・比較できないことには一切ふれないでください。）",
       "",
-      "summary（総合のコメント）: 4〜6文。この方の今回の結果だけに当てはまる内容にしてください。どの場所で何が目立ったか、場所どうしの違い（例：額と鼻は皮脂が多め、ほおは乾燥ぎみ）、全体としてどんな傾向か、前回から変わった項目があればその事実、を流れる文章で書きます。箇条書きにしないでください。",
-      `advice（お手入れの提案）: 2〜3件。今回の結果に合わせた、今日からできる具体的な内容にしてください（${
-        target === "skin"
-          ? "洗い方、保湿のしかた、紫外線対策、場所によるお手入れの使い分けなど"
-          : "洗い方、すすぎ、乾かし方、頭皮への触れ方など"
-      }）。「〜してみましょう」「〜がおすすめです」という提案の言い方で、それぞれ1〜2文。`,
+      "summary（今回の所見）: 4〜6文の流れる文章。次の順に書きます。",
+      "  1. はじめの1文で結論を伝えます。目立つ点が無ければ「今の状態を保ちましょう」、あれば「続けて見ていきましょう」の趣旨。",
+      "  2. 目立つ点のある場所ごとに、評価の文字（A〜F）と見えたことを使って、どこに何がどう見えたかを書きます。",
+      "  3. 場所どうしの違いがあれば1文で（例：Tゾーンは毛穴が目立ち、Uゾーンは乾燥のサインが見られました）。目立たなかった項目は、まとめて1文で軽くふれる程度にします。",
+      "  4. 前回から変わった項目があれば、その事実だけを書きます（良し悪しの評価はしません）。",
+      "advice（お手入れの提案）: 2〜3件。それぞれ1〜2文で、「〜しましょう」「〜がおすすめです」の提案の言い方にします。",
+      ...siteCareRules(target),
       "",
       "書き方の決まり：",
-      "- 「画像から判断できない」「読み取れない」「記録がない」のような、できなかったことの説明は書かないでください。評価と見えたことだけを書きます。",
-      "- 病名や、病気がある・ないの判断は書かないでください。",
-      "- 「治る」「改善する」「効果がある」「予防できる」のような、結果を約束する言い方はしないでください。",
-      "- 商品名・成分名・サプリメント・薬はすすめないでください。",
-      "- 赤みが強い・毛の変化が大きいなど、気になる点があるときは、「続くときは皮膚科で相談できます」と1文添えてください。",
-      "- 不安をあおる言い方、注意書きや免責のような文は書かないでください。落ち着いた、やさしい日本語（です・ます調）で。",
-      '出力は次の形式の JSON のみとしてください: {"summary": "総合のコメント", "advice": ["提案1", "提案2"]}',
+      "- 「画像から判断できない」「読み取れない」「記録がない」のような、できなかったことの説明は書かないでください。撮り方（ピント・明るさ・反射）のことも書きません。",
+      "- 病名や、病気がある・ないの判断、原因の言い切りは書かないでください。",
+      "- 「治る」「改善」「良くなる」「効果」「予防」「老化」「炎症」「アレルギー」「敏感肌」という言葉は使わないでください。結果を約束しない。",
+      "- 商品名・成分名・サプリメント・薬はすすめないでください。入力に無い数値や事実を作らないでください。",
+      "- 不安をあおる言い方、見出し、箇条書きの記号、注意書きや免責のような文は書かないでください。落ち着いた、やさしい日本語（です・ます調）で、1文は60字くらいまで。",
+      '出力は次の形式の JSON のみとしてください: {"summary": "今回の所見", "advice": ["提案1", "提案2"]}',
     ].join("\n");
 
     const siteCall = high
@@ -1046,7 +1048,7 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
     if (!first) throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
     const { value, flagged } = await draftWithRules(route, siteFull, first, parseSite, (v) => [v.summary, ...v.advice], "site");
     await markProSuccess(pro);
-    return { configured: true, summary: value.summary, advice: value.advice, flagged };
+    return { configured: true, summary: value.summary, advice: value.advice, flagged, promptVersion: high ? `super-${SITE_DRAFT_PROMPT_VERSION}` : SITE_DRAFT_PROMPT_VERSION };
   },
 );
 
