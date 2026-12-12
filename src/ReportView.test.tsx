@@ -143,6 +143,14 @@ describe("レポートの標準の並び", () => {
     expect(chart.textContent).not.toContain("仮");
   });
 
+  it("今回の評価の下に、評価の根拠（形の整い・本数）を出す", () => {
+    render(<ReportBody obs={obs({ patterns: ["normal"] })} />);
+    const lines = screen.getAllByTestId("grade-basis-line").map((el) => el.textContent ?? "");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("ヘアピン型");
+    expect(lines[1]).toContain("7本以上");
+  });
+
   it("研究用の表示のときだけ、本数の区切りが仮のものと出す", () => {
     render(<ReportBody obs={obs({ patterns: ["normal"] })} trialMode />);
     expect(screen.getByTestId("capillary-grade-chart").textContent).toContain("仮のもの");

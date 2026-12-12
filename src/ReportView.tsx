@@ -43,6 +43,8 @@ import {
 import { LogoMark } from "./Logo";
 import { AiCompareBlock } from "./AiCompare";
 import { CapillaryGradeChart } from "./CapillaryGradeChart";
+import { GradeBasis } from "./GradeBasis";
+import { CAPILLARY_GRADE_BASIS } from "./gradeBasis";
 import { densityGrade, shapeGrade } from "./capillaryGrades";
 import {
 colorLabel,
@@ -433,6 +435,7 @@ export function ReportBody({
               }
               trialMode={trialMode}
             />
+            <GradeBasis lines={CAPILLARY_GRADE_BASIS} />
           </>
         )}
 

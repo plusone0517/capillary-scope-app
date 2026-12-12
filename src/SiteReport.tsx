@@ -7,6 +7,8 @@
 // この部品は、撮ったばかりの回（SkinExam.tsx）と、保存してある回（SiteExamHistory.tsx）の両方で使う。
 
 import { GradeCell, SiteGradeChart } from "./SiteGradeChart";
+import { GradeBasis } from "./GradeBasis";
+import { SCALP_GRADE_BASIS, SKIN_GRADE_BASIS } from "./gradeBasis";
 import type { ReactNode } from "react";
 import type { AiCompareResult, AnalyzeSiteImageResult, SiteComment } from "./api";
 import { gradeScore, itemAverages, type ExamItem, type SiteGrades } from "./examItems";
@@ -145,6 +147,12 @@ export function ReportStep({
                 siteIds={shown.map((s) => s.id)}
                 grades={grades}
                 previous={previous ? { grades: previous.grades } : null}
+              />
+              <GradeBasis
+                lines={kind === "skin" ? SKIN_GRADE_BASIS : SCALP_GRADE_BASIS}
+                items={itemAverages(items, shown.map((s) => s.id), grades)
+                  .filter((a) => a.score !== null)
+                  .map((a) => a.item.label)}
               />
             </>
           )}
