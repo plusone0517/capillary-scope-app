@@ -270,7 +270,7 @@ function AppNav({
       >
         <div className="order-1 flex items-center gap-3">
           <span className="nav-brand" title="毛細血管 観察・記録システム">
-            <LogoMark size={30} />
+            <LogoMark size={30} tone="onDark" />
             <span className="nav-brand-name">観察・記録</span>
           </span>
           <Segment label="観察の対象" value={target} options={TARGET_OPTIONS} onChange={onTargetChange} tone="accent" />

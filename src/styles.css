@@ -472,9 +472,6 @@ body {
 .app-bar .nav-user {
   color: #ffffff;
 }
-.app-bar .nav-brand svg {
-  filter: brightness(0) invert(1);
-}
 .app-bar nav.nav-group {
   border-color: rgba(255, 255, 255, 0.22);
 }
