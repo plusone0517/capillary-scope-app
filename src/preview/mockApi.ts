@@ -7,6 +7,7 @@ import { STEP_LABEL, STEP_PRICE_YEN } from "../credit";
 import type { AuditLogRecord } from "../auditLog";
 import { getAccess } from "../access";
 import { summarizeVisits, type VisitEvent } from "../visits";
+import { patternReviewOf, type PatternReview } from "../patternReview";
 import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput, SalonRecord, SiteExamRecord, StaffRecord } from "../api";
 import { CONSENT_FORM_VERSION, normalizeConsent, UNCONFIRMED_CONSENT } from "../consent";
 import type { DensityMeasurement } from "../densityCount";
@@ -826,6 +827,28 @@ export const api: typeof RealApi = {
     const events: VisitEvent[] = store.map((o) => ({ patientId: o.patientId, at: o.observedAt, target: "capillary" as const }));
     for (const x of siteExams) events.push({ patientId: x.customerId, at: x.observedAt, target: x.target });
     return { visits: summarizeVisits(events) };
+  },
+  async listAiAgreementData() {
+    await wait(300);
+    const reviews = store
+      .map((o) => (o as { patternReview?: PatternReview | null }).patternReview)
+      .filter((r): r is PatternReview => Boolean(r?.aiApplied));
+    // 確認用：前の版と今の版の記録を少し足す。
+    reviews.push(
+      patternReviewOf(["tortuous", "giant", "hemorrhage"], ["tortuous", "crossing"])!,
+      patternReviewOf(["normal", "crossing"], ["normal"])!,
+      patternReviewOf(["normal"], ["normal"], { promptVersion: "capillary-2026-12-12a" })!,
+      patternReviewOf(["dilated_loop"], ["dilated_loop", "congestion"], { promptVersion: "capillary-2026-12-12a" })!,
+    );
+    const sites = siteExams.flatMap((x) =>
+      x.sites.map((s) => ({ target: x.target, ai: s.ai, grades: s.grades })),
+    );
+    sites.push({
+      target: "skin",
+      ai: { promptVersion: "site-2026-12-01b", items: [{ item: "texture", grade: "c" }, { item: "pores", grade: "d" }, { item: "redness", grade: "b" }, { item: "dryness", grade: "c" }] } as never,
+      grades: { texture: "c", pores: "e", redness: "b", dryness: "c" },
+    });
+    return { reviews, sites };
   },
   async updateCustomer(args) {
     await wait(300);

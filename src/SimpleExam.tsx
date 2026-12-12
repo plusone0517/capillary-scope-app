@@ -11,7 +11,7 @@
 // スタッフは外す／足すことができるが、基本はAIの結果で進む。
 
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
-import { patternReviewOf } from "./patternReview";
+import { patternReviewOf, type AiAnalysisMeta } from "./patternReview";
 import { useEffect, useRef, useState } from "react";
 import { ConsentFields } from "./ConsentFields";
 import { DensityFieldsPanel } from "./DensityFieldsPanel";
@@ -50,7 +50,7 @@ import {
 } from "./camera";
 import {
   aggregateCandidates,
-  MAX_DRAFT_PATTERNS,
+  selectDraftCodes,
   type AggregatedCandidate,
   type AnalyzedImageInput,
 } from "./aiAnalysis";
@@ -153,6 +153,7 @@ export function SimpleNewScreen({
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
   // AIが初めに選んだ形（スタッフがどこを直したかを比べ、保存のときに残す）。
   const [aiPatterns, setAiPatterns] = useState<string[] | null>(null);
+  const [aiMeta, setAiMeta] = useState<AiAnalysisMeta | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
   // 高機能：前回の画像と見比べた結果と、見比べた今回の画像（代表画像が変わったら、保存しない）。
   const [aiCompare, setAiCompare] = useState<StoredAiCompare | null>(null);
@@ -246,6 +247,9 @@ export function SimpleNewScreen({
     const perImage: { previewUrl: string; candidates: AiPatternCandidate[] }[] =
       [];
     let failures = 0;
+    // 写りが悪いとAIが判断した画像（形を選ばない。集約の枚数にも入れない）。
+    let unclear = 0;
+    let meta: AiAnalysisMeta | null = null;
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i];
       try {
@@ -258,6 +262,11 @@ export function SimpleNewScreen({
           setAiPhase("not-configured");
           setAiProgress(null);
           return;
+        }
+        if (!meta && (res.promptVersion || res.model)) meta = { promptVersion: res.promptVersion, model: res.model };
+        if (res.quality === "poor") {
+          unclear += 1;
+          continue;
         }
         perImage.push({
           previewUrl: target.previewUrl,
@@ -297,6 +306,11 @@ export function SimpleNewScreen({
     await aiExam.release(proExamId, perImage.length > 0);
     if (perImage.length > 0) aiExam.setAnalyzedTier(aiExam.effectiveTier);
 
+    if (perImage.length === 0 && unclear > 0) {
+      setAiPhase("error");
+      setAiNote("写りが不鮮明で、AIは形を選びませんでした。ピントを合わせて撮り直してください。");
+      return;
+    }
     if (perImage.length === 0) {
       setAiPhase("error");
       setAiNote(
@@ -310,13 +324,15 @@ export function SimpleNewScreen({
     const result = aggregateCandidates(perImage);
     setAggregated(result);
     // 集約結果の上位を、AIの判定として初めの選択に入れる。スタッフは違うところだけ直す。
-    const aiCodes = result.slice(0, MAX_DRAFT_PATTERNS).map((c) => c.code);
+    const aiCodes = selectDraftCodes(result);
     setSelectedPatterns(aiCodes);
     setAiPatterns(aiCodes);
-    if (failures > 0) {
-      setAiNote(
-        `${targets.length}枚のうち${failures}枚は解析できませんでした。残りの${perImage.length}枚の結果で集約しています。`,
-      );
+    setAiMeta(meta);
+    const notes: string[] = [];
+    if (failures > 0) notes.push(`${failures}枚は解析できませんでした。`);
+    if (unclear > 0) notes.push(`${unclear}枚は写りが不鮮明なため使っていません。`);
+    if (notes.length > 0) {
+      setAiNote(`${targets.length}枚のうち、${notes.join("")}残りの${perImage.length}枚の結果で集約しています。`);
     }
     setAiPhase("done");
   };
@@ -406,7 +422,7 @@ export function SimpleNewScreen({
         imageCounts: images.map((img) => fieldCounts[img.previewUrl] ?? null),
         ...flagsFromPatterns(selectedPatterns),
         patterns: selectedPatterns,
-        patternReview: aiPatterns ? patternReviewOf(aiPatterns, selectedPatterns) : undefined,
+        patternReview: aiPatterns ? patternReviewOf(aiPatterns, selectedPatterns, aiMeta) : undefined,
         aiCompare: aiCompare && compareUrl === images[primaryIndex]?.previewUrl ? aiCompare : undefined,
         summaryNote: summaryText.trim() || undefined,
         adviceMemo: adviceText.trim() || undefined,

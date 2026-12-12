@@ -28,6 +28,7 @@
 //   その端末の sessionStorage にだけ保持し、QR の再表示に使う。
 
 import type { PatternReview } from "./patternReview";
+import type { SiteAgreementInput } from "./aiAgreement";
 import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
 import { summarizeVisits, type CustomerVisitSummary, type VisitEvent } from "./visits";
 import { sendPasswordResetEmail } from "firebase/auth";
@@ -399,6 +400,15 @@ export type AnalyzeImagePatternsResult = {
   /** APIキーが未設定のときは false（エラーではなく未設定として扱う）。 */
   configured: boolean;
   candidates: AiPatternCandidate[];
+  /** 画像の写り（2026-12-12 の版から）。poor のときは candidates が空。 */
+  quality?: "good" | "partial" | "poor";
+  /** 写りが good でないときの理由。 */
+  qualityNote?: string;
+  /** 形を選ぶ前に、AIが画像で見えたとしたこと。 */
+  observations?: string[];
+  model?: string;
+  /** 解析の指示の版。 */
+  promptVersion?: string;
 };
 
 /** AIによるレポート文の下書き（試作）の結果。Functions の draftReportText の戻り値。 */
@@ -2064,6 +2074,37 @@ export const api = {
     return { visits: summarizeVisits(events) };
   },
 
+  /**
+   * AIの当たり具合を数えるための記録（aiAgreement.ts）。自分のサロンの記録だけ（管理者は全部）。
+   * 血管は patternReview、肌・頭皮は場所ごとのAIの答えとスタッフの評価。
+   */
+  async listAiAgreementData(): Promise<{ reviews: PatternReview[]; sites: SiteAgreementInput[] }> {
+    const [obs, sites] = await Promise.all([
+      getDocs(query(collection(db, "observations"), ...salonScope())),
+      getDocs(query(collection(db, "reports"), where("kind", "==", SITE_EXAM_KIND), ...salonScope())),
+    ]);
+    const reviews: PatternReview[] = [];
+    for (const d of obs.docs) {
+      const r = (d.data() as { patternReview?: PatternReview | null }).patternReview;
+      if (r && r.aiApplied && Array.isArray(r.aiCodes) && Array.isArray(r.kept) && Array.isArray(r.added) && Array.isArray(r.removed))
+        reviews.push(r);
+    }
+    const out: SiteAgreementInput[] = [];
+    for (const d of sites.docs) {
+      const r = d.data() as {
+        target?: string;
+        sites?: { grades?: Record<string, string>; measures?: { ai?: SiteAgreementInput["ai"] | unknown[] } | null }[];
+      };
+      if (r.target !== "skin" && r.target !== "scalp") continue;
+      for (const site of r.sites ?? []) {
+        const ai = site.measures?.ai;
+        if (!ai || Array.isArray(ai)) continue;
+        out.push({ target: r.target, ai, grades: normalizeGrades(site.grades) });
+      }
+    }
+    return { reviews, sites: out };
+  },
+
   async updateCustomer(args: CustomerInput & { id: string }): Promise<{ ok: true }> {
     await assertCustomerSavable(args, args.id);
     await updateDoc(doc(db, "patients", args.id), customerDocFromInput(args));
@@ -2632,9 +2673,18 @@ export const api = {
       mimeType: args.image.mimeType,
       ...aiTicketArgs(args.proExamId),
     });
+    const d = res.data;
+    const quality = d?.quality === "good" || d?.quality === "partial" || d?.quality === "poor" ? d.quality : undefined;
     return {
-      configured: Boolean(res.data?.configured),
-      candidates: Array.isArray(res.data?.candidates) ? res.data.candidates : [],
+      configured: Boolean(d?.configured),
+      candidates: Array.isArray(d?.candidates) ? d.candidates : [],
+      ...(quality ? { quality } : {}),
+      ...(typeof d?.qualityNote === "string" && d.qualityNote ? { qualityNote: d.qualityNote } : {}),
+      ...(Array.isArray(d?.observations)
+        ? { observations: d.observations.filter((o): o is string => typeof o === "string") }
+        : {}),
+      ...(typeof d?.model === "string" ? { model: d.model } : {}),
+      ...(typeof d?.promptVersion === "string" ? { promptVersion: d.promptVersion } : {}),
     };
   },
 

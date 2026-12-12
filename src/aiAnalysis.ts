@@ -10,7 +10,9 @@
 // - 代表の出現は、確からしさが最も高いもの（同点なら先に現れたもの）とし、
 //   理由文・場所（location）・対象画像はその出現のものを採用する。
 // - 並び順は hitFrames の多い順 → 確からしさの高い順 → 代表出現の早い順。
-// - 所見の下書きに入れるのは上位 MAX_DRAFT_PATTERNS 件まで。
+// - 所見の下書きに入れるのは上位 MAX_DRAFT_PATTERNS 件まで（selectDraftCodes）。
+//   2026-12-12 から、1枚にだけ low で出た形は入れない（候補の一覧には出る。スタッフが足せる）。
+//   1枚だけの偶然で入る形を減らし、スタッフが外す手間を減らすため。
 
 import type { AiPatternCandidate } from "./api";
 
@@ -102,4 +104,15 @@ export function aggregateCandidates(
         a.firstSeenOrder - b.firstSeenOrder,
     )
     .map(({ firstSeenOrder: _ignored, ...rest }) => rest);
+}
+
+/**
+ * 所見の下書き（AIの初めの選択）に入れる形。
+ * 確からしさが medium 以上か、2枚以上の画像で出た形だけを、上位から MAX_DRAFT_PATTERNS 件まで。
+ */
+export function selectDraftCodes(aggregated: AggregatedCandidate[]): string[] {
+  return aggregated
+    .filter((c) => c.bestConfidence !== "low" || c.hitFrames >= 2)
+    .slice(0, MAX_DRAFT_PATTERNS)
+    .map((c) => c.code);
 }

@@ -3,6 +3,7 @@
 
 import type { AiStep } from "./credit";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
+import type { AiAnalysisMeta } from "./patternReview";
 import { useEffect, useState } from "react";
 import { DensityFieldsPanel, type FieldImage } from "./DensityFieldsPanel";
 import { summarizeFields, type FieldCounts } from "./densityFields";
@@ -54,6 +55,8 @@ export function emptyIntervention(): InterventionDraft {
 export type FindingsState = {
   /** AIが初めに選んだ形（このフォームで「AIに判定させる」を使ったときだけ。保存はしない、比べるためのもの）。 */
   aiPatterns?: string[] | null;
+  /** そのときのAIの解析の版とモデル（patternReview に一緒に残す）。 */
+  aiMeta?: AiAnalysisMeta | null;
   /** 選んだ顧客。保存時はこの顧客のIDで記録する（氏名での突き合わせはしない）。 */
   customer: CustomerRecord | null;
   subjectName: string;
@@ -289,6 +292,7 @@ export function FindingsForm({
   >("idle");
   const [aiCandidates, setAiCandidates] = useState<AiPatternCandidate[]>([]);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiQuality, setAiQuality] = useState<{ level: "partial" | "poor"; note: string } | null>(null);
   const aiCandidateCodes = new Set(aiCandidates.map((c) => c.code));
 
   const handleAskAi = async () => {
@@ -311,12 +315,15 @@ export function FindingsForm({
       // サーバー側で正規コードへの照合は済んでいるが、表示側でも守る。
       const found = res.candidates.filter((c) => capillaryPatternByCode[c.code]);
       setAiCandidates(found);
+      setAiQuality(res.quality === "poor" || res.quality === "partial" ? { level: res.quality, note: res.qualityNote ?? "" } : null);
       // AIの判定を初めの選択として入れる（スタッフが先に選んだ形は残す）。スタッフは違うところだけ直す。
-      const codes = found.map((c) => c.code);
+      // low の候補は一覧に出すだけで、初めの選択には入れない（2026-12-12、aiAnalysis.ts の selectDraftCodes と同じ考え）。
+      const codes = found.filter((c) => c.confidence !== "low").map((c) => c.code);
       onChange({
         ...value,
         patterns: [...value.patterns, ...codes.filter((c) => !value.patterns.includes(c))],
         aiPatterns: codes,
+        aiMeta: res.promptVersion || res.model ? { promptVersion: res.promptVersion, model: res.model } : null,
       });
       setAiStatus("done");
     } catch (e) {
@@ -674,7 +681,13 @@ export function FindingsForm({
                 {aiError}
               </p>
             )}
-            {aiStatus === "done" && aiCandidates.length === 0 && (
+            {aiStatus === "done" && aiQuality && (
+              <p data-testid="ai-quality" className="text-base font-medium text-[var(--alert)]">
+                {aiQuality.level === "poor" ? "写りが不鮮明で、AIは形を選びませんでした。" : "写りが一部不鮮明です。"}
+                {aiQuality.note}
+              </p>
+            )}
+            {aiStatus === "done" && aiCandidates.length === 0 && !aiQuality && (
               <p className="text-base text-[var(--text)]">
                 AIから候補は提示されませんでした。実写と見比べて選んでください。
               </p>

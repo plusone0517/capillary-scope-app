@@ -13,10 +13,21 @@ export type PatternReview = {
   added: string[];
   /** AIが選んだが、スタッフが外した形。 */
   removed: string[];
+  /** 解析の指示の版（2026-12-12 の版から。版ごとに当たり具合を比べるため）。 */
+  promptVersion?: string;
+  /** 解析に使ったモデル。 */
+  model?: string;
 };
 
+/** AIの解析の版とモデル。 */
+export type AiAnalysisMeta = { promptVersion?: string; model?: string };
+
 /** AIの初めの選択と、保存するときの選択を比べる。AIを使っていなければ null。 */
-export function patternReviewOf(aiCodes: string[] | null | undefined, finalCodes: string[]): PatternReview | null {
+export function patternReviewOf(
+  aiCodes: string[] | null | undefined,
+  finalCodes: string[],
+  meta?: AiAnalysisMeta | null,
+): PatternReview | null {
   if (!aiCodes) return null;
   const ai = new Set(aiCodes);
   const fin = new Set(finalCodes);
@@ -26,6 +37,8 @@ export function patternReviewOf(aiCodes: string[] | null | undefined, finalCodes
     kept: finalCodes.filter((c) => ai.has(c)),
     added: finalCodes.filter((c) => !ai.has(c)),
     removed: aiCodes.filter((c) => !fin.has(c)),
+    ...(meta?.promptVersion ? { promptVersion: meta.promptVersion } : {}),
+    ...(meta?.model ? { model: meta.model } : {}),
   };
 }
 

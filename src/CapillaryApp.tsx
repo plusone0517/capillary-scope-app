@@ -450,7 +450,7 @@ function findingsToPayload(
     flagLoss: f.flags.loss,
     flagRamified: f.flags.ramified,
     patterns: f.patterns as CreateArgs["patterns"],
-    patternReview: f.aiPatterns ? patternReviewOf(f.aiPatterns, f.patterns) : undefined,
+    patternReview: f.aiPatterns ? patternReviewOf(f.aiPatterns, f.patterns, f.aiMeta) : undefined,
     changeVsPrev: f.changeVsPrev
       ? (f.changeVsPrev as NonNullable<CreateArgs["changeVsPrev"]>)
       : undefined,

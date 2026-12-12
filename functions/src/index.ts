@@ -220,30 +220,105 @@ interface AiPatternCandidate {
   location: { x: number; y: number } | null;
 }
 
+type ImageQuality = "good" | "partial" | "poor";
+
 interface AnalyzeImageResult {
   /** APIキーが設定済みかどうか。false のとき candidates は空。 */
   configured: boolean;
   candidates: AiPatternCandidate[];
+  /** 画像の写り。poor のときは形を選ばない（candidates は空）。 */
+  quality?: ImageQuality;
+  /** 写りが good でないときの、短い理由。 */
+  qualityNote?: string;
+  /** 形を選ぶ前に、画像で具体的に見えたこと（最大5件）。 */
+  observations?: string[];
   /** 解析に使ったモデル（研究用の表示・記録用）。 */
   model?: string;
+  /** 解析の指示の版（CAPILLARY_PROMPT_VERSION）。 */
+  promptVersion?: string;
 }
+
+/**
+ * 血管の28種の解析の指示（2026-12-12、ユーザーの指示「プロンプトの見直しと解析精度を改善」）。
+ * 版を変えたら CAPILLARY_PROMPT_VERSION を上げる（AIの結果と一緒に patternReview に残り、
+ * スタッフがどれだけ直したかを版ごとに比べられる。管理の画面の「AIの当たり具合」）。
+ *
+ * 前の版（版の記録なし、〜2026-12-12）からの変更と、その理由：
+ * 1. 写りの確認を先にする。ぼけ・反射・ループが写っていない画像では形を選ばない。
+ *    文献でも「評価できるか」の判断がいちばん割れる（CLAUDE.md「論文にもとづく開発方針」）。
+ * 2. 形を選ぶ前に、見えたことを書かせる（並び・形・太さ・出血・空白・色）。
+ *    見る順は EULAR の微小循環研究グループの標準（本数・太さ・形・出血）にそろえた。
+ *    形の3分類だけでも専門家どうしの一致は κ＝0.47 だが、
+ *    「巨大があるか・本数が極端に少ないか」の2つの手順だけで分ける Fast Track では κ＝0.94〜0.96
+ *    （Smith ほか 2020、Autoimmun Rev。本文で確かめた）。見る手順を決めると一致が上がる。
+ * 3. ヘアピン・蛇行・1〜2回の交差は「通常の形」（EULAR の合意）。数本に出るだけで病名つきの形を選ばない。
+ * 4. 太さの数値（20µm・50µm）は使わせない。このスコープでは2本の脚が重なって写り、
+ *    外側の幅しか見えないため（CLAUDE.md）。巨大は同じ画像の他のループとの比べで見る。
+ * 5. 似た形の見分け方を書いた（同じ「太い」「枝分かれ」「にじみ」の形が複数あるため）。
+ * 6. 確からしさの決め方を決めた（何本のループで見えたか）。
+ */
+const CAPILLARY_PROMPT_VERSION = "capillary-2026-12-12a";
+
+const CAPILLARY_ANALYSIS_SYSTEM = [
+  "あなたは爪郭毛細血管（爪の生え際の毛細血管）の拡大画像の観察を補助するアシスタントです。",
+  "国際的な観察の標準（EULAR の微小循環研究グループの合意）の見方で、画像に写っている事実を先に確かめ、それから決められたパターン一覧の中で最も近い形を選びます。",
+  "診断や病名の断定は行いません。見えないものを推測で補わず、迷うときは選ばないほうを取ります。",
+].join("\n");
+
+/** 似た形どうしの見分け方（プロンプト用）。28種の形の特徴（patterns.ts）から書いた。 */
+const PATTERN_DISTINCTIONS = [
+  "- 太い形：giant（1〜数本だけが、同じ画像のほかのループの数倍に、形を保ったまま均一に太い）／dilated_loop（ループ全体が均一にやや太く、幅がそろっている）／vessel_hardening（太くなり、くねりも出ている）／congestion（太く暗い色で、密集している）／sugar_excess（広がった血管が視野のあちこちに多い）／lipid_excess（横に広がって開いた形）。太さはこの画像のほかのループと比べて判断し、µm の数値は使わない。",
+  "- うねる形：tortuous（大きくうねるが、1本のループの形は保っている。健康な人にも出る）／corkscrew（短い間隔で細かくらせん状に巻く）／autoimmune_lupus（縦に長く伸びたうえで強く蛇行）／deformity（ねじれて、ループの形そのものが崩れている）。",
+  "- 枝分かれ：branching_neo（1本のループの途中から枝が出る）／tissue_proliferation（枝分かれが重なって木の枝の茂みのようになる）／glomerular（短い茎の先に糸玉のような塊）。",
+  "- にじみ・点：hemorrhage（ループの先端付近に、茶色〜黒っぽい点や帽子のような塊）／hormone_imbalance（血管の輪郭から赤い色がにじみ出て見える）／inflammation（ループが広がり、周囲全体がぼんやりにじむ）。",
+  "- 少ない・薄い：capillary_loss（並びの途中でループが抜けて空白がある）／renal_decline（細くまばらで色も薄い）／anemia（本数は保たれ、ループが淡く細い）／allergy_prone（先端だけが点のように見え、脚がほとんど見えない）。",
+  "- 低い・短い：liver_decline（短く低い弧）／comma（短く「、」のように曲がったフック状が並ぶ）／microcirculation_onset（先端に近い上部だけが細くなる）。",
+  "- 並び：disarray（高さ・向き・間隔がばらばら）／cardiac_decline（横向きに走る血管がある）／crossing（隣のループと X 字に交わる。1〜2回の交差は通常の範囲）／elongated（太さは普通で縦に長い）。",
+].join("\n");
 
 function buildAnalysisPrompt(): string {
   const list = PATTERN_SUMMARIES.map(
     (p) => `- ${p.code}（${p.name}）: ${p.feature}`,
   ).join("\n");
   return [
-    "次は爪郭毛細血管の観察パターンの一覧です（コード（名前）: 形の特徴）。",
+    "【パターン一覧】（コード（名前）: 形の特徴）",
     list,
     "",
-    "添付した爪郭毛細血管の撮影画像を見て、この一覧の中で画像に最も近い形の候補を最大4件まで挙げてください。",
-    "候補がない場合は、無理に選ばず空にしてください。",
-    "各候補には、確からしさ（high / medium / low のいずれか）と、そう見える理由（画像のどこがどう見えるか）を付けてください。",
-    "各候補には、その特徴が最もよく見える画像内の代表点の位置を location として付けてください。location は {\"x\": 数値, \"y\": 数値} の形で、x は画像の左端を0・右端を100、y は上端を0・下端を100とするパーセントです。位置を特定できない候補では location を null にしてください。",
-    "これは診断ではありません。病名の断定や、疾患がある・ないの判断はしないでください。「最も近い形」の候補提示だけを行ってください。",
-    '出力は次の形式の JSON のみとしてください: {"candidates": [{"code": "コード", "confidence": "high", "reason": "理由", "location": {"x": 50, "y": 30}}]}',
+    "【似た形の見分け方】",
+    PATTERN_DISTINCTIONS,
+    "",
+    "【手順】次の順に、1つずつ確かめてください。",
+    "1. 写りを確かめる。quality を次から1つ選びます。",
+    "   - good：ピントが合い、爪のきわに並ぶループの先端が3本以上、形が分かるほどはっきり写っている。",
+    "   - partial：一部がぼけている・反射や気泡がかかっている・写っているループが少ないが、形が分かるループがある。",
+    "   - poor：全体がぼけている、反射で見えない、ループが写っていない、爪郭の画像ではない。poor のときは候補を選ばず candidates を空にします。",
+    "   good 以外のときは、qualityNote に理由を短く書きます。",
+    "2. 見えたことを書く（observations、最大5件、各1文）。次の順に、画像で実際に見えたことだけを書きます。",
+    "   ① 爪のきわの一列目に、形が分かるループがおよそ何本見えるか。並びは整っているか。",
+    "   ② ループの形：ヘアピン（逆U字）・蛇行・1〜2回の交差は通常の形です。それ以外の形（枝分かれ、らせん、糸玉、崩れた形）が何本くらいあるか。",
+    "   ③ 太さ：ほかのループと比べて目立って太いループがあるか、何本か。",
+    "   ④ 出血（先端付近の茶色〜黒っぽい点や塊）、ループが抜けた空白があるか。",
+    "   ⑤ 色の濃さ・薄さ、周りのにじみ。",
+    "3. 候補を選ぶ（最大4件）。",
+    "   - 手順2で書いた見え方に、パターンの特徴がはっきり当てはまるものだけを選びます。似た形が複数あるときは、見分け方に沿って最も当てはまる1つにします。",
+    "   - ループの大半がヘアピン・蛇行・1〜2回の交差で、太さ・並びがそろい、出血・空白が無いときは normal を選びます。このとき、数本に出る蛇行や交差だけを理由に、ほかの形を足さないでください。",
+    "   - 確からしさ：high＝3本以上のループ、または視野全体ではっきり見える。medium＝1〜2本のループではっきり見える。low＝見えるが、写りや大きさのため確かではない。",
+    "   - 当てはまるものが無いときは、無理に選ばず空にしてください。",
+    "   - 各候補には、そう見える理由（画像のどこがどう見えるか）と、その特徴が最もよく見える代表点 location を付けます。location は {\"x\": 数値, \"y\": 数値} で、x は画像の左端を0・右端を100、y は上端を0・下端を100とするパーセントです。位置を特定できないときは null にします。",
+    "   - 並びは確からしさの高い順にします。",
+    "",
+    "これは診断ではありません。病名の断定や、疾患がある・ないの判断はしないでください。",
+    '出力は次の形式の JSON のみとしてください: {"quality": "good", "qualityNote": "", "observations": ["見えたこと"], "candidates": [{"code": "コード", "confidence": "high", "reason": "理由", "location": {"x": 50, "y": 30}}]}',
   ].join("\n");
 }
+
+/** AI応答の quality を読む。読めないときは good として扱う（前の版の応答と同じ扱い）。 */
+function parseQuality(raw: unknown): ImageQuality {
+  return raw === "partial" || raw === "poor" ? raw : "good";
+}
+
+const MAX_OBSERVATIONS = 5;
+const MAX_OBSERVATION_LENGTH = 200;
 
 /**
  * AI応答の location を検証する。{x, y} ともに有限の数値のときだけ採用し、
@@ -300,8 +375,7 @@ export const analyzeImagePatterns = onCall<
     const { route, own, pro } = resolved;
     const model = route.model;
     const ai = await callAi(route, {
-      system:
-        "あなたは爪郭毛細血管の観察を補助するアシスタントです。診断や病名の断定は行わず、決められたパターン一覧の中から「最も近い形」の候補を提示するだけです。",
+      system: CAPILLARY_ANALYSIS_SYSTEM,
       text: buildAnalysisPrompt(),
       images: [{ mimeType, base64: imageBase64 }],
     });
@@ -316,10 +390,20 @@ export const analyzeImagePatterns = onCall<
     } catch {
       throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
     }
-    const rawCandidates = (parsed as { candidates?: unknown }).candidates;
+    const body = parsed as { candidates?: unknown; quality?: unknown; qualityNote?: unknown; observations?: unknown };
+    const rawCandidates = body.candidates;
     if (!Array.isArray(rawCandidates)) {
       throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
     }
+    const quality = parseQuality(body.quality);
+    const qualityNote =
+      quality !== "good" && typeof body.qualityNote === "string" ? body.qualityNote.slice(0, MAX_REASON_LENGTH) : "";
+    const observations = Array.isArray(body.observations)
+      ? body.observations
+          .filter((o): o is string => typeof o === "string" && o.trim().length > 0)
+          .slice(0, MAX_OBSERVATIONS)
+          .map((o) => o.slice(0, MAX_OBSERVATION_LENGTH))
+      : [];
 
     // 28種の正規コードと照合し、不正なコード・重複は捨てる。
     const candidates: AiPatternCandidate[] = [];
@@ -349,7 +433,16 @@ export const analyzeImagePatterns = onCall<
     }
 
     await markProSuccess(pro);
-    return { configured: true, candidates, model };
+    return {
+      configured: true,
+      // 写りが悪い画像では、AIが候補を返しても使わない（指示では空にさせている）。
+      candidates: quality === "poor" ? [] : candidates,
+      quality,
+      ...(qualityNote ? { qualityNote } : {}),
+      observations,
+      model,
+      promptVersion: CAPILLARY_PROMPT_VERSION,
+    };
   },
 );
 

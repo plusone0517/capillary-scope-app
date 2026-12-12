@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CustomerLedger } from "./CustomerLedger";
 import { AuditLogPanel } from "./AuditLogPanel";
+import { AiAgreementPanel } from "./AiAgreementPanel";
 import { AiSettingsPanel } from "./AiSettings";
 import { CreditPanel } from "./ProMode";
 import { assignableRoles, getAccess, ROLE_LABEL, setAccess } from "./access";
@@ -594,7 +595,7 @@ function Unassigned({ salons }: { salons: SalonRecord[] }) {
   );
 }
 
-type ManageTab = "customers" | "ai" | "credit" | "staff" | "salons" | "logs";
+type ManageTab = "customers" | "ai" | "agreement" | "credit" | "staff" | "salons" | "logs";
 
 export function ManageScreen({
   onOpenCustomer,
@@ -620,6 +621,7 @@ export function ManageScreen({
   const tabs: { id: ManageTab; label: string }[] = [
     { id: "customers", label: "お客様台帳" },
     ...(canStaff ? [{ id: "ai" as const, label: "AIの設定" }] : []),
+    ...(canStaff ? [{ id: "agreement" as const, label: "AIの当たり具合" }] : []),
     { id: "credit", label: "クレジット" },
     ...(canStaff ? [{ id: "staff" as const, label: "スタッフ" }] : []),
     ...(admin ? [{ id: "salons" as const, label: "サロン" }] : []),
@@ -658,6 +660,7 @@ export function ManageScreen({
         </div>
       )}
       {tab === "logs" && canStaff && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
+      {tab === "agreement" && canStaff && <AiAgreementPanel />}
       {tab === "credit" && <CreditPanel salons={salons.data?.salons ?? []} />}
       {tab === "ai" && canStaff && salons.data && <AiSettingsPanel salons={salons.data.salons} />}
       {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}

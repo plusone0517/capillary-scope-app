@@ -1,2 +1,2 @@
 functions
-2026-12-12 同じ会員の取り込みの取り直しは同じ記録を返す（consumeClaimForRoots）
+2026-12-12 血管のAI解析の指示を新しい版にする（analyzeImagePatterns、capillary-2026-12-12a）
