@@ -376,7 +376,12 @@ export const consumeClaimForRoots = onRequest({ region: REGION }, async (req, re
       return { already: false, sameMember: true };
     });
     if (result.already) {
-      res.status(409).json({ error: result.sameMember ? "already-imported" : "used-by-other" });
+      // 同じ会員の2回目（ルーツマイル側の保存が途中で失敗したときの取り直し）は、同じ記録を返す。
+      if (result.sameMember) {
+        res.status(200).json({ record: importRecordOf(shared, token as string), again: true });
+        return;
+      }
+      res.status(409).json({ error: "used-by-other" });
       return;
     }
     await db.collection("auditLogs").add({

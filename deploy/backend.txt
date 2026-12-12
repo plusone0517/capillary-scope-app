@@ -1,2 +1,2 @@
 functions
-2026-12-12 QRで開くレポート（openSharedReport）とルーツマイル取り込み口（consumeClaimForRoots）を追加
+2026-12-12 同じ会員の取り込みの取り直しは同じ記録を返す（consumeClaimForRoots）
