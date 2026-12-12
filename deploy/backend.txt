@@ -1,2 +1,2 @@
 functions
-2026-12-02 高機能の文章：撮り方のことは書かない
+2026-12-12 QRで開くレポート（openSharedReport）とルーツマイル取り込み口（consumeClaimForRoots）を追加
