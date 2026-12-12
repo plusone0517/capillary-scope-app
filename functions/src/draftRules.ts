@@ -7,7 +7,7 @@
  * ここに足すときは、正しい文を誤って拾わないか src/draftRules.test.ts で確かめること。
  * 版を上げるときは DRAFT_RULES_VERSION を上げる。
  */
-export const DRAFT_RULES_VERSION = "draft-rules-2026-12-12a";
+export const DRAFT_RULES_VERSION = "draft-rules-2026-12-12b";
 
 interface Rule {
   /** 画面に出す呼び方。 */
@@ -24,7 +24,8 @@ const COMMON: Rule[] = [
   { label: "良くなる", re: /(良く|よく)な(る|り|れ|っ)/ },
   { label: "血行・巡りが良くなる", re: /(血行|血流|巡り|めぐり|流れ)(を促|をうなが|を良く|をよく|が良く|がよく|を整)/ },
   { label: "原因の言い切り", re: /原因(は|です|で(す|あ))/ },
-  { label: "診断", re: /診断/ },
+  // 「健康診断の数値で確かめる」は、臓器の名前がつく形で書かせている文なので数えない。
+  { label: "診断", re: /(?<!健康)診断/ },
   { label: "病気の判断", re: /(病気|疾患)(が(あ|な|疑)|の(疑|可能性|サイン|兆候|前触れ))/ },
 ];
 

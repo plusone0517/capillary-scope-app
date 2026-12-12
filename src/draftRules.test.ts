@@ -11,6 +11,7 @@ describe("findBannedPhrases", () => {
     expect(findBannedPhrases(["原因はストレスです。"], "capillary")).toEqual(["原因の言い切り"]);
     expect(findBannedPhrases(["病気の可能性があります。"], "capillary")).toEqual(["病気の判断"]);
     expect(findBannedPhrases(["すぐに治ります。"], "capillary")).toEqual(["治る"]);
+    expect(findBannedPhrases(["医療機関で診断を受けましょう。"], "capillary")).toEqual(["診断"]);
   });
 
   it("ふつうのレポートの文は拾わない", () => {
@@ -21,6 +22,7 @@ describe("findBannedPhrases", () => {
       "夜は湯船につかり、体を冷やさないようにしましょう。次回も同じ指で比べます。",
       "Tゾーンでは毛穴がやや目立ち、ほおは乾燥のサインが少し見られました。",
       "続くときは皮膚科で相談できます。",
+      "健康診断の数値でも確かめておきましょう。",
     ];
     expect(findBannedPhrases(ok, "site")).toEqual([]);
   });
