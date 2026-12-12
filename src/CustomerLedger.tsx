@@ -107,12 +107,6 @@ export function CustomerLedger({
         </button>
       </form>
 
-      {!listing && (
-        <p className="rounded-[var(--radius)] bg-[var(--paper)] p-4 text-base leading-relaxed text-[var(--dim)]">
-          お客様と一緒に画面を見ることがあるため、開いただけでは名前を出していません。探すか「全員を表示する」を押してください。
-        </p>
-      )}
-
       {listing && (
         <>
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="絞り込みと並べ替え">

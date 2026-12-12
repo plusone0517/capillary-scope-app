@@ -193,9 +193,6 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
       </form>
       {save.error && <Alert>{describeFirebaseError(save.error)}</Alert>}
       {trial.error && <Alert>{describeFirebaseError(trial.error)}</Alert>}
-      <p className="text-sm text-[var(--dim)]">
-        「クレジットを試す」を押したサロンだけ、カード決済の準備が無くてもクレジットの仕組みが動きます（1,000円分のダミーが入り、解析すると引かれ、チャージはお金を動かさずに足されます）。自分で試すときは、スタッフのタブで自分の行をそのサロンにしてください。AIの費用は本当にかかります。
-      </p>
     </section>
   );
 }
@@ -275,9 +272,7 @@ function StaffSection({
     <section aria-label="スタッフ" className={`${card} flex flex-col gap-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">スタッフ</h2>
       {admin && !access.salonId && (
-        <p className="text-base leading-relaxed text-[var(--dim)]">
-          あなた（管理者）が新しく登録するお客様は、あなたの行で選んだサロンに入ります。サロンを選んでいないあいだは、どのサロンにも入りません。
-        </p>
+        <p className="text-base text-[var(--dim)]">新しく登録するお客様のサロン：未選択</p>
       )}
       <ul className="flex flex-col gap-2">
         {staff.map((s) => (
@@ -452,9 +447,6 @@ function StaffSection({
             </>
           )}
         </div>
-        <p className="text-base text-[var(--dim)]">
-          登録すると、ご本人あてに「パスワードを決めるメール」が届きます。パスワードは、ご本人が決めます。
-        </p>
         <div>
           <button
             type="submit"
@@ -517,10 +509,6 @@ function Unassigned({ salons }: { salons: SalonRecord[] }) {
       <h2 className="text-xl font-bold text-[var(--heading)]">
         サロンに入っていない記録
       </h2>
-      <p className="text-base leading-relaxed text-[var(--text)]">
-        サロンを分ける前に作った記録は、どのサロンにも入っていません。管理者だけが見られます。
-        サロンのスタッフにも見せるには、どれか1つのサロンに入れてください。
-      </p>
       {count.isLoading && (
         <p className="text-base text-[var(--dim)]">数えています…</p>
       )}
@@ -630,15 +618,11 @@ export function ManageScreen({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="text-xl font-bold text-[var(--heading)]">管理</h1>
         <p data-testid="manage-role" className="text-base text-[var(--dim)]">
-          あなたの役割：{ROLE_LABEL[access.role]}
-          {admin
-            ? "（すべてのサロンの記録を見られます）"
-            : mine
-              ? `／${mine.name}`
-              : ""}
+          {ROLE_LABEL[access.role]}
+          {!admin && mine ? `／${mine.name}` : ""}
         </p>
       </div>
       {tabs.length > 1 && (

@@ -106,7 +106,7 @@ export function ReportDeliveryBox({
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-bold text-[var(--heading)]">お渡しの記録</h2>
         <span className="text-base text-[var(--dim)]" data-testid="delivery-status">
-          {mine.length === 0 ? "このレポートは、まだお渡しの記録がありません。" : `${mine.length}回お渡し済み`}
+          {mine.length === 0 ? "未記録" : `${mine.length}回お渡し済み`}
         </span>
         {!open && (
           <button type="button" className={`${primary} ml-auto`} onClick={() => setOpen(true)}>
@@ -124,7 +124,7 @@ export function ReportDeliveryBox({
           }}
         >
           {printed && (
-            <p className="text-base font-bold text-[var(--heading)]">印刷しました。お客様にお渡ししたら、記録を残してください。</p>
+            <p className="text-base font-bold text-[var(--heading)]">印刷しました</p>
           )}
           <fieldset className="flex flex-wrap gap-2">
             <legend className="mb-1 text-base text-[var(--dim)]">お渡しの方法</legend>

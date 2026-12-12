@@ -110,9 +110,6 @@ export function AuditLogPanel({ onOpenCustomer }: { onOpenCustomer: (id: string)
           </button>
         )}
       </div>
-      <p className="text-base leading-relaxed text-[var(--dim)]">
-        だれが・いつ・何をしたか（ログイン、お客様の画面やレポートを開いた、登録・変更・削除など）の記録です。あとから書き換えたり消したりはできません。
-      </p>
 
       {!shown ? (
         <button type="button" className={`${buttonOn} self-start`} onClick={() => setShown(true)}>

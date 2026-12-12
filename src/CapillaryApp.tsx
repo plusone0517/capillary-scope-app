@@ -1157,7 +1157,7 @@ function ReportScreen({
           </button>
         ) : (
           <span className="ml-auto flex flex-wrap items-center gap-3">
-            <span className="rounded-full bg-[var(--accent)] px-4 py-2 text-base font-bold text-white">
+            <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-sm font-bold text-white">
               確定済み
             </span>
             <button
