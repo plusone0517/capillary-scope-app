@@ -204,7 +204,7 @@ export function DeliveryHistory({
   const remove = useRemoveDelivery(customerId);
   const last = deliveries[0];
   return (
-    <section aria-label="レポートのお渡し" data-testid="delivery-history" className={`${card} flex flex-col gap-3 p-5`}>
+    <section aria-label="レポートのお渡し" data-testid="delivery-history" className={`${card} flex flex-col gap-2 p-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">レポートのお渡し（{deliveries.length}件）</h2>
       {deliveries.length === 0 ? (
         <p className="text-base text-[var(--dim)]">

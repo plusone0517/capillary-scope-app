@@ -75,12 +75,12 @@ export function ReportStep({
   const cell: React.CSSProperties = { padding: "6px 10px", borderBottom: "1px solid var(--border)", textAlign: "left" };
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
       <div className="no-print flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => printReport("large")}
-          className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white"
+          className="min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-4 text-base font-bold text-white"
         >
           印刷する
         </button>

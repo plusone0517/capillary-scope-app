@@ -1151,7 +1151,7 @@ function ReportScreen({
             type="button"
             disabled={finalize.isPending}
             onClick={() => finalize.mutate()}
-            className="ml-auto min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white disabled:opacity-40"
+            className="ml-auto min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white disabled:opacity-40"
           >
             {finalize.isPending ? "確定しています…" : "レポートを確定する"}
           </button>
@@ -1163,7 +1163,7 @@ function ReportScreen({
             <button
               type="button"
               onClick={() => printReport("large")}
-              className="min-h-12 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white"
+              className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white"
             >
               印刷する
             </button>
@@ -1235,7 +1235,7 @@ function ReportScreen({
             <button
               type="button"
               onClick={() => setConfirmDelete(false)}
-              className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+              className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
             >
               やめる
             </button>

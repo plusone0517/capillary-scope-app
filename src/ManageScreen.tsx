@@ -64,7 +64,7 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
     },
   });
   return (
-    <section aria-label="サロン" className={`${card} flex flex-col gap-4`}>
+    <section aria-label="サロン" className={`${card} flex flex-col gap-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">サロン</h2>
       {salons.length === 0 && (
         <p className="text-base text-[var(--dim)]">
@@ -269,7 +269,7 @@ function StaffSection({
     s.uid !== selfUid() && (admin || s.role === "staff");
 
   return (
-    <section aria-label="スタッフ" className={`${card} flex flex-col gap-4`}>
+    <section aria-label="スタッフ" className={`${card} flex flex-col gap-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">スタッフ</h2>
       {admin && !access.salonId && (
         <p className="text-base text-[var(--dim)]">新しく登録するお客様のサロン：未選択</p>
@@ -619,7 +619,7 @@ export function ManageScreen({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="text-2xl font-bold text-[var(--heading)]">管理</h1>
+        <h1 className="text-xl font-bold text-[var(--heading)]">管理</h1>
         <p data-testid="manage-role" className="text-base text-[var(--dim)]">
           {ROLE_LABEL[access.role]}
           {!admin && mine ? `／${mine.name}` : ""}

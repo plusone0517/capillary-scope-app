@@ -63,9 +63,9 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
   });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-[var(--heading)]">お客様</h1>
+        <h1 className="text-xl font-bold text-[var(--heading)]">お客様</h1>
         {!registering && (
           <button type="button" className={primaryButton} onClick={() => setRegistering(true)}>
             お客様を登録する
@@ -74,8 +74,8 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
       </div>
 
       {registering && (
-        <section aria-label="お客様の登録" className={`${cardClass} p-5`}>
-          <h2 className="mb-4 text-xl font-bold text-[var(--text)]">新しいお客様の登録</h2>
+        <section aria-label="お客様の登録" className={`${cardClass} p-3`}>
+          <h2 className="mb-2 text-lg font-bold text-[var(--text)]">新しいお客様の登録</h2>
           {isSharedElsewhere(create.error) && (
             <div className="mb-4">
               <ShareCustomerBox
@@ -123,7 +123,7 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
       </form>
 
       {!listing && (
-        <div className={`${cardClass} flex flex-col gap-3 p-5`}>
+        <div className={`${cardClass} flex flex-col gap-2 p-3`}>
           <p className="text-lg leading-relaxed text-[var(--text)]">
             会員番号・お名前・ふりがなで検索すると、該当する方だけを表示します。
           </p>
@@ -139,7 +139,7 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
       {listing && list.isLoading && <LoadingState label="お客様を読み込み中…" />}
       {listing && list.error && <ErrorState message={describeFirebaseError(list.error)} />}
       {listing && list.data && list.data.customers.length === 0 && (
-        <p className={`${cardClass} p-5 text-lg text-[var(--dim)]`}>
+        <p className={`${cardClass} p-3 text-lg text-[var(--dim)]`}>
           {search ? "該当するお客様が見つかりません。" : "まだお客様が登録されていません。"}
         </p>
       )}
@@ -356,16 +356,16 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
     setPicked((cur) => (cur.includes(oid) ? cur.filter((x) => x !== oid) : cur.length < 2 ? [...cur, oid] : cur));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-3">
         <button type="button" className={secondaryButton} onClick={() => go({ kind: "customers" })}>
           お客様の一覧に戻る
         </button>
       </div>
 
-      <section aria-label="基本情報" className={`${cardClass} flex flex-col gap-4 p-5`}>
+      <section aria-label="基本情報" className={`${cardClass} flex flex-col gap-3 p-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-[var(--heading)]">{customer.displayName} 様</h1>
+          <h1 className="text-xl font-bold text-[var(--heading)]">{customer.displayName} 様</h1>
           {!editing && (
             <button type="button" className={secondaryButton} onClick={() => setEditing(true)}>
               基本情報を編集
@@ -443,7 +443,7 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
           </div>
         )}
         {observations.length === 0 ? (
-          <p className={`${cardClass} p-5 text-lg text-[var(--dim)]`}>まだ観察の記録がありません。</p>
+          <p className={`${cardClass} p-3 text-lg text-[var(--dim)]`}>まだ観察の記録がありません。</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {observations.map((obs) => (
@@ -486,7 +486,7 @@ function VisitSummaryCard({ customerId, observations }: { customerId: string; ob
       ]
     : [["来店回数", "まだ記録がありません"]];
   return (
-    <section aria-label="来店のまとめ" data-testid="visit-summary" className={`${cardClass} flex flex-col gap-3 p-5`}>
+    <section aria-label="来店のまとめ" data-testid="visit-summary" className={`${cardClass} flex flex-col gap-2 p-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">来店のまとめ</h2>
       <dl className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
         {items.map(([label, value]) => (
@@ -516,7 +516,7 @@ function CustomerMemos({ customerId, memos }: { customerId: string; memos: Custo
     onSuccess: refresh,
   });
   return (
-    <section aria-label="メモ" data-testid="customer-memos" className={`${cardClass} flex flex-col gap-3 p-5`}>
+    <section aria-label="メモ" data-testid="customer-memos" className={`${cardClass} flex flex-col gap-2 p-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">メモ（{memos.length}件）</h2>
       <form
         className="flex flex-col gap-2"

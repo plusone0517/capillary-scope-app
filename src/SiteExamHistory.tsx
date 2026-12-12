@@ -54,7 +54,7 @@ export function SiteExamHistory({ customerId, subjectName }: { customerId: strin
               data-testid="site-exam-row"
               aria-expanded={openId === exam.id}
               onClick={() => setOpenId(openId === exam.id ? null : exam.id)}
-              className="flex min-h-14 w-full items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-lg text-[var(--text)]"
+              className="flex min-h-12 w-full items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-lg text-[var(--text)]"
             >
               <span className="font-bold text-[var(--heading)]">{TARGET_LABEL[exam.target]}</span>
               <span>{formatDateTime(exam.observedAt)}</span>
