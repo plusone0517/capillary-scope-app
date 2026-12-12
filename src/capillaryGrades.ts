@@ -21,6 +21,7 @@
 //   A：8.0以上／B：7.0〜7.9／C：6.0〜6.9／D：5.0〜5.9／E：3.1〜4.9／F：3.0以下
 
 import { shapeGuideByCode } from "./reportGuide";
+import { capillaryPatternByCode } from "./patterns";
 import { scoreLetter } from "./examItems";
 
 export const CAPILLARY_GRADE_VERSION = "cap-grade-2026-12-12a";
@@ -57,7 +58,14 @@ export function shapeGrade(patterns: string[], flagCount: number): CapillaryGrad
   );
   const score =
     watch.length === 0 ? (known.every((c) => c === "normal") ? 6 : 5) : watch.length === 1 ? 4 : watch.length === 2 ? 3 : 2;
-  return { score, detail: SHAPE_GRADE_TEXT[scoreLetter(score)]! };
+  // 健康な方にも多い形があるのに C〜E のときは、数に入れていないことを添える（見られた形の数と合わないように見えるため。
+  // 2026-12-12、本物のAIの試験で「3つの形なのに2種」と読める文が出た）。
+  const common = known.filter((code) => (COMMON_HEALTHY_SHAPES as readonly string[]).includes(code));
+  const note =
+    watch.length > 0 && common.length > 0
+      ? `（${common.map((c) => capillaryPatternByCode[c]?.name ?? c).join("・")}は健康な方にも多い形のため数えていません）`
+      : "";
+  return { score, detail: SHAPE_GRADE_TEXT[scoreLetter(score)]! + note };
 }
 
 /** 本数の区切り（下限。上から順に見る）。 */

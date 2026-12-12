@@ -60,3 +60,12 @@ describe("capillaryGradeLines（AIに渡す評価と区切り）", () => {
     expect(capillaryGradeLines([], 1, null)[0]).toMatch(/^形の整い F/);
   });
 });
+
+describe("健康な方にも多い形の添え書き", () => {
+  it("C〜E のとき、数えていない形の名前を添える", () => {
+    expect(shapeGrade(["tortuous", "sugar_excess", "liver_decline"], 0).detail).toBe(
+      "継続して見たい形が2種（蛇行は健康な方にも多い形のため数えていません）",
+    );
+    expect(shapeGrade(["tortuous", "crossing"], 0).detail).toBe("健康な方にも多い形だけ");
+  });
+});
