@@ -1120,9 +1120,11 @@ export const api: typeof RealApi = {
   async draftReportText(args) {
     await wait(700);
     const fx = aiFixture<R<"draftReportText">>("draftReportText", args);
-    if (fx) return fx;
+    if (fx) return { ...fx, flagged: fx.flagged ?? [] };
     return {
       configured: true,
+      // sessionStorage に preview-ai-flagged を入れると、使わない言い方が残った形で返す（画面の確かめ用）。
+      flagged: sessionStorage.getItem("preview-ai-flagged") ? ["改善"] : [],
       summary: "今回の観察では、左手・薬指の毛細血管を確認しました。まっすぐなヘアピン型がそろって並んでいます。",
       advice: "体を冷やさないようにし、同じ条件で次回も観察していきましょう。",
     };
@@ -1165,9 +1167,10 @@ export const api: typeof RealApi = {
   async draftSiteReport(args) {
     await wait(700);
     const fx = aiFixture<R<"draftSiteReport">>("draftSiteReport", args, args.target);
-    if (fx) return fx;
+    if (fx) return { ...fx, flagged: fx.flagged ?? [] };
     return {
       configured: true,
+      flagged: sessionStorage.getItem("preview-ai-flagged") ? ["老化"] : [],
       summary: `今回は${args.sites.map((s) => s.name).join("・")}を見ました。額と鼻は毛穴が開きぎみで、皮脂が多めの傾向です。ほおは溝が浅く、表面に細かい皮むけがあり、乾燥に傾いています。場所によって様子が違うので、お手入れも場所ごとに変えるのがよさそうです。`,
       advice: [
         "額と鼻は、朝と夜にぬるま湯でやさしく洗い、こすらないようにしてみましょう。",

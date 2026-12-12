@@ -42,6 +42,7 @@ import { PATTERN_SUMMARIES, PATTERN_CODE_SET } from "./patterns";
 import { markProSuccess, stripeSecretKey } from "./credits";
 import { aiFailure, aiKeyEncryptionKey, callAi } from "./aiProviders";
 import { resolveAiRoute } from "./salonAi";
+import { DRAFT_RULES_VERSION, findBannedPhrases, rewriteInstruction } from "./draftRules";
 import { buildSuperCapillaryPrompt, buildSuperSitePrompt, SUPER_CAPILLARY_SYSTEM, SUPER_SITE_SYSTEM } from "./superPrompts";
 export { createCreditCheckout, getCreditConfig, refundProExam, setSalonCreditTrial, startProExam, stripeWebhook } from "./credits";
 export { getSalonAi, listSalonAiModels, removeSalonAiKey, saveSalonAi } from "./salonAi";
@@ -939,6 +940,8 @@ interface DraftSiteReportResult {
   summary: string;
   /** お手入れの提案（2〜3件）。 */
   advice: string[];
+  /** 書き直しても残った、使わない言い方（スタッフが直す）。 */
+  flagged?: string[];
 }
 
 const cleanList = (raw: unknown, max: number, len: number): string[] =>
@@ -951,7 +954,7 @@ const cleanList = (raw: unknown, max: number, len: number): string[] =>
  * （画面の編集できる欄に入り、スタッフが確かめてからレポートに載る）。
  */
 export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteReportResult>>(
-  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 240 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
     const target = request.data?.target;
@@ -1022,25 +1025,55 @@ export const draftSiteReport = onCall<DraftSiteReportRequest, Promise<DraftSiteR
             "あなたは、肌と頭皮の観察結果を、お客様に分かりやすく伝える担当者です。結果にもとづいて具体的に書き、診断や効能の断定はしません。",
           text: prompt,
         };
-    const ai = await callAi(route, { ...siteCall, maxTokens: 6000 });
+    const siteFull = { ...siteCall, maxTokens: 6000 };
+    const ai = await callAi(route, siteFull);
     if (!ai.ok) {
       console.warn("draftSiteReport failed", route.provider, route.model, ai.status, ai.detail);
       throw aiFailure(route, ai, own);
     }
-    let parsed: { summary?: unknown; advice?: unknown };
-    try {
-      parsed = JSON.parse(ai.content);
-    } catch {
-      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
-    }
-    await markProSuccess(pro);
-    return {
-      configured: true,
-      summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, high ? MAX_SUPER_DRAFT_LENGTH : MAX_DRAFT_LENGTH) : "",
-      advice: cleanList(parsed.advice, high ? 5 : 3, high ? 400 : 300),
+    const parseSite = (content: string): { summary: string; advice: string[] } | null => {
+      try {
+        const parsed = JSON.parse(content) as { summary?: unknown; advice?: unknown };
+        return {
+          summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, high ? MAX_SUPER_DRAFT_LENGTH : MAX_DRAFT_LENGTH) : "",
+          advice: cleanList(parsed.advice, high ? 5 : 3, high ? 400 : 300),
+        };
+      } catch {
+        return null;
+      }
     };
+    const first = parseSite(ai.content);
+    if (!first) throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
+    const { value, flagged } = await draftWithRules(route, siteFull, first, parseSite, (v) => [v.summary, ...v.advice], "site");
+    await markProSuccess(pro);
+    return { configured: true, summary: value.summary, advice: value.advice, flagged };
   },
 );
+
+/**
+ * 下書きを書かせて、使わない言い方（draftRules.ts）が入っていたら、その文だけ1回書き直させる。
+ * 書き直しが失敗・読めないときは、最初の下書きを使う。残った言い方は flagged で画面に返す（スタッフが直す）。
+ */
+async function draftWithRules<T>(
+  route: Parameters<typeof callAi>[0],
+  call: { system: string; text: string; maxTokens: number },
+  first: T,
+  parse: (content: string) => T | null,
+  texts: (value: T) => string[],
+  kind: "capillary" | "site",
+): Promise<{ value: T; flagged: string[] }> {
+  const hits = findBannedPhrases(texts(first), kind);
+  if (hits.length === 0) return { value: first, flagged: [] };
+  const again = await callAi(route, { ...call, text: call.text + rewriteInstruction(JSON.stringify(first), hits) });
+  const fixed = again.ok ? parse(again.content) : null;
+  if (!fixed) {
+    console.warn("draft rewrite failed", route.provider, route.model);
+    return { value: first, flagged: hits };
+  }
+  const left = findBannedPhrases(texts(fixed), kind);
+  console.info("draft rewritten", { hits, left, rules: DRAFT_RULES_VERSION });
+  return { value: fixed, flagged: left };
+}
 
 /* ================= AIによるレポート文の下書き（試作） ================= */
 
@@ -1102,6 +1135,10 @@ interface DraftReportResult {
   summary: string;
   /** アドバイスの下書き。 */
   advice: string;
+  /** 書き直しても残った、使わない言い方（スタッフが直す）。 */
+  flagged?: string[];
+  /** 標準の指示の版（高機能は "super"）。 */
+  promptVersion?: string;
 }
 
 /** 文字列入力を検証して切り詰める。文字列でなければ空文字。 */
@@ -1115,6 +1152,12 @@ function labelOrNull(raw: unknown): string | null {
   return t ? t : null;
 }
 
+/**
+ * 標準（推奨）のレポート文の指示の版。変えたら上げる（2026-12-12a：28種の旧い説明（原因・症状・未病）を渡すのをやめ、
+ * レポートと同じ説明（目安・見え方・この一覧での見方・研究で分かっていること・生活のヒント）を渡す。結論から書く順を決めた）。
+ */
+const DRAFT_PROMPT_VERSION = "draft-2026-12-12a";
+
 function buildDraftPrompt(input: {
   fingerLabel: string;
   densityPerMm: number | null;
@@ -1126,54 +1169,51 @@ function buildDraftPrompt(input: {
   compareNotes?: string[];
 }): string {
   const lines: string[] = [];
-  lines.push("次は、爪郭毛細血管の観察で記録された所見です。");
-  lines.push(`観察した指：${input.fingerLabel || "記録なし"}`);
+  const compare = input.compareNotes ?? [];
+  lines.push("次は、爪の生え際（爪郭）の毛細血管の観察で記録された結果です。");
+  if (input.fingerLabel) lines.push(`観察した指：${input.fingerLabel}`);
+  if (input.densityPerMm != null) lines.push(`本数：1mmあたり${input.densityPerMm}本`);
+  if (input.flowLabel) lines.push(`流れの印象：${input.flowLabel}`);
+  if (input.colorLabel) lines.push(`色の印象：${input.colorLabel}`);
   lines.push(
-    input.densityPerMm != null
-      ? `密度：1mmあたり${input.densityPerMm}本`
-      : "密度：記録なし",
+    input.changeVsPrevLabel
+      ? `前回との変化：${input.changeVsPrevLabel}`
+      : "前回との変化：初回です（前回のこと・比べられないことには、ふれないでください）。",
   );
-  lines.push(`流れの印象：${input.flowLabel ?? "記録なし"}`);
-  lines.push(`色の印象：${input.colorLabel ?? "記録なし"}`);
-  if (input.patterns.length > 0) {
-    lines.push("選択された形（パターン）とその説明：");
-    for (const p of input.patterns) {
-      lines.push(`- ${p.name}`);
-      lines.push(`  特徴：${p.feature}`);
-      lines.push(`  原因：${p.why}`);
-      lines.push(`  重なりやすい症状：${p.symptoms}`);
-      lines.push(`  未病の見方：${p.mibyo}`);
-    }
-  } else {
-    lines.push("選択された形（パターン）：なし");
+  if (compare.length > 0) {
+    lines.push("前回の画像と今回の画像を見比べて分かった違い：");
+    for (const c of compare) lines.push(`  ・${c}`);
   }
   lines.push(
     input.clinicalFlags.length > 0
-      ? `臨床フラグ：${input.clinicalFlags.join("、")}`
-      : "臨床フラグ：なし",
+      ? `医療機関で確かめたい所見：${input.clinicalFlags.join("、")}`
+      : "医療機関で確かめたい所見：なし",
   );
-  lines.push(`前回との変化：${input.changeVsPrevLabel ?? "記録なし（初回）"}`);
+  if (input.patterns.length > 0) {
+    lines.push("見られた形と、それぞれの手がかり：");
+    input.patterns.forEach((p, i) => {
+      lines.push(`${i + 1}. ${p.name}（目安：${p.level || "継続して観察"}）`);
+      lines.push(`   見え方：${p.seen || p.feature || "記録なし"}`);
+      if (p.view) lines.push(`   この一覧での見方：${p.view}`);
+      if (p.known) lines.push(`   研究で分かっていること：${p.known}`);
+      if (p.tip) lines.push(`   生活のヒント：${p.tip}`);
+    });
+  } else {
+    lines.push("見られた形：記録なし");
+  }
   lines.push("");
+  lines.push("この結果をもとに、レポートに載せる「所見のまとめ」と「アドバイス」の下書きを作ってください。");
   lines.push(
-    "この所見をもとに、レポートに載せる「所見のまとめ」と「アドバイス」の下書きを作ってください。",
+    "summary（所見のまとめ）：4〜6文の流れる文章。はじめの1文で結論（医療機関で確かめたい所見があれば受診をおすすめする、継続して観察の形があれば継続して観察しましょう、どちらも無ければ今の状態を保ちましょう）。次に本数と前回との変化を事実として。次に見られた形を、目安の重いものから、見え方 → この一覧での見方の順に。この一覧での見方は「〜の傾向として見る形です」と言い切らずに書きます。研究で分かっていることは、手がかりに書いてあるものだけを「研究では〜と報告されています」の形で書きます。",
   );
   lines.push(
-    "summary には、今回の観察で確認した内容（指、密度、流れと色の印象、見られた形とその読み方、前回との変化）を書いてください。",
-  );
-  lines.push(
-    "「記録なし」の項目と、初回で前回が無いことには、ふれないでください（「記録がありません」「比較できません」のような文は書かない）。",
-  );
-  lines.push(
-    "advice には、この所見をふまえて日常生活で取り組める具体的な内容（食事、運動、睡眠、冷えへの備えなど、所見と結びつくもの）を書いてください。",
+    "advice（アドバイス）：3〜4文の流れる文章。見られた形の生活のヒントを土台に、この方の結果とのつながりが強いものから、今日からできる具体的な行動を書きます。手がかりに無い食品・栄養素・健康法は持ち込みません。臓器の名前がつく形があるときは、健康診断の数値で確かめておくことを1文入れます。",
   );
   if (input.clinicalFlags.length > 0) {
-    lines.push(
-      "臨床フラグがあるため、summary か advice の中に、医療機関への受診を促す一文を必ず入れてください。",
-    );
+    lines.push("医療機関で確かめたい所見があるので、advice のはじめに、このレポートを持って医療機関に相談することを穏やかにすすめてください。");
   }
-  lines.push(
-    '出力は次の形式の JSON のみとしてください: {"summary": "所見のまとめ", "advice": "アドバイス"}',
-  );
+  lines.push("必ず守ること：「原因は〜」と言い切らない。「治る」「改善」「良くなる」「効果」「予防」のような結果を約束する言い方をしない。形の名前は正式名称のまま。入力に無い数値・研究を作らない。撮り方（ピント・明るさ・反射）のことは書かない。");
+  lines.push('出力は次の形式の JSON のみとしてください: {"summary": "所見のまとめ", "advice": "アドバイス"}');
   return lines.join("\n");
 }
 
@@ -1189,7 +1229,7 @@ export const draftReportText = onCall<
   DraftReportRequest,
   Promise<DraftReportResult>
 >(
-  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 120 },
+  { region: REGION, secrets: [openAiApiKey, stripeSecretKey, aiKeyEncryptionKey], timeoutSeconds: 240 },
   async (request) => {
     await requireActiveStaff(request.auth?.uid);
 
@@ -1265,8 +1305,7 @@ export const draftReportText = onCall<
       compareNotes: cleanList(data.compareNotes, 8, MAX_REASON_LENGTH),
     };
 
-    const ai = await callAi(
-      route,
+    const capCall =
       high
         ? { system: SUPER_CAPILLARY_SYSTEM, text: buildSuperCapillaryPrompt(draftInput), maxTokens: 6000 }
         : {
@@ -1281,29 +1320,28 @@ export const draftReportText = onCall<
             ].join("\n"),
             text: buildDraftPrompt(draftInput),
             maxTokens: 4000,
-          },
-    );
+          };
+    const ai = await callAi(route, capCall);
     if (!ai.ok) {
       console.warn("draftReportText failed", route.provider, route.model, ai.status, ai.detail);
       throw aiFailure(route, ai, own);
     }
-    const content = ai.content;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
-    }
-    const obj = parsed as { summary?: unknown; advice?: unknown };
     const max = high ? MAX_SUPER_DRAFT_LENGTH : MAX_DRAFT_LENGTH;
-    const summary = shortText(obj.summary, max).trim();
-    const advice = shortText(obj.advice, max).trim();
-    if (!summary && !advice) {
-      throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
-    }
-
+    const parseCap = (content: string): { summary: string; advice: string } | null => {
+      try {
+        const obj = JSON.parse(content) as { summary?: unknown; advice?: unknown };
+        const summary = shortText(obj.summary, max).trim();
+        const advice = shortText(obj.advice, max).trim();
+        return summary || advice ? { summary, advice } : null;
+      } catch {
+        return null;
+      }
+    };
+    const first = parseCap(ai.content);
+    if (!first) throw new HttpsError("internal", "AIの応答を読み取れませんでした。");
+    const { value, flagged } = await draftWithRules(route, capCall, first, parseCap, (v) => [v.summary, v.advice], "capillary");
     await markProSuccess(pro);
-    return { configured: true, summary, advice };
+    return { configured: true, summary: value.summary, advice: value.advice, flagged, promptVersion: high ? "super" : DRAFT_PROMPT_VERSION };
   },
 );
 

@@ -329,6 +329,9 @@ export type AnalyzeSiteImageResult = {
 /** レポートに載せるコメント（AIの下書きを、スタッフが確かめて直したもの）。 */
 export type SiteComment = { summary: string; advice: string[] };
 
+/** 文字列の配列だけを取り出す（Functions の戻り値の読み取り用）。 */
+const stringList = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+
 /** 肌・頭皮の観察（試作）の、保存するときの1か所ぶん。 */
 export type SiteExamSiteInput = {
   siteId: string;
@@ -419,6 +422,8 @@ export type DraftReportTextResult = {
   summary: string;
   /** アドバイスの下書き。 */
   advice: string;
+  /** AIに書き直させても残った、レポートで使わない言い方（スタッフが直す）。 */
+  flagged: string[];
 };
 
 export type VideoInput = {
@@ -2780,17 +2785,18 @@ export const api = {
     hasPrevious?: boolean;
     /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
     proExamId?: string | null;
-  }): Promise<{ configured: boolean } & SiteComment> {
+  }): Promise<{ configured: boolean; flagged: string[] } & SiteComment> {
     const { proExamId, ...rest } = args;
     const fn = httpsCallable<
       typeof rest & { proExamId?: string; aiTier?: "standard" | "pro" },
-      { configured: boolean; summary: string; advice: string[] }
-    >(functions, "draftSiteReport", { timeout: 120_000 });
+      { configured: boolean; summary: string; advice: string[]; flagged?: string[] }
+    >(functions, "draftSiteReport", { timeout: 240_000 });
     const res = await fn({ ...rest, ...aiTicketArgs(proExamId) });
     return {
       configured: Boolean(res.data?.configured),
       summary: typeof res.data?.summary === "string" ? res.data.summary : "",
       advice: Array.isArray(res.data?.advice) ? res.data.advice : [],
+      flagged: stringList(res.data?.flagged),
     };
   },
 
@@ -2856,7 +2862,7 @@ export const api = {
         aiTier?: "standard" | "pro";
       },
       DraftReportTextResult
-    >(functions, "draftReportText", { timeout: 120_000 });
+    >(functions, "draftReportText", { timeout: 240_000 });
     const res = await fn({
       fingerLabel: capillaryFingerLabels[args.finger] ?? args.finger,
       densityPerMm: args.densityPerMm,
@@ -2876,9 +2882,10 @@ export const api = {
             code: p.code,
             name: p.name,
             feature: p.feature,
-            why: p.why,
-            symptoms: p.symptoms,
-            mibyo: p.mibyo,
+            // 28種の旧い説明（原因・症状・未病）は、レポートの文章の指示には使わない（2026-12-12）。
+            why: "",
+            symptoms: "",
+            mibyo: "",
             ...(g
               ? {
                   level: FOLLOW_LEVEL_LABELS[g.level],
@@ -2904,6 +2911,7 @@ export const api = {
       configured: Boolean(res.data?.configured),
       summary: typeof res.data?.summary === "string" ? res.data.summary : "",
       advice: typeof res.data?.advice === "string" ? res.data.advice : "",
+      flagged: stringList(res.data?.flagged),
     };
   },
 

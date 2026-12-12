@@ -1,6 +1,7 @@
 // 所見入力フォーム（撮影の型どおりの項目）。
 // 新規作成と編集で共用する。値の保持は親コンポーネント側。
 
+import { WordingCheck } from "./WordingCheck";
 import type { AiStep } from "./credit";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
 import type { AiAnalysisMeta } from "./patternReview";
@@ -917,6 +918,7 @@ export function FindingsForm({
             onChange={(e) => set({ adviceMemo: e.target.value })}
           />
         </label>
+        <WordingCheck texts={[value.summary, value.adviceMemo]} kind="capillary" />
       </section>
 
       {trialMode && (
