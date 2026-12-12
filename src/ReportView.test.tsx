@@ -104,6 +104,7 @@ describe("レポートの標準の並び", () => {
     expect(headings()).toEqual([
       "毛細血管について",
       "今回の観察画像",
+      "今回の評価",
       "計測値と所見",
       "本数の推移",
       "前回との比較（ビフォアアフター）",
@@ -120,11 +121,36 @@ describe("レポートの標準の並び", () => {
     expect(headings()).toEqual([
       "毛細血管について",
       "今回の観察画像",
+      "今回の評価",
       "計測値と所見",
       "見られた形",
       "今回の目安",
       "撮影の条件",
     ]);
+  });
+
+  it("今回の評価：形の整いと本数を A〜F で出し、前回からの変化を添える", () => {
+    const prev = obs({ id: "o-1", observedAt: "2026-08-28T01:30:00.000Z", densityPerMm: 7.2, patterns: ["normal"] });
+    render(<ReportBody obs={obs({ densityPerMm: 6.4, patterns: ["sugar_excess"] })} prev={prev} />);
+    const chart = screen.getByTestId("capillary-grade-chart");
+    const rows = Array.from(chart.querySelectorAll('[data-testid="site-grade-row"]'));
+    expect(rows.map((r) => r.querySelector('[data-testid="site-grade-letter"]')!.textContent)).toEqual(["C", "C"]);
+    expect(rows[0]!.textContent).toContain("継続して見たい形が1種");
+    expect(rows[0]!.textContent).toContain("前回 A → 今回 C");
+    expect(rows[1]!.textContent).toContain("1mmあたり6.4本");
+    expect(rows[1]!.textContent).toContain("前回 B → 今回 C");
+    // お客様向けには、仮の区切りの注記を出さない（研究用の表示だけ）。
+    expect(chart.textContent).not.toContain("仮");
+  });
+
+  it("研究用の表示のときだけ、本数の区切りが仮のものと出す", () => {
+    render(<ReportBody obs={obs({ patterns: ["normal"] })} trialMode />);
+    expect(screen.getByTestId("capillary-grade-chart").textContent).toContain("仮のもの");
+  });
+
+  it("本数が3本/mm以下の回は、形が正常でも「今の状態を保ちましょう」にしない", () => {
+    render(<ReportBody obs={obs({ densityPerMm: 3, patterns: ["normal"] })} />);
+    expect(document.body.textContent).not.toContain("今の状態を保ちましょう");
   });
 
   it("本数は大きく出し、数えた本数・範囲・前回との差（事実だけ）を添える", () => {
