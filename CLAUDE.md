@@ -96,7 +96,10 @@
 
 ## Functions（20関数、asia-northeast1。前回との見比べ（`compareImages`）は「高機能の前回との見比べ」の節。クレジットの6つは「クレジット（前払い）と2段の料金」の節、AIの設定の4つは「サロンごとのAIのキー」の節）
 
-- `issueClaimToken` / `verifyAndConsumeClaim`: ルーツマイル側への受け渡し用 QR トークンの発行・検証（段階2で使用予定。有効期限は設計案の90日を定数化済み）。
+- `issueClaimToken`: レポートの QR トークンの発行（スタッフのみ。90日、1レポートに有効なのは1つ。サーバーにはハッシュだけ残す）。
+- `openSharedReport`（2026-12-12）: QR で開くレポート（`functions/src/sharedReport.ts`）。ログインなし、reportId とトークンが鍵。血管・肌・頭皮の両方。お客様の情報はお名前と会員番号だけ返す。`auditLogs` に `report.sharedView`。
+- `consumeClaimForRoots`（2026-12-12、HTTP の POST）: ルーツマイルのサーバーから呼ぶ取り込み口。Google の ID トークン（audience＝この関数のURL、メールが `363077003641-compute@developer.gserviceaccount.com`＝ルーツマイルの Functions）で呼び出し元を確かめ、`{reportId, token, memberId}` を受けて1回だけ使用済みにし、取り込み用の記録 `{record}` を返す。2回目は 409。**ルーツマイル側はまだ作っていない。**
+- `verifyAndConsumeClaim`: 2026-12-12 に閉じた（ログインなしで誰でも呼べて、トークンを使用済みにできたため。いつも permission-denied を返す）。
 - `analyzeImagePatterns`: 画像（base64、氏名・IDは送らない）→ 28種の候補を最大4件 `{code, confidence, reason, location{x,y}}` で返す。**2026-11-29 から、AIの判定を初めの選択として入れる**（ユーザーの指示「同じようにしたい」＝肌・頭皮と同じ「初見はAI、人は差分だけ。主観が入らないように」。その前は「AIは選んだ状態にしない」だった）。一般検査はもともと上位4件を下書きとして選んでいたので、印と記録を足した。研究用の「AIに判定させる（試作）」（以前の名前は「AIに候補を聞く」）は、候補を選択に足す（スタッフが先に選んだ形は残す）。選択中の形に「AI」（AIが選んだまま）／「追加」（スタッフが足した）の印、「AIの判定からスタッフが直した形：n件（外した・足した）」を出す（`src/PatternReviewNote.tsx`）。保存のとき `observations.patternReview`（`aiApplied`・`aiCodes`・`kept`・`added`・`removed`。`src/patternReview.ts`、テストあり）を残す。AIを使わなかった回は残さない（編集で渡さなければ、保存済みの値は消さない）。**AIが受診案内に当たる形（臨床フラグ）を選んだときは、「受診をすすめる内容になるので、画像でよく確かめてください」と出す**（一般検査）。保存はスタッフが「保存してレポートを作成」を押したときだけ（AIが勝手に保存・確定はしない）。
 - `analyzeSiteImage`: 肌・頭皮の画像（base64、氏名・IDは送らない）と対象・場所の名前 → 項目ごとの段階の候補と理由 `{item, grade, reason}`（2026-11-29 追加。**本番へのデプロイはユーザーの手作業待ち**）。
 - `draftSiteReport`: 肌・頭皮のレポートのコメント（今回の所見・お手入れの提案）の下書き。場所ごとの結果だけを受け取る（2026-11-29 追加）。
@@ -476,7 +479,7 @@ UI 刷新の課題（2026-11-28 ユーザー提示）と進める順: ①デザ�
 3. USB-C iPad（Safari）での通し実機テスト（撮影→所見→保存→確定→QR発行）。
 4. リポジトリの Private 化（ユーザー判断）。GitHub Actions の二重パスは修正済み。
 5. パターンごとのアドバイス文面（下書き→ユーザー確認。サンプル分のみ存在）。
-6. 段階2: ルーツマイル側の QR 取り込み口（未着手。段階1の実機確認後にユーザーのゴーサイン待ち）。設計は pull/claim 方式（QR には reportId＋推測不能・期限付き・1回限りトークン）。
+6. 段階2: ルーツマイル側の QR 取り込み。**このアプリ側はできた（2026-12-12）**: QR の中身はアドレス `https://medipro-capillary-scope.web.app/r/{reportId}#t={token}` で、スマホのカメラで読むとレポートが開く（`src/SharedReportPage.tsx`、`src/sharedReportUrl.ts`）。肌・頭皮の保存済みレポートも「QRコードを付ける」で印刷に載る。ルーツマイル側の受け口ができたら `src/sharedReportUrl.ts` の `ROOTS_IMPORT_URL` を入れると、レポートの上に「ROOTS MILE に記録を残す」が出る（空のあいだは出ない）。**12-11 以前に印刷した QR（文字の並び）はカメラでは開けない**。開きたいときはレポートを開いて QR を付け直す。
 7. 未決: 取り込み後の院内側原本の保管期間、非会員の来院者の扱い、ルーツ側の取り込みが会員本人前提かどうか。
 
 ## 作業上の約束（ユーザーとの合意）
