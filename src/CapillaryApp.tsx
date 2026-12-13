@@ -985,7 +985,7 @@ function SiteReportListScreen({
                   })
                 }
                 className="flex min-w-0 flex-1 items-center gap-4 p-4 text-left"
-                aria-label={`${customer.displayName} の${targetLabel}のレポートを開く`}
+                aria-label={`${customer.displayName} の${targetLabel}のレポート（${formatDateTime(exam.observedAt)}）を開く`}
               >
                 {exam.sites[0]?.imageUrl ? (
                   <img
