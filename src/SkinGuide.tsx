@@ -81,7 +81,11 @@ export function SkinFaceMap({
         const isCurrent = id === current;
         const isDone = done.includes(id);
         // 大きさと色はインラインで決める（styles.css の button の指定は Tailwind のクラスより強い）。
+        // 見える丸は今までどおり（いま撮る場所 40px・ほか 30px）。押せる範囲は
+        // 44px 以上にする決まりのため、ボタン自体は 52px／44px の透明な円にする
+        // （2026-12-13。丸そのものを大きくすると、ほおと鼻の丸が重なるため）。
         const size = isCurrent ? 40 : 30;
+        const hitSize = isCurrent ? 52 : 44;
         return (
           <button
             key={id}
@@ -95,26 +99,41 @@ export function SkinFaceMap({
               position: "absolute",
               left: `${p.x * 100}%`,
               top: `${p.y * 100}%`,
-              width: size,
-              height: size,
-              minHeight: 0,
-              minWidth: 0,
+              width: hitSize,
+              height: hitSize,
+              minHeight: 44,
+              minWidth: 44,
               padding: 0,
               transform: "translate(-50%, -50%)",
               borderRadius: "9999px",
-              border: `${isCurrent ? 3 : 2}px solid #ffffff`,
-              background: isCurrent ? "var(--accent)" : isDone ? "var(--heading)" : "rgba(255,255,255,0.92)",
-              color: isCurrent || isDone ? "#ffffff" : "var(--heading)",
-              boxShadow: isCurrent ? "0 0 0 4px rgba(29,95,168,0.35)" : "0 1px 3px rgba(11,37,69,0.35)",
-              fontSize: isCurrent ? 19 : 15,
-              fontWeight: 700,
-              lineHeight: 1,
+              border: "none",
+              background: "transparent",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            {isDone && !isCurrent ? "✓" : site.number}
+            <span
+              aria-hidden="true"
+              style={{
+                width: size,
+                height: size,
+                flexShrink: 0,
+                borderRadius: "9999px",
+                border: `${isCurrent ? 3 : 2}px solid #ffffff`,
+                background: isCurrent ? "var(--accent)" : isDone ? "var(--heading)" : "rgba(255,255,255,0.92)",
+                color: isCurrent || isDone ? "#ffffff" : "var(--heading)",
+                boxShadow: isCurrent ? "0 0 0 4px rgba(29,95,168,0.35)" : "0 1px 3px rgba(11,37,69,0.35)",
+                fontSize: isCurrent ? 19 : 15,
+                fontWeight: 700,
+                lineHeight: 1,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {isDone && !isCurrent ? "✓" : site.number}
+            </span>
           </button>
         );
       })}
