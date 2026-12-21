@@ -35,7 +35,7 @@ function formatDay(ms: number): string {
 
 const demo = import.meta.env.VITE_APP_STAGE === "dev";
 
-export function AiSettingsPanel({ salons, onRegister }: { salons: SalonRecord[]; onRegister: () => void }) {
+export function AiSettingsPanel({ salons, onRegister }: { salons: SalonRecord[]; onRegister?: () => void }) {
   const access = getAccess();
   const admin = access.role === "admin";
   const [mode, setMode] = useState<"company" | "salon" | "staff">(admin ? "company" : "salon");
@@ -70,7 +70,7 @@ export function AiSettingsPanel({ salons, onRegister }: { salons: SalonRecord[];
               <h2 className="text-xl font-bold text-[var(--heading)]">{company ? "メディプロ専用のAI設定" : `${name || "所属サロン"}のAI設定`}</h2>
               <p className="mt-1 text-base">{company ? "自社の業務で使うキーを管理します。サロンの登録は不要です。" : "この店舗の責任者がキーを管理し、所属スタッフが利用します。"}</p>
             </div>
-            {company && (demo || !salons.length) && (
+            {company && (demo || (!salons.length && onRegister)) && (
               <button type="button" className={plain} onClick={demo ? () => setMode("salon") : onRegister}>
                 {demo ? "サロン側の画面を見る" : "サロンを登録する"}
               </button>

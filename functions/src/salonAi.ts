@@ -261,7 +261,7 @@ export async function resolveAiRoute(args: {
   if (!pro) {
     throw new HttpsError(
       "failed-precondition",
-      "このサロンはAIのキーが登録されていません。管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録してください。",
+      "このサロンはAIのキーが登録されていません。サロンの責任者は「自店設定」からキーを登録できます。",
     );
   }
   return { route: mediproRoute(mediproKey, pro.tier === "pro", args.step), own: false, tier: pro.tier, pro };

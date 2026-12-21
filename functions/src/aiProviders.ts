@@ -186,10 +186,10 @@ export async function callAi(route: AiRoute, call: AiCall): Promise<AiResult> {
 export function aiFailure(route: AiRoute, r: { status: number }, own: boolean): HttpsError {
   const who = PROVIDER_LABEL[route.provider];
   if (own && (r.status === 401 || r.status === 403)) {
-    return new HttpsError("failed-precondition", `${who}のキーが使えませんでした。管理 › AIの設定 で、キーを確かめてください。`);
+    return new HttpsError("failed-precondition", `${who}のキーが使えませんでした。管理者またはサロンの責任者が登録したキーを確認してください。`);
   }
   if (own && r.status === 404) {
-    return new HttpsError("failed-precondition", `${who}に「${route.model}」というモデルが見つかりませんでした。管理 › AIの設定 で、モデルを選び直してください。`);
+    return new HttpsError("failed-precondition", `${who}に「${route.model}」というモデルが見つかりませんでした。管理者またはサロンの責任者にモデルの変更を依頼してください。`);
   }
   if (r.status === 429) {
     return new HttpsError("resource-exhausted", `${who}の利用の上限に達しました。時間をおくか、${who}の管理画面で支払いと上限を確かめてください。`);

@@ -27,6 +27,7 @@
 // - 受け取りトークンはサーバーにハッシュしか残らないため、発行した
 //   その端末の sessionStorage にだけ保持し、QR の再表示に使う。
 
+import { capillaryGradeLines } from "./capillaryGrades";
 import type { PatternReview } from "./patternReview";
 import type { SiteAgreementInput } from "./aiAgreement";
 import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
@@ -2788,6 +2789,8 @@ export const api = {
     compareNotes?: string[];
     /** 前回の記録があるか。 */
     hasPrevious?: boolean;
+    /** 評価した項目の、A〜F の見方（src/gradeBasis.ts）。「項目：見方」の形。 */
+    basis?: string[];
     /** この検査の引換券（標準／高精度）。高精度なら上位のAIとくわしい指示で書く。 */
     proExamId?: string | null;
   }): Promise<{ configured: boolean; flagged: string[] } & SiteComment> {
@@ -2863,6 +2866,7 @@ export const api = {
         clinicalFlags: string[];
         changeVsPrevLabel: string | null;
         compareNotes?: string[];
+        grades?: string[];
         proExamId?: string;
         aiTier?: "standard" | "pro";
       },
@@ -2910,6 +2914,8 @@ export const api = {
           ? (capillaryChangeLabels[args.changeVsPrev] ?? args.changeVsPrev)
           : null,
       ...(args.compareNotes && args.compareNotes.length > 0 ? { compareNotes: args.compareNotes } : {}),
+      // 今回の評価（A〜F）と区切り。文章の中で、評価の文字とその理由を書かせる。
+      grades: capillaryGradeLines(args.patterns, flagLabels.length, args.densityPerMm),
       ...aiTicketArgs(args.proExamId),
     });
     return {

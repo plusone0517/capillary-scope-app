@@ -332,7 +332,7 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
             ? "AIは、責任者がキーを登録すると使えます。"
             : exam.waiting ? "自社用の接続先を確認できるまで、この画面での管理者のAI利用を停止しています。"
             : getAccess().role === "admin" ? "管理の「自社AI設定」でキーを登録してください。"
-            : "管理の「自店AI設定」でキーを登録してください。"}
+            : "自店設定の「自店AI設定」でキーを登録してください。"}
         </p>
       </div>
     );
@@ -498,7 +498,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
       <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
         {noSalon ? (
           <p className="text-base text-[var(--dim)]">
-            このアカウントはサロンに入っていないので、残高がありません。自分でチャージ・高精度の解析をするときは、スタッフのタブで自分の行のサロンを選んでください。
+            このアカウントには所属サロンの残高がありません。自社のAIは「自社AI設定」で確認できます。
           </p>
         ) : (
           <>

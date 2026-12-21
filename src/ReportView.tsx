@@ -42,6 +42,10 @@ import {
 } from "./reportGuide";
 import { LogoMark } from "./Logo";
 import { AiCompareBlock } from "./AiCompare";
+import { CapillaryGradeChart } from "./CapillaryGradeChart";
+import { GradeBasis } from "./GradeBasis";
+import { CAPILLARY_GRADE_BASIS } from "./gradeBasis";
+import { densityGrade, shapeGrade } from "./capillaryGrades";
 import {
 colorLabel,
 conditionSummaryText,
@@ -417,6 +421,22 @@ export function ReportBody({
               <p className="r-small mt-1">長さ：約{obs.video.durationSec.toFixed(0)}秒</p>
             )}
           </div>
+        )}
+
+        {(shapeGrade(obs.patterns, flags.length).score !== null || densityGrade(obs.densityPerMm).score !== null) && (
+          <>
+            <h2 className="r-sec">今回の評価</h2>
+            <CapillaryGradeChart
+              now={{ patterns: obs.patterns, flagCount: flags.length, density: obs.densityPerMm }}
+              previous={
+                prev
+                  ? { patterns: prev.patterns, flagCount: activeFlags(prev).length, density: prev.densityPerMm }
+                  : null
+              }
+              trialMode={trialMode}
+            />
+            <GradeBasis lines={CAPILLARY_GRADE_BASIS} />
+          </>
         )}
 
         <h2 className="r-sec">計測値と所見</h2>

@@ -1,0 +1,68 @@
+name: AI draft test
+
+# レポートの文章の下書きを、本物のAIで試す（2026-12-12）。架空の入力だけを使う（functions/scripts/aitest-cases.json）。
+# 動かし方：deploy/aitest.txt を書き換えて main に push する（1行目＝試すケース。all か C1,S1 のように）。
+# キーは Secret Manager の OPENAI_API_KEY から読み、ログには出さない。結果はログと成果物（aitest-results）に出る。
+# 1回の費用の目安：数十円（推奨と高機能で6通りずつ）。
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - deploy/aitest.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ai-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/775174442635/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: github-deployer@medipro-capillary-scope.iam.gserviceaccount.com
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Build Functions
+        working-directory: functions
+        run: npm ci && npm run build
+
+      - name: Run AI test
+        working-directory: functions
+        run: |
+          KEY="$(gcloud secrets versions access latest --secret OPENAI_API_KEY --project medipro-capillary-scope)"
+          echo "::add-mask::$KEY"
+          ONLY="$(head -n 1 ../deploy/aitest.txt | tr -d '[:space:]')"
+          if [ "$ONLY" = "all" ]; then ONLY=""; fi
+          if [ -n "$ONLY" ] && ! printf '%s\n' "$ONLY" | grep -Eq '^[A-Z][0-9](,[A-Z][0-9])*$'; then echo "ケースの指定が正しくありません"; exit 1; fi
+          OPENAI_API_KEY="$KEY" AITEST_ONLY="$ONLY" node scripts/aiTest.mjs
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aitest-results
+          path: functions/aitest-results.json
+          if-no-files-found: ignore

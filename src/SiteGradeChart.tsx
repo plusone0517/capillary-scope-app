@@ -95,55 +95,83 @@ export function SiteGradeChart({
           </text>
         </svg>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {now.map((a, i) => {
-            const prev = hasBefore ? (before![i] ?? null) : null;
-            const letter = a.score === null ? "―" : scoreLetter(a.score);
-            const filled = a.score === null ? 0 : Math.round(a.score);
-            const prevLetter = prev === null ? null : scoreLetter(prev);
-            return (
-              <div key={a.item.id} data-testid="site-grade-row" data-item={a.item.id} className="r-nobreak" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span
-                  data-testid="site-grade-letter"
-                  style={{
-                    flex: "none",
-                    width: "2.2em",
-                    height: "2.2em",
-                    borderRadius: 8,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 700,
-                    fontSize: "1.25em",
-                    color: a.score === null ? "var(--dim)" : "#ffffff",
-                    background: a.score === null ? "var(--border)" : "var(--accent)",
-                  }}
-                >
-                  {letter}
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
-                    <span style={{ fontWeight: 700, color: "var(--heading)" }}>{a.item.label}</span>
-                    {a.score !== null && prevLetter && (
-                      <span data-testid="site-grade-change" style={{ color: "var(--dim)", fontSize: "0.9em" }}>
-                        {prevLetter === letter ? "前回と同じ" : `前回 ${prevLetter} → 今回 ${letter}`}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", gap: 3, marginTop: 5 }} aria-hidden="true">
-                    {[1, 2, 3, 4, 5, 6].map((s) => (
-                      <span key={s} style={{ flex: 1, height: 9, borderRadius: 2, background: s <= filled ? "var(--accent)" : "var(--border)" }} />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {now.map((a, i) => (
+            <GradeRow
+              key={a.item.id}
+              id={a.item.id}
+              label={a.item.label}
+              score={a.score}
+              prevScore={hasBefore ? (before![i] ?? null) : null}
+            />
+          ))}
         </div>
       </div>
       <p className="r-src" style={{ marginTop: 6 }}>
         A〜F の6段階です（A がいちばん上）。{siteIds.length > 1 ? "2か所以上で評価した項目は、その平均を出しています。" : ""}
         {hasBefore ? "青い線が今回、点線が前回です（同じ場所どうしで比べています）。" : ""}
       </p>
+    </div>
+  );
+}
+
+/** 評価の1行（文字・6目盛りのバー・前回からの変化）。血管のレポートでも使う。 */
+export function GradeRow({
+  id,
+  label,
+  score,
+  prevScore,
+  detail,
+}: {
+  id: string;
+  label: string;
+  score: number | null;
+  prevScore: number | null;
+  /** 項目名の下に添える言葉（血管の「1mmあたり6.4本」など）。 */
+  detail?: string;
+}) {
+  const letter = score === null ? "―" : scoreLetter(score);
+  const filled = score === null ? 0 : Math.round(score);
+  const prevLetter = prevScore === null ? null : scoreLetter(prevScore);
+  return (
+    <div data-testid="site-grade-row" data-item={id} className="r-nobreak" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <span
+        data-testid="site-grade-letter"
+        style={{
+          flex: "none",
+          width: "2.2em",
+          height: "2.2em",
+          borderRadius: 8,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontWeight: 700,
+          fontSize: "1.25em",
+          color: score === null ? "var(--dim)" : "#ffffff",
+          background: score === null ? "var(--border)" : "var(--accent)",
+        }}
+      >
+        {letter}
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+          <span style={{ fontWeight: 700, color: "var(--heading)" }}>{label}</span>
+          {score !== null && prevLetter && (
+            <span data-testid="site-grade-change" style={{ color: "var(--dim)", fontSize: "0.9em" }}>
+              {prevLetter === letter ? "前回と同じ" : `前回 ${prevLetter} → 今回 ${letter}`}
+            </span>
+          )}
+        </div>
+        {detail && (
+          <div data-testid="grade-detail" style={{ color: "var(--dim)", fontSize: "0.9em" }}>
+            {detail}
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 3, marginTop: 5 }} aria-hidden="true">
+          {[1, 2, 3, 4, 5, 6].map((s) => (
+            <span key={s} style={{ flex: 1, height: 9, borderRadius: 2, background: s <= filled ? "var(--accent)" : "var(--border)" }} />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

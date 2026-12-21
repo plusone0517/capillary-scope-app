@@ -357,6 +357,8 @@ export function buildReportGuide(input: ReportGuideInput): ReportGuide {
     if (LEVEL_RANK[l] > LEVEL_RANK[level]) level = l;
   }
   if (input.flagLabels.length > 0) level = "consult";
+  // 本数が3本/mm以下（評価F）のときは、形が正常でも「今の状態を保ちましょう」にしない（2026-12-12）。
+  if (level === "keep" && input.density != null && Math.round(input.density * 10) / 10 <= 3) level = "watch";
 
   const parts: string[] = [];
   if (level === "consult") {

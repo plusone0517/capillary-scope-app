@@ -33,7 +33,7 @@ function Gate() {
         </main>
       );
     case "ready":
-      return <HomePage />;
+      return <HomePage key={JSON.stringify([authState.user.uid, authState.staff.role, authState.staff.salonId])} />;
   }
 }
 

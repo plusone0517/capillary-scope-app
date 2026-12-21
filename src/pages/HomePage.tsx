@@ -4,9 +4,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CapillaryApp } from "../CapillaryApp";
 
-const queryClient = new QueryClient();
+import { useState } from "react";
 
 export function HomePage() {
+  const [queryClient] = useState(() => new QueryClient());
   return (
     <div className="app-shell">
       <QueryClientProvider client={queryClient}>

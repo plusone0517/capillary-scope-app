@@ -29,5 +29,6 @@ jobs:
       - name: Verify staff screens with fake data
         run: |
           npm ci
-          VITE_APP_STAGE=dev npm test -- src/AiSettings.test.tsx
-          VITE_APP_STAGE=test npm test -- src/AiSettings.test.tsx
+          VITE_APP_STAGE=dev npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx
+          VITE_APP_STAGE=production npm run build
+          VITE_APP_STAGE=production npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx

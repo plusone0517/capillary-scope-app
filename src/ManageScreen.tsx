@@ -584,35 +584,82 @@ function Unassigned({ salons }: { salons: SalonRecord[] }) {
 
 type ManageTab = "customers" | "ai" | "agreement" | "credit" | "staff" | "salons" | "logs";
 
-export function ManageScreen({
-  onOpenCustomer,
-  onRegisterCustomer,
-}: {
+/** 自店設定は管理者画面から独立させ、所属店の情報だけを取得する。 */
+export function SalonSettingsScreen() {
+  const access = getAccess();
+  if (access.role !== "manager") return null;
+  if (!access.salonId) return <Alert>所属サロンが設定されていません。メディプロにお問い合わせください。</Alert>;
+  return <ShopSettings key={access.salonId} salonId={access.salonId} />;
+}
+
+function ShopSettings({ salonId }: { salonId: string }) {
+  const tabs = [
+    { id: "ai", label: "自店AI設定" },
+    { id: "staff", label: "自店スタッフ" },
+    { id: "credit", label: "クレジット" },
+  ] as const;
+  const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("ai");
+  const salon = useQuery({
+    queryKey: ["salons", "shop", salonId],
+    queryFn: async () => (await api.listSalons()).salons.find(s => s.id === salonId && s.active) ?? null,
+  });
+  const staff = useQuery({
+    queryKey: ["staff", "shop", salonId],
+    queryFn: async () => (await api.listStaff()).staff.filter(s => s.salonId === salonId && s.role !== "admin"),
+    enabled: tab === "staff" && Boolean(salon.data),
+  });
+  if (salon.error) return <Alert>{describeFirebaseError(salon.error)}</Alert>;
+  if (salon.isPending) return <p role="status">店舗情報を確認しています…</p>;
+  if (!salon.data) return <Alert>所属サロンを確認できません。メディプロにお問い合わせください。</Alert>;
+  const mine = [salon.data];
+  return (
+    <section aria-label="自店設定" className="flex flex-col gap-3">
+      <h1 className="text-xl font-bold text-[var(--heading)]">自店設定　{salon.data.name}</h1>
+      <div className="nav-group flex-wrap" role="tablist" aria-label="自店の設定項目">
+        {tabs.map(t => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id}
+            data-on={tab === t.id} data-tone="navy" className="nav-btn" onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "ai" && <AiSettingsPanel salons={mine} />}
+      {tab === "staff" && (staff.error ? <Alert>{describeFirebaseError(staff.error)}</Alert>
+        : staff.data ? <StaffSection salons={mine} staff={staff.data} /> : <p role="status">読み込み中…</p>)}
+      {tab === "credit" && <CreditPanel salons={mine} />}
+    </section>
+  );
+}
+
+type AdminProps = {
   onOpenCustomer: (customerId: string) => void;
   onRegisterCustomer: () => void;
-}) {
+};
+
+export function ManageScreen(props: AdminProps) {
+  if (getAccess().role !== "admin") return null;
+  return <AdminSettings {...props} />;
+}
+
+function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
   const access = getAccess();
-  const admin = access.role === "admin";
-  const canStaff = access.role === "admin" || access.role === "manager";
   const [tab, setTab] = useState<ManageTab>("customers");
   const salons = useQuery({
-    queryKey: ["salons"],
+    queryKey: ["salons", "admin"],
     queryFn: () => api.listSalons(),
   });
   const staff = useQuery({
-    queryKey: ["staff"],
+    queryKey: ["staff", "admin"],
     queryFn: () => api.listStaff(),
-    enabled: canStaff,
   });
-  const mine = salons.data?.salons.find((s) => s.id === access.salonId);
   const tabs: { id: ManageTab; label: string }[] = [
     { id: "customers", label: "お客様台帳" },
-    ...(canStaff ? [{ id: "ai" as const, label: admin ? "自社AI設定" : "自店AI設定" }] : []),
-    ...(canStaff ? [{ id: "agreement" as const, label: "AIの当たり具合" }] : []),
+    { id: "ai" as const, label: "自社AI設定" },
+    { id: "agreement" as const, label: "AIの当たり具合" },
     { id: "credit", label: "クレジット" },
-    ...(canStaff ? [{ id: "staff" as const, label: "スタッフ" }] : []),
-    ...(admin ? [{ id: "salons" as const, label: "サロン" }] : []),
-    ...(canStaff ? [{ id: "logs" as const, label: "操作ログ" }] : []),
+    { id: "staff" as const, label: "スタッフ" },
+    { id: "salons" as const, label: "サロン" },
+    { id: "logs" as const, label: "操作ログ" },
   ];
 
   return (
@@ -621,7 +668,6 @@ export function ManageScreen({
         <h1 className="text-xl font-bold text-[var(--heading)]">管理</h1>
         <p data-testid="manage-role" className="text-base text-[var(--dim)]">
           {ROLE_LABEL[access.role]}
-          {!admin && mine ? `／${mine.name}` : ""}
         </p>
       </div>
       {tabs.length > 1 && (
@@ -642,10 +688,10 @@ export function ManageScreen({
           ))}
         </div>
       )}
-      {tab === "logs" && canStaff && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
-      {tab === "agreement" && canStaff && <AiAgreementPanel />}
+      {tab === "logs" && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
+      {tab === "agreement" && <AiAgreementPanel />}
       {tab === "credit" && <CreditPanel salons={salons.data?.salons ?? []} />}
-      {tab === "ai" && canStaff && <AiSettingsPanel salons={salons.data?.salons ?? []} onRegister={() => setTab("salons")} />}
+      {tab === "ai" && <AiSettingsPanel salons={salons.data?.salons ?? []} onRegister={() => setTab("salons")} />}
       {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}
       {(salons.error || staff.error) && (tab === "staff" || tab === "salons") && (
         <Alert>{describeFirebaseError(salons.error ?? staff.error)}</Alert>
@@ -653,7 +699,7 @@ export function ManageScreen({
       {tab === "staff" && salons.data && staff.data && (
         <StaffSection salons={salons.data.salons} staff={staff.data.staff} />
       )}
-      {tab === "salons" && admin && salons.data && (
+      {tab === "salons" && salons.data && (
         <>
           <Salons salons={salons.data.salons} />
           <Unassigned salons={salons.data.salons} />

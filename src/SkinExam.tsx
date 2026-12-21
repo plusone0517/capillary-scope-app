@@ -10,7 +10,8 @@ import { WordingCheck } from "./WordingCheck";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, describeFirebaseError, type AnalyzeSiteImageResult, type StoredAiCompare } from "./api";
-import { NOT_EVALUABLE, aiGradesOf, reviewOf } from "./examItems";
+import { NOT_EVALUABLE, aiGradesOf, gradeScore, reviewOf } from "./examItems";
+import { SCALP_GRADE_BASIS, SKIN_GRADE_BASIS } from "./gradeBasis";
 import { compareSites } from "./siteCompare";
 import { gradeLabel } from "./siteReportGuide";
 import {
@@ -202,6 +203,15 @@ export function SiteExamScreen({
         changes,
         compareNotes,
         hasPrevious: Boolean(prev),
+        basis: (kind === "skin" ? SKIN_GRADE_BASIS : SCALP_GRADE_BASIS)
+          .filter((b) =>
+            items.some(
+              (item) =>
+                item.label === b.item &&
+                shown.some((site) => gradeScore(item, grades[site.id]?.[item.id]) !== null),
+            ),
+          )
+          .map((b) => `${b.item}：${b.text}`),
         sites: shown.map((site) => {
           const result = aiResults[shots[site.id]!.previewUrl];
           return {
