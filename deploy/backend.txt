@@ -1,4 +1,5 @@
-functions
+functions:getSalonAi,functions:saveSalonAi,functions:listSalonAiModels,functions:removeSalonAiKey,functions:getCreditConfig,functions:startProExam,functions:analyzeImagePatterns,functions:analyzeSiteImage,functions:draftReportText,functions:draftSiteReport,functions:compareImages
+2026-12-21 メディプロの管理権限とサロンの自店設定を分離。会社の既存キーを維持し、別店舗のキーの自動利用を廃止。
 2026-12-12 下書きの指示 draft-2026-12-12c・site-draft-2026-12-12b（評価の文字とその理由を書かせる。評価の区切り・見方を渡す）。
 2026-12-12 推奨の血管の下書きの指示 draft-2026-12-12b（見られた形は、どれも正式名称で書く）。
 2026-12-12 下書きの指示を drafts.ts に分けた（中身は同じ）。「健康診断」を使わない言い方と数えていた不具合を直した。

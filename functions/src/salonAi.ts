@@ -16,9 +16,10 @@ import {
   PROVIDER_LABEL,
   PROVIDERS,
   type Provider,
-  readSalonAi,
+  aiOwner,
+  readOwnerAi,
+  type AiOwner,
   type SalonAiDoc,
-  usableSalonAi,
 } from "./aiProviders";
 import { type AiStep, type AiTier, type ProKind, proModel, takeProCall } from "./credits";
 
@@ -40,13 +41,21 @@ async function loadWho(uid: string | undefined): Promise<Who> {
   };
 }
 
-/** そのサロンの設定を見てよいか（管理者は全部、ほかは自分のサロンだけ）。変えてよいのは管理者と、そのサロンの責任者。 */
-function targetSalon(who: Who, requested: unknown, forWrite: boolean): string {
-  const salonId = typeof requested === "string" && requested ? requested : who.salonId;
-  if (!salonId) throw new HttpsError("failed-precondition", "サロンを選んでください。");
-  if (who.role !== "admin" && salonId !== who.salonId) throw new HttpsError("permission-denied", "ほかのサロンの設定は見られません。");
-  if (forWrite && who.role === "staff") throw new HttpsError("permission-denied", "AIの設定は、サロンの責任者か管理者が変えられます。");
-  return salonId;
+type SettingsTarget = { scope?: "company" | "salon"; salonId?: string };
+
+async function settingsOwner(who: Who, target: SettingsTarget | undefined): Promise<AiOwner> {
+  // 旧画面の管理者による店舗宛ての書き込みも拒否する。
+  if (who.role === "admin" && target?.scope === "company" && target.salonId === undefined)
+    return aiOwner(true, null);
+  if (who.role === "manager" && target?.scope !== "company" && who.salonId &&
+      target?.salonId === who.salonId && (target.scope === "salon" || target.scope === undefined))
+    return aiOwner(false, who.salonId);
+  throw new HttpsError("permission-denied", "このアカウントでは指定のAI設定を操作できません。画面を更新してください。");
+}
+
+function serverKey() {
+  const key = openAiApiKey.value()?.trim();
+  return key && key.toLowerCase() !== "none" ? key : "";
 }
 
 function isProvider(v: unknown): v is Provider {
@@ -54,7 +63,9 @@ function isProvider(v: unknown): v is Provider {
 }
 
 export type SalonAiView = {
-  salonId: string;
+  salonId: string | null;
+  scope: "company" | "salon";
+  systemDefault: boolean;
   provider: Provider | null;
   standardModel: string | null;
   proModel: string | null;
@@ -65,14 +76,16 @@ export type SalonAiView = {
   defaults: Record<Provider, { standard: string; pro: string }>;
 };
 
-function view(salonId: string, doc: SalonAiDoc | null): SalonAiView {
+function view(owner: AiOwner, doc: SalonAiDoc | null): SalonAiView {
   const keys: SalonAiView["keys"] = {};
   for (const p of PROVIDERS) {
     const k = doc?.keys?.[p];
     if (k) keys[p] = { last4: k.last4, at: k.at, byName: k.byName };
   }
   return {
-    salonId,
+    salonId: owner.id,
+    scope: owner.company ? "company" : "salon",
+    systemDefault: owner.company && !doc && Boolean(serverKey()),
     provider: doc?.provider ?? null,
     standardModel: doc?.standardModel ?? null,
     proModel: doc?.proModel ?? null,
@@ -83,18 +96,17 @@ function view(salonId: string, doc: SalonAiDoc | null): SalonAiView {
   };
 }
 
-export const getSalonAi = onCall<{ salonId?: string }, Promise<SalonAiView>>({ region: REGION }, async (request) => {
+export const getSalonAi = onCall<SettingsTarget, Promise<SalonAiView>>({ region: REGION, secrets: [openAiApiKey] }, async (request) => {
   const who = await loadWho(request.auth?.uid);
-  const salonId = targetSalon(who, request.data?.salonId, false);
-  return view(salonId, await readSalonAi(salonId));
+  const owner = await settingsOwner(who, request.data);
+  return view(owner, await readOwnerAi(owner));
 });
 
 /**
  * 会社を選ぶ・キーを登録する・モデルを選ぶ。キーを渡したときは、その会社にモデルの一覧を問い合わせて、使えるキーか確かめてから保存する。
  */
 export const saveSalonAi = onCall<
-  {
-    salonId?: string;
+  SettingsTarget & {
     provider: Provider;
     apiKey?: string;
     standardModel?: string;
@@ -104,11 +116,11 @@ export const saveSalonAi = onCall<
   Promise<{ settings: SalonAiView; models: string[] }>
 >({ region: REGION, secrets: [aiKeyEncryptionKey] }, async (request) => {
   const who = await loadWho(request.auth?.uid);
-  const salonId = targetSalon(who, request.data?.salonId, true);
+  const owner = await settingsOwner(who, request.data);
   const provider = request.data?.provider;
   if (!isProvider(provider)) throw new HttpsError("invalid-argument", "AIの会社を選んでください。");
-  const ref = getFirestore().doc(`salonAi/${salonId}`);
-  const before = (await readSalonAi(salonId)) ?? {};
+  const ref = getFirestore().doc(owner.path);
+  const before = (await readOwnerAi(owner)) ?? {};
   const update: Record<string, unknown> = { provider, updatedAt: FieldValue.serverTimestamp() };
 
   let models: string[] = [];
@@ -118,6 +130,8 @@ export const saveSalonAi = onCall<
     if (apiKey.length < 20 || apiKey.length > 300 || /\s/.test(apiKey)) {
       throw new HttpsError("invalid-argument", "キーの形が正しくありません。コピーしたキーをそのまま貼ってください。");
     }
+    if (provider === "gemini" && request.data.geminiPaid !== true)
+      throw new HttpsError("failed-precondition", "有料のプロジェクトであることを確認してください。");
     const check = await listModels(provider, apiKey);
     if (!check.ok) {
       throw new HttpsError(
@@ -131,7 +145,8 @@ export const saveSalonAi = onCall<
     storedKey = { enc: encryptKey(apiKey), last4: apiKey.slice(-4), at: Date.now(), byName: who.name };
   } else if (before.keys?.[provider]) {
     const check = await listModels(provider, decryptKey(before.keys[provider]!.enc));
-    if (check.ok) models = check.models;
+    if (!check.ok) throw new HttpsError("failed-precondition", "接続を確認できません。設定は変更していません。");
+    models = check.models;
   }
   if (!apiKey && !before.keys?.[provider]) {
     throw new HttpsError("failed-precondition", `${PROVIDER_LABEL[provider]}のキーを貼ってください。`);
@@ -147,70 +162,67 @@ export const saveSalonAi = onCall<
     throw new HttpsError("failed-precondition", "Gemini は、支払いを登録したキーだけ使えます（無料の枠では、送った画像が Google の製品の改善に使われるため）。確かめてチェックを入れてください。");
   }
 
-  await ref.set(update, { merge: true });
-  // set は「keys.openai」のような点つきの名前を、入れ子にせずそのまま項目名にするので、キーは update で入れる。
-  if (storedKey) await ref.update({ [`keys.${provider}`]: storedKey });
-  await getFirestore().collection("auditLogs").add({
+  // ネストしたキーと利用会社を同時に切り替え、監査ログと一緒に確定する。
+  if (storedKey) update.keys = { [provider]: storedKey };
+  const batch = getFirestore().batch();
+  batch.set(ref, update, { merge: true });
+  batch.set(getFirestore().collection("auditLogs").doc(), {
     actorUid: who.uid,
     actorName: who.name,
-    salonIds: [salonId],
+    salonIds: owner.company ? [] : [owner.id],
     at: FieldValue.serverTimestamp(),
     action: apiKey ? "salon.aiKey" : "salon.aiSettings",
-    targetType: "salon",
-    targetId: salonId,
+    targetType: owner.company ? "company" : "salon",
+    targetId: owner.id ?? "medipro",
     detail: `provider=${provider} standard=${String(update.standardModel)} pro=${String(update.proModel)}${apiKey ? ` key=…${apiKey.slice(-4)}` : ""}`,
   });
-  return { settings: view(salonId, await readSalonAi(salonId)), models };
+  await batch.commit();
+  return { settings: view(owner, await readOwnerAi(owner)), models };
 });
 
-export const removeSalonAiKey = onCall<{ salonId?: string; provider: Provider }, Promise<SalonAiView>>(
+export const removeSalonAiKey = onCall<SettingsTarget & { provider: Provider }, Promise<SalonAiView>>(
   { region: REGION },
   async (request) => {
     const who = await loadWho(request.auth?.uid);
-    const salonId = targetSalon(who, request.data?.salonId, true);
+    const owner = await settingsOwner(who, request.data);
     const provider = request.data?.provider;
     if (!isProvider(provider)) throw new HttpsError("invalid-argument", "AIの会社を選んでください。");
-    const ref = getFirestore().doc(`salonAi/${salonId}`);
-    await ref.set({ updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    await ref.update({ [`keys.${provider}`]: FieldValue.delete() });
-    await getFirestore().collection("auditLogs").add({
+    const ref = getFirestore().doc(owner.path);
+    const batch = getFirestore().batch();
+    batch.update(ref, { [`keys.${provider}`]: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
+    batch.set(getFirestore().collection("auditLogs").doc(), {
       actorUid: who.uid,
       actorName: who.name,
-      salonIds: [salonId],
+      salonIds: owner.company ? [] : [owner.id],
       at: FieldValue.serverTimestamp(),
       action: "salon.aiKeyRemove",
-      targetType: "salon",
-      targetId: salonId,
+      targetType: owner.company ? "company" : "salon",
+      targetId: owner.id ?? "medipro",
       detail: `provider=${provider}`,
     });
-    return view(salonId, await readSalonAi(salonId));
+    await batch.commit();
+    return view(owner, await readOwnerAi(owner));
   },
 );
 
-export const listSalonAiModels = onCall<{ salonId?: string; provider: Provider }, Promise<{ models: string[] }>>(
-  { region: REGION, secrets: [aiKeyEncryptionKey] },
+export const listSalonAiModels = onCall<SettingsTarget & { provider: Provider }, Promise<{ models: string[] }>>(
+  { region: REGION, secrets: [aiKeyEncryptionKey, openAiApiKey] },
   async (request) => {
     const who = await loadWho(request.auth?.uid);
-    const salonId = targetSalon(who, request.data?.salonId, true);
+    const owner = await settingsOwner(who, request.data);
     const provider = request.data?.provider;
     if (!isProvider(provider)) throw new HttpsError("invalid-argument", "AIの会社を選んでください。");
-    const doc = await readSalonAi(salonId);
+    const doc = await readOwnerAi(owner);
     const stored = doc?.keys?.[provider];
-    if (!stored) return { models: [] };
-    const res = await listModels(provider, decryptKey(stored.enc));
+    const key = stored ? decryptKey(stored.enc) : owner.company && !doc && provider === "openai" ? serverKey() : "";
+    if (!key) throw new HttpsError("failed-precondition", "登録済みのキーがありません。");
+    const res = await listModels(provider, key);
     if (!res.ok) throw new HttpsError("failed-precondition", `${PROVIDER_LABEL[provider]}からモデルの一覧を取れませんでした。キーを確かめてください。`);
     return { models: res.models };
   },
 );
 
-/**
- * AIを呼ぶ行き先を決める。
- * - サロンのキーがあれば、そのキー（クレジットは使わない）。tier は画面で選んだ「推奨／高機能」。
- * - 管理者（メディプロ）は、自分のサロンにキーが無ければ、メディプロのキー（OpenAI）をクレジットなしで使う。
- *   メディプロのキーも無ければ、キーを登録したサロンのキーを借りる。
- * - ほかは、メディプロのキー（OpenAI）とクレジットの引換券。引換券が無ければ使えない。
- * 戻り値が null のときは、メディプロのキーが設定されていない（configured: false を返す）。
- */
+/** 管理者は自社専用。店舗は自店のキー、または購入済みクレジットの経路だけを使う。 */
 export async function resolveAiRoute(args: {
   uid: string | undefined;
   kind: ProKind;
@@ -221,21 +233,8 @@ export async function resolveAiRoute(args: {
   const who = await loadWho(args.uid);
   const isAdmin = who.role === "admin";
   const tier: AiTier = args.tier === "pro" ? "pro" : "standard";
-  let mediproKey = "";
-  try {
-    mediproKey = openAiApiKey.value();
-  } catch {
-    mediproKey = "";
-  }
-  // 自分のサロンのキーがあれば、それを使う。
-  let usable = await usableSalonAi(who.salonId, false);
-  // 管理者（メディプロ）は、自分のサロンにキーが無ければ、メディプロのキーを使う（クレジットは使わない）。
-  if (!usable && isAdmin && mediproKey) {
-    return { route: mediproRoute(mediproKey, tier === "pro", args.step), own: false, tier, pro: null };
-  }
-  // メディプロのキーも無い管理者は、キーを登録したサロンのキーを借りる。
-  if (!usable && isAdmin) usable = await usableSalonAi(who.salonId, true);
-  const doc = usable?.doc ?? null;
+  const owner = await aiOwner(isAdmin, who.salonId);
+  const doc = await readOwnerAi(owner);
   const own = ownAiOf(doc);
   if (own && doc?.keys?.[own.provider]) {
     const apiKey = decryptKey(doc.keys[own.provider]!.enc);
@@ -252,12 +251,17 @@ export async function resolveAiRoute(args: {
   }
 
   // メディプロのキー＋クレジット。
+  const mediproKey = serverKey();
   if (!mediproKey) return null;
-  const pro = await takeProCall(args.uid, args.proExamId, args.kind, args.step);
+  if (owner.company) {
+    if (doc) return null;
+    return { route: mediproRoute(mediproKey, tier === "pro", args.step), own: false, tier, pro: null };
+  }
+  const pro = await takeProCall(args.uid, args.proExamId, owner.id, args.kind, args.step);
   if (!pro) {
     throw new HttpsError(
       "failed-precondition",
-      "このサロンはAIのキーが登録されていません。管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録してください。",
+      "このサロンはAIのキーが登録されていません。サロンの責任者は「自店設定」からキーを登録できます。",
     );
   }
   return { route: mediproRoute(mediproKey, pro.tier === "pro", args.step), own: false, tier: pro.tier, pro };

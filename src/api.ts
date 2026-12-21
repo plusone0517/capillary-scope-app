@@ -1510,11 +1510,12 @@ export type OwnAi = {
   provider: AiProvider;
   standardModel: string;
   proModel: string;
-  /** サロンに入っていない管理者が、ほかのサロンのキーを借りているとき、そのサロンの名前。 */
-  borrowedFrom?: string | null;
 };
+export type AiTarget = { scope: "company"; salonId?: never } | { scope: "salon"; salonId: string };
 export type SalonAiView = {
-  salonId: string;
+  salonId: string | null;
+  scope: "company" | "salon";
+  systemDefault: boolean;
   provider: AiProvider | null;
   standardModel: string | null;
   proModel: string | null;
@@ -1803,10 +1804,11 @@ export const api = {
     trial: boolean;
     stepPrices: Record<AiTier, Record<AiStep, number>>;
     ownAi: OwnAi | null;
+    separateAiKeys: boolean;
   }> {
     const fn = httpsCallable<
       void,
-      { live: boolean; trial?: boolean; stepPrices?: Record<AiTier, Record<AiStep, number>>; ownAi?: OwnAi | null }
+      { live: boolean; trial?: boolean; stepPrices?: Record<AiTier, Record<AiStep, number>>; ownAi?: OwnAi | null; separateAiKeys?: boolean }
     >(functions, "getCreditConfig");
     const res = await fn();
     return {
@@ -1814,18 +1816,21 @@ export const api = {
       trial: Boolean(res.data?.trial),
       stepPrices: res.data?.stepPrices ?? STEP_PRICE_YEN,
       ownAi: res.data?.ownAi ?? null,
+      separateAiKeys: res.data?.separateAiKeys === true,
     };
   },
 
   /** サロンのAIの設定（会社・キーの末尾4文字・推奨と高機能のモデル）。キーそのものは返らない。 */
-  async getSalonAi(args: { salonId?: string }): Promise<SalonAiView> {
-    const fn = httpsCallable<{ salonId?: string }, SalonAiView>(functions, "getSalonAi");
-    return (await fn(args)).data;
+  async getSalonAi(args: AiTarget): Promise<SalonAiView> {
+    const fn = httpsCallable<AiTarget, SalonAiView>(functions, "getSalonAi");
+    const { data } = await fn(args);
+    if (data.scope !== args.scope || data.salonId !== (args.salonId ?? null))
+      throw new Error("AIの設定先を確認できません。画面を更新してください。");
+    return data;
   },
 
   /** 会社を選ぶ・キーを登録する・モデルを選ぶ（管理者と、そのサロンの責任者）。キーは会社に確かめてから保存される。 */
-  async saveSalonAi(args: {
-    salonId?: string;
+  async saveSalonAi(args: AiTarget & {
     provider: AiProvider;
     apiKey?: string;
     standardModel?: string;
@@ -1838,13 +1843,13 @@ export const api = {
     return (await fn(args)).data;
   },
 
-  async removeSalonAiKey(args: { salonId?: string; provider: AiProvider }): Promise<SalonAiView> {
+  async removeSalonAiKey(args: AiTarget & { provider: AiProvider }): Promise<SalonAiView> {
     const fn = httpsCallable<typeof args, SalonAiView>(functions, "removeSalonAiKey");
     return (await fn(args)).data;
   },
 
   /** 登録したキーで使えるモデルの一覧（会社に問い合わせる）。 */
-  async listSalonAiModels(args: { salonId?: string; provider: AiProvider }): Promise<{ models: string[] }> {
+  async listSalonAiModels(args: AiTarget & { provider: AiProvider }): Promise<{ models: string[] }> {
     const fn = httpsCallable<typeof args, { models: string[] }>(functions, "listSalonAiModels", { timeout: 60_000 });
     return (await fn(args)).data;
   },

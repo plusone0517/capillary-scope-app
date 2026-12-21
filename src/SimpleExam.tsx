@@ -533,7 +533,7 @@ export function SimpleNewScreen({
           （名前→説明→メディア（上部sticky）→操作→AI→保存）に戻す。
           高さの差し引きは研究用の新しい観察（21.75rem）から、一般検査には
           ないステップ表示とその分の gap を引いたもの。 */}
-      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
+      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[352px_minmax(0,1fr)] lg:gap-4">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pr-1">
           <section aria-label="対象者" className="order-1 flex flex-col gap-2">
             <CustomerPicker value={customer} onChange={setCustomer} />
@@ -713,7 +713,7 @@ export function SimpleNewScreen({
                 {gridOpen ? "一覧を閉じる" : "28種から選ぶ"}
               </button>
               {gridOpen && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
                   {capillaryPatterns.map((pattern) => {
                     const selected = selectedPatterns.includes(pattern.code);
                     return (

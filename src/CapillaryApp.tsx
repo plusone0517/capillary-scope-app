@@ -17,7 +17,8 @@ import {
 } from "./api";
 import { logout, useAuth } from "./auth/AuthGate";
 import { patternReviewOf } from "./patternReview";
-import { ManageScreen, setSelfUid } from "./ManageScreen";
+import type { StaffRole } from "./types/models";
+import { ManageScreen, SalonSettingsScreen, setSelfUid } from "./ManageScreen";
 import {
   CaptureControls,
   CaptureIntro,
@@ -67,6 +68,7 @@ type View =
   | { kind: "list" }
   | { kind: "customers"; register?: boolean }
   | { kind: "manage" }
+  | { kind: "salonSettings" }
   | { kind: "customer"; id: string }
   | { kind: "new"; customerId?: string }
   | { kind: "report"; id: string }
@@ -223,7 +225,7 @@ function Segment<T extends string>({
  * 幅のせまい画面（1024px未満）では2段：上に対象とモード、下に主要メニュー。
  * ボタンは1つずつ独立した形（styles.css の .nav-btn）。
  */
-function AppNav({
+export function AppNav({
   view,
   go,
   mode,
@@ -231,15 +233,14 @@ function AppNav({
   target,
   onTargetChange,
   wide,
-  canManage,
+  role,
   userName,
   userEmail,
 }: {
   /** ログイン中のスタッフ（右端に出す）。 */
   userName: string;
   userEmail: string;
-  /** 管理の画面（サロン・スタッフ）を出すか。管理者と、サロンの責任者。 */
-  canManage: boolean;
+  role: StaffRole;
   view: View;
   go: (v: View) => void;
   mode: AppMode;
@@ -283,7 +284,8 @@ function AppNav({
           {item("list", "一覧", "list", view.kind === "list")}
           {item("customers", "お客様", "customers", view.kind === "customers" || view.kind === "customer")}
           {item("new", "新しい観察", "new", view.kind === "new")}
-          {canManage && item("manage", "管理", "manage", view.kind === "manage")}
+          {role === "admin" && item("manage", "管理", "manage", view.kind === "manage")}
+          {role === "manager" && item("salonSettings", "自店設定", "manage", view.kind === "salonSettings")}
         </nav>
         <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-3">
           <Segment label="モード" value={mode} options={MODE_OPTIONS} onChange={onModeChange} tone="outline" />
@@ -940,7 +942,7 @@ function NewScreen({
       {/* lg以上：左＝操作・所見フォーム（カラム内スクロール）、右＝画像画面（全面）。
           lg未満：ラッパーを display:contents にして従来どおりの縦積み
           （見出し→メディア上部固定→操作→フォーム）に戻す。 */}
-      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-13rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
+      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-13rem)] lg:min-h-[400px] lg:grid-cols-[352px_minmax(0,1fr)] lg:gap-4">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-8 lg:overflow-y-auto lg:pr-1">
           <CaptureIntro
             support={cap.support}
@@ -1780,7 +1782,7 @@ export function CapillaryApp() {
         target={target}
         onTargetChange={changeTarget}
         wide={wideView}
-        canManage={authNow.status === "ready"}
+        role={myRole}
         userName={authNow.status === "ready" ? (authNow.staff.displayName ?? "") : ""}
         userEmail={authNow.status === "ready" ? (authNow.staff.email ?? "") : ""}
       />
@@ -1809,7 +1811,8 @@ export function CapillaryApp() {
             <NewScreen go={go} customerId={view.customerId} />
           ))}
         {view.kind === "customers" && <CustomerListScreen go={go} register={view.register} />}
-        {view.kind === "manage" && (
+        {view.kind === "salonSettings" && myRole === "manager" && <SalonSettingsScreen />}
+        {view.kind === "manage" && myRole === "admin" && (
           <ManageScreen
             onOpenCustomer={(id) => go({ kind: "customer", id })}
             onRegisterCustomer={() => go({ kind: "customers", register: true })}

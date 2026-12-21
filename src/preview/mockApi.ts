@@ -152,7 +152,7 @@ const mockExams: Record<
   { price: number; kind: import("../credit").ProKind; tier: import("../credit").AiTier; step: import("../credit").AiStep }
 > = {};
 // サロンのAIの設定（確認用）。sessionStorage に持つ。キーは末尾4文字だけ覚える。
-type MockSalonAi = Omit<SalonAiView, "salonId" | "ready" | "defaults">;
+type MockSalonAi = Omit<SalonAiView, "salonId" | "ready" | "defaults" | "scope" | "systemDefault">;
 const MOCK_AI_DEFAULTS: SalonAiView["defaults"] = {
   openai: { standard: "gpt-6-luna", pro: "gpt-6.2-sol" },
   gemini: { standard: "gemini-2.5-flash", pro: "gemini-2.5-pro" },
@@ -173,9 +173,10 @@ function mockSalonAiAll(): Record<string, MockSalonAi> {
 function mockSalonAiView(salonId: string): SalonAiView {
   const d = mockSalonAiAll()[salonId] ?? { provider: null, standardModel: null, proModel: null, geminiPaid: false, keys: {} };
   const ready = Boolean(d.provider && d.keys[d.provider] && (d.provider !== "gemini" || d.geminiPaid));
-  return { salonId, ...d, ready, defaults: MOCK_AI_DEFAULTS };
+  return { salonId: salonId === "company/demo" ? null : salonId, scope: salonId === "company/demo" ? "company" : "salon", systemDefault: false, ...d, ready, defaults: MOCK_AI_DEFAULTS };
 }
 function mockOwnAi(salonId: string | null): OwnAi | null {
+  if (getAccess().role === "admin") salonId = "company/demo";
   if (salonId) {
     const v = mockSalonAiView(salonId);
     if (v.ready && v.provider)
@@ -183,20 +184,16 @@ function mockOwnAi(salonId: string | null): OwnAi | null {
         provider: v.provider,
         standardModel: v.standardModel ?? MOCK_AI_DEFAULTS[v.provider].standard,
         proModel: v.proModel ?? MOCK_AI_DEFAULTS[v.provider].pro,
-        borrowedFrom: null,
       };
-  }
-  // 本番と同じ：管理者は、自分のサロンにキーが無ければメディプロのキーで使う（確認用はメディプロのキーがある前提）。
-  if (getAccess().role === "admin") {
-    return { provider: "openai", standardModel: MOCK_AI_DEFAULTS.openai.standard, proModel: MOCK_AI_DEFAULTS.openai.pro, borrowedFrom: "メディプロ" };
   }
   return null;
 }
 function mockAiSalon(requested?: string): string {
   const access = getAccess();
-  const id = requested || access.salonId;
-  if (!id) throw new Error("サロンを選んでください。");
-  return id;
+  if (access.role === "admin" && !requested) return "company/demo";
+  if (access.role !== "manager" || !requested || requested !== access.salonId)
+    throw new Error("設定権限がありません。");
+  return requested;
 }
 
 function mockTrialSalons(): string[] {
@@ -607,6 +604,7 @@ export const api: typeof RealApi = {
       trial,
       stepPrices: STEP_PRICE_YEN,
       ownAi: mockOwnAi(salonId),
+      separateAiKeys: true,
     };
   },
   async getSalonAi(args) {

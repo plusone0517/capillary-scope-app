@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { setAccess } from "../access";
 import type { Staff } from "../types/models";
@@ -36,32 +36,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading" });
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    let stopStaff: (() => void) | undefined;
+    let session = 0;
+    const reset = () => setAccess({ role: "staff", salonId: null });
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      stopStaff?.();
+      const version = ++session;
+      reset();
       if (!user) {
         setState({ status: "signedOut" });
         return;
       }
-      try {
-        const snap = await getDoc(doc(db, "staff", user.uid));
-        if (!snap.exists()) {
-          setState({ status: "noStaffRecord", user });
-          return;
-        }
-        const staff = { uid: snap.id, ...snap.data() } as Staff;
-        if (!staff.active) {
+      setState({ status: "loading" });
+      // 端末に残った管理権限で画面を開かない。権限変更は再ログインを待たずに反映。
+      const deny = () => {
+        if (session !== version) return;
+        reset();
+        setState({ status: "noStaffRecord", user });
+      };
+      stopStaff = onSnapshot(doc(db, "staff", user.uid), { includeMetadataChanges: true }, (snap) => {
+        if (version !== session || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+        if (!snap.exists()) return deny();
+        const staff = { ...snap.data(), uid: snap.id } as Staff;
+        if (staff.active !== true) {
+          reset();
           setState({ status: "inactiveStaff", user, staff });
           return;
         }
         setAccess({ role: staff.role, salonId: staff.salonId ?? null, name: staff.displayName || user.email || "" });
         setState({ status: "ready", user, staff });
-        // ログインした直後だけ、ログインの記録を残す（画面を開き直しただけでは残さない）。
         if (takeJustLoggedIn()) void api.logAccess({ action: "auth.login", targetType: "session", targetId: user.uid });
-      } catch {
-        // staff ドキュメントを読めない場合も本体は出さない。
-        setState({ status: "noStaffRecord", user });
-      }
+      }, deny);
     });
-    return unsubscribe;
+    return () => { session++; stopStaff?.(); unsubscribe(); };
   }, []);
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
