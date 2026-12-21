@@ -32,6 +32,7 @@
 // プロジェクト固有の前提に依存させていない。
 // ────────────────────────────────────────────────────────────────
 
+import { isRecordId, sameStore, validReportOwner } from "./reportScope";
 import { initializeApp} from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue, Timestamp} from "firebase-admin/firestore";
@@ -99,30 +100,33 @@ async (request) => {
 await requireActiveStaff(request.auth?.uid);
 
 const reportId = request.data?.reportId;
-if (typeof reportId!== "string" || reportId.length === 0) {
+if (!isRecordId(reportId)) {
 throw new HttpsError("invalid-argument", "reportId が必要です。");
 }
 
 const db = getFirestore();
 const reportRef = db.doc(`reports/${reportId}`);
-const reportSnap = await reportRef.get();
-if (!reportSnap.exists) {
-throw new HttpsError("not-found", "レポートが見つかりません。");
-}
-
-// 自分のサロンのレポートだけ（管理者は全部）。
 const caller = await loadStaff(request.auth?.uid);
-if (!canSeeRecord(caller, reportSnap.data())) {
-throw new HttpsError("permission-denied", "このレポートを扱う権限がありません。");
-}
-
 const token = randomBytes(32).toString("base64url");
 const now = Timestamp.now();
 const expiresAt = Timestamp.fromMillis(
 now.toMillis() + CLAIM_TTL_DAYS * 24 * 60 * 60 * 1000,
 );
 
-const claimRef = await db.runTransaction(async (tx) => {
+const { claimRef, report } = await db.runTransaction(async (tx) => {
+const deny = () => new HttpsError("permission-denied", "このレポートのQRコードは発行できません。");
+const report = (await tx.get(reportRef)).data();
+const staff = (await tx.get(db.collection("staff").doc(caller.uid))).data();
+if (staff?.active !== true || !report || !isRecordId(report.patientId)) throw deny();
+if (staff.role !== "admin" && (
+  !["staff","manager"].includes(staff.role) || !isRecordId(staff.salonId)
+  || !sameStore(report.salonIds, [staff.salonId])
+)) throw deny();
+const patient = (await tx.get(db.collection("patients").doc(report.patientId))).data();
+const observation = report.kind !== "siteExam" && isRecordId(report.observationId)
+  ? (await tx.get(db.collection("observations").doc(report.observationId))).data() : undefined;
+if (!validReportOwner(report, patient, observation)) throw deny();
+
 // 既存の未使用クレームは失効させる（1レポートにつき有効なQRは1つだけ）。
 const existing = await tx.get(
 db.collection("claims").where("reportId", "==", reportId),
@@ -148,15 +152,15 @@ tx.update(reportRef, {
 claimId: newClaimRef.id,
 updatedAt: FieldValue.serverTimestamp(),
 });
-return newClaimRef;
+return { claimRef: newClaimRef, report };
 });
 
 await db.collection("auditLogs").add({
-...auditBase(caller, [caller.salonId, ...((reportSnap.data()?.salonIds as string[] | undefined) ?? [])]),
+...auditBase(caller, report.salonIds ?? []),
 action: "claim.issue",
 targetType: "claim",
 targetId: claimRef.id,
-patientId: reportSnap.data()?.patientId ?? null,
+patientId: report.patientId,
 detail: `reportId=${reportId}`,
 });
 
@@ -1198,7 +1202,7 @@ export const draftReportText = onCall<
 );
 
 
-/* ---------- サロンごとの分け方（スタッフの登録・サロン間の共有・移行） ---------- */
+/* ---------- サロンごとの分け方（スタッフの登録・旧記録の移行） ---------- */
 //
 // 役割: admin＝メディプロ（全サロン）、manager＝サロンの責任者、staff＝サロンのスタッフ。
 // 記録（patients / observations / reports）は、見てよいサロンの一覧 salonIds を持つ。
@@ -1269,12 +1273,6 @@ async function loadStaff(uid: string | undefined): Promise<StaffInfo> {
     salonId: typeof data.salonId === "string" && data.salonId ? data.salonId : null,
     name: typeof data.displayName === "string" ? data.displayName : typeof data.email === "string" ? data.email : "",
   };
-}
-
-function canSeeRecord(staff: StaffInfo, data: FirebaseFirestore.DocumentData | undefined): boolean {
-  if (staff.role === "admin") return true;
-  const salonIds: unknown = data?.salonIds;
-  return Boolean(staff.salonId) && Array.isArray(salonIds) && salonIds.includes(staff.salonId);
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -1384,94 +1382,11 @@ export const saveStaff = onCall<SaveStaffRequest, Promise<{ uid: string; created
   },
 );
 
-/** その顧客と、その顧客の観察・レポートすべてに、サロンを足す。 */
-async function addSalonToCustomer(patientId: string, salonId: string): Promise<number> {
-  const db = getFirestore();
-  const refs: FirebaseFirestore.DocumentReference[] = [db.doc(`patients/${patientId}`)];
-  for (const name of ["observations", "reports"]) {
-    const snap = await db.collection(name).where("patientId", "==", patientId).get();
-    for (const d of snap.docs) refs.push(d.ref);
-  }
-  for (let i = 0; i < refs.length; i += 400) {
-    const batch = db.batch();
-    for (const ref of refs.slice(i, i + 400)) {
-      batch.update(ref, { salonIds: FieldValue.arrayUnion(salonId), updatedAt: FieldValue.serverTimestamp() });
-    }
-    await batch.commit();
-  }
-  return refs.length - 1;
-}
 
-interface ShareCustomerRequest {
-  memberNumber?: string;
-  /** YYYY-MM-DD。共有するときは、登録してある生年月日と合うことを確かめる。 */
-  birthDate?: string;
-  /** true のとき、お客様の同意を得たものとして共有する。false のときは、有無を確かめるだけ。 */
-  consent?: boolean;
-}
-
-type ShareCustomerResult =
-  /** その会員番号の顧客は、どこにも登録されていない。 */
-  | { status: "none" }
-  /** すでに自分のサロンで見られる。 */
-  | { status: "mine"; customerId: string }
-  /** ほかのサロンに登録がある（中身は返さない）。 */
-  | { status: "elsewhere" }
-  /** 生年月日が合わない・登録されていないので、共有できない。 */
-  | { status: "mismatch" }
-  /** 共有した。 */
-  | { status: "shared"; customerId: string; records: number };
-
-/**
- * 同じお客様が、ほかのサロンにも登録されているときの共有（2026-11-29、ユーザー決定「サロン間で共有する」）。
- * - 会員番号だけでは共有しない。会員番号と生年月日の両方が合い、スタッフが「お客様の同意を得た」と
- *   答えたときだけ、自分のサロンを salonIds に足す（会員番号は人に伝える番号なので、それだけを鍵にしない）。
- * - 誰が・いつ・どのサロンに共有したかを、顧客の記録と監査ログに残す。
- * - 確かめるだけのとき（consent が false）は、有る・無いだけを返し、名前も記録も返さない。
- */
-export const shareCustomer = onCall<ShareCustomerRequest, Promise<ShareCustomerResult>>(
-  { region: REGION },
-  async (request) => {
-    const caller = await loadStaff(request.auth?.uid);
-    const memberNumber = typeof request.data?.memberNumber === "string" ? request.data.memberNumber.trim() : "";
-    if (!/^[A-Z0-9-]{3,32}$/.test(memberNumber)) {
-      throw new HttpsError("invalid-argument", "会員番号を確かめてください。");
-    }
-    const db = getFirestore();
-    const snap = await db.collection("patients").where("memberNumber", "==", memberNumber).limit(5).get();
-    if (snap.empty) return { status: "none" };
-    const mine = snap.docs.find((d) => canSeeRecord(caller, d.data()));
-    if (mine) return { status: "mine", customerId: mine.id };
-    if (!caller.salonId) return { status: "elsewhere" };
-    if (request.data?.consent !== true) return { status: "elsewhere" };
-
-    const birthDate = typeof request.data?.birthDate === "string" ? request.data.birthDate : "";
-    const target = snap.docs.find((d) => {
-      const stored = d.data().birthDate;
-      return typeof stored === "string" && stored !== "" && stored === birthDate;
-    });
-    if (!target) return { status: "mismatch" };
-
-    const records = await addSalonToCustomer(target.id, caller.salonId);
-    await target.ref.update({
-      shares: FieldValue.arrayUnion({
-        salonId: caller.salonId,
-        sharedBy: caller.uid,
-        sharedAt: Timestamp.now(),
-        basis: "customer_consent",
-      }),
-    });
-    await db.collection("auditLogs").add({
-      ...auditBase(caller, [caller.salonId]),
-      action: "customer.share",
-      targetType: "patient",
-      targetId: target.id,
-      patientId: target.id,
-      detail: { salonId: caller.salonId, records },
-    });
-    return { status: "shared", customerId: target.id, records };
-  },
-);
+// 古い端末からの呼び出しにも、他店での登録有無を一切返さない。
+export const shareCustomer = onCall({ region: REGION }, async () => {
+  throw new HttpsError("permission-denied", "店舗間の共有は終了しました。再読み込みして自店に登録してください。");
+});
 
 interface AssignUnassignedRequest {
   salonId?: string;
@@ -1493,18 +1408,21 @@ export const assignUnassignedToSalon = onCall<
   const dryRun = request.data?.dryRun === true;
   const salonId = typeof request.data?.salonId === "string" ? request.data.salonId : "";
   if (!dryRun) {
-    if (!salonId) throw new HttpsError("invalid-argument", "サロンを選んでください。");
+    if (!isRecordId(salonId)) throw new HttpsError("invalid-argument", "サロンを選んでください。");
     if (!(await db.doc(`salons/${salonId}`).get()).exists) {
       throw new HttpsError("not-found", "サロンが見つかりません。");
     }
   }
-  const empty = (data: FirebaseFirestore.DocumentData) => !Array.isArray(data.salonIds) || data.salonIds.length === 0;
+  const empty = (data: FirebaseFirestore.DocumentData) => data.salonIds === undefined || (Array.isArray(data.salonIds) && data.salonIds.length === 0);
   let customers = 0;
   const refs: FirebaseFirestore.DocumentReference[] = [];
+  const eligiblePatients = new Set<string>();
   for (const name of ["patients", "observations", "reports"]) {
     const snap = await db.collection(name).get();
     for (const d of snap.docs) {
-      if (!empty(d.data())) continue;
+      if (!empty(d.data()) || d.data().shares?.length) continue;
+      if (name === "patients") eligiblePatients.add(d.id);
+      else if (!eligiblePatients.has(d.data().patientId)) continue;
       refs.push(d.ref);
       if (name === "patients") customers++;
     }

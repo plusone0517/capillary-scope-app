@@ -14,6 +14,7 @@ import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { createHash, createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
+import { isRecordId, sameStore, scopedImages, validReportOwner } from "./reportScope";
 import { PATTERN_SUMMARIES } from "./patterns";
 
 const REGION = "asia-northeast1";
@@ -90,12 +91,6 @@ async function publicUrl(path: string): Promise<string> {
   }
 }
 
-function sharesSalon(a: unknown, b: unknown): boolean {
-  const left = Array.isArray(a) ? a : [];
-  const right = Array.isArray(b) ? b : [];
-  if (left.length === 0) return true; // 旧い記録（サロン分けの前）
-  return right.some((s) => left.includes(s));
-}
 
 function millisOf(v: unknown): number {
   return v instanceof Timestamp ? v.toMillis() : typeof v === "string" ? Date.parse(v) || 0 : 0;
@@ -103,10 +98,7 @@ function millisOf(v: unknown): number {
 
 type Patient = { displayName: string; memberNumber: string | null };
 
-async function loadPatient(patientId: unknown): Promise<Patient> {
-  if (typeof patientId !== "string" || !patientId) return { displayName: "", memberNumber: null };
-  const snap = await getFirestore().doc(`patients/${patientId}`).get();
-  const d = snap.data() ?? {};
+function patientSummary(d: FirebaseFirestore.DocumentData): Patient {
   return {
     displayName: typeof d.displayName === "string" ? d.displayName : "",
     memberNumber: typeof d.memberNumber === "string" && d.memberNumber ? d.memberNumber : null,
@@ -154,7 +146,11 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
   const reportSnap = await db.doc(`reports/${reportId}`).get();
   if (!reportSnap.exists) throw new HttpsError("not-found", "このQRコードではレポートを開けません。");
   const report = reportSnap.data()!;
-  const patient = await loadPatient(report.patientId);
+  const denied = () => new HttpsError("not-found", "このQRコードではレポートを開けません。");
+  if (!isRecordId(report.patientId)) throw denied();
+  const customer = (await db.collection("patients").doc(report.patientId).get()).data();
+  if (!customer || !sameStore(customer.salonIds, report.salonIds)) throw denied();
+  const patient = patientSummary(customer);
   const base = {
     reportId,
     expiresAt: (claim.expiresAt as Timestamp).toDate().toISOString(),
@@ -163,6 +159,7 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
   };
 
   if (report.kind === "siteExam") {
+    if (!validReportOwner(report, customer)) throw denied();
     // 前回＝同じお客様・同じ対象で、この回より前のいちばん新しい記録（見てよいサロンのものだけ）。
     const others = await db
       .collection("reports")
@@ -173,7 +170,7 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
     for (const d of others.docs) {
       const x = d.data();
       if (d.id === reportId || x.target !== report.target) continue;
-      if (!sharesSalon(x.salonIds, report.salonIds)) continue;
+      if (!sameStore(x.salonIds, report.salonIds)) continue;
       if (!(String(x.observedAt) < String(report.observedAt))) continue;
       if (!previous || String(x.observedAt) > String(previous.data().observedAt)) previous = d;
     }
@@ -186,17 +183,22 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
       ...base,
       exam: { id: reportId, data: serialize(report) },
       previous: previous ? { id: previous.id, data: serialize(previous.data()) } : null,
-      urls: await urlMap([...sitePaths(report), ...sitePaths(previous?.data())]),
+      urls: await urlMap([
+        ...scopedImages(sitePaths(report), report.patientId, reportId),
+        ...(previous ? scopedImages(sitePaths(previous.data()), report.patientId, previous.id) : []),
+      ]),
     };
   }
 
+  if (!isRecordId(report.observationId)) throw denied();
   const obsSnap = await db.doc(`observations/${report.observationId}`).get();
   if (!obsSnap.exists) throw new HttpsError("not-found", "このQRコードではレポートを開けません。");
   const obs = obsSnap.data()!;
+  if (!validReportOwner(report, customer, obs)) throw denied();
   const sameCustomer = await db.collection("observations").where("patientId", "==", obs.patientId).get();
   const mine = millisOf(obs.recordedAt);
   const earlier = sameCustomer.docs
-    .filter((d) => d.id !== obsSnap.id && sharesSalon(d.data().salonIds, report.salonIds))
+    .filter((d) => d.id !== obsSnap.id && sameStore(d.data().salonIds, report.salonIds))
     .filter((d) => millisOf(d.data().recordedAt) < mine || (millisOf(d.data().recordedAt) === mine && d.id < obsSnap.id))
     .sort((a, b) => millisOf(a.data().recordedAt) - millisOf(b.data().recordedAt) || a.id.localeCompare(b.id));
   const prev = earlier[earlier.length - 1] ?? null;
@@ -212,7 +214,10 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
     observation: { id: obsSnap.id, data: serialize(obs) },
     previous: prev ? { id: prev.id, data: serialize(prev.data()) } : null,
     history,
-    urls: await urlMap([...imagePathsOf(obs), ...imagePathsOf(prev?.data())]),
+    urls: await urlMap([
+      ...scopedImages(imagePathsOf(obs), report.patientId, obsSnap.id),
+      ...(prev ? scopedImages(imagePathsOf(prev.data()), report.patientId, prev.id) : []),
+    ]),
   };
 }
 
@@ -368,7 +373,11 @@ export const consumeClaimForRoots = onRequest({ region: REGION }, async (req, re
     const db = getFirestore();
     const result = await db.runTransaction(async (tx) => {
       const fresh = await tx.get(claimRef);
-      const used = fresh.data()?.usedAt;
+      const current = fresh.data();
+      if (!current || current.revoked || current.expiresAt?.toMillis() <= Date.now()) {
+        throw new HttpsError("failed-precondition", "このQRコードは利用できません。");
+      }
+      const used = current.usedAt;
       if (used) {
         return { already: true, sameMember: fresh.data()?.usedByMemberId === memberId };
       }

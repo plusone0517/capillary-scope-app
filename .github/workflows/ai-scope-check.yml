@@ -1,10 +1,12 @@
-name: AI settings isolation checks
+name: Salon and AI access checks
 on:
   push:
     branches: [dev]
     paths:
       - 'functions/src/**'
       - 'functions/test/**'
+      - 'firestore.rules'
+      - 'storage.rules'
       - 'src/**'
       - '.github/workflows/ai-scope-check.yml'
 permissions:
@@ -25,10 +27,10 @@ jobs:
         run: |
           npm ci
           npm run build
-          node --test test/aiScope.test.cjs
+          node --test test/*.test.cjs
       - name: Verify staff screens with fake data
         run: |
           npm ci
-          VITE_APP_STAGE=dev npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx
+          VITE_APP_STAGE=dev npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx src/access.test.ts src/customer.test.ts src/SharedReportPage.test.tsx
           VITE_APP_STAGE=production npm run build
-          VITE_APP_STAGE=production npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx
+          VITE_APP_STAGE=production npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx src/access.test.ts src/customer.test.ts src/SharedReportPage.test.tsx

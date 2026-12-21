@@ -32,17 +32,6 @@ import {
 
 export type * from "../api";
 
-/** その会員番号のお客様が、ほかのサロンに登録されている（本番の api.ts と同じ形）。 */
-export class SharedElsewhereError extends Error {
-  constructor(
-    public readonly memberNumber: string,
-    public readonly birthDate: string | null,
-  ) {
-    super("この会員番号のお客様は、ほかの店舗に記録があります。");
-    this.name = "SharedElsewhereError";
-  }
-}
-
 const salons: SalonRecord[] = [
   { id: "salon-1", name: "サンプルサロン 日本橋店", active: true },
   { id: "salon-2", name: "サンプルサロン 郡山店", active: true },
@@ -54,23 +43,6 @@ const staffList: StaffRecord[] = [
   { uid: "staff-s2", email: "suzuki@example.com", displayName: "鈴木 健", role: "staff", salonId: "salon-2", active: false },
 ];
 let unassigned = { customers: 3, records: 7 };
-const OTHER_SALON_CUSTOMER: CustomerRecord = {
-  id: "p-other",
-  displayName: "高橋 和子",
-  nameKana: "たかはし かずこ",
-  birthDate: "1975-04-01",
-  sex: "female",
-  memberNumber: "RM-90000001",
-  localCode: null,
-  note: null,
-  phone: null,
-  email: null,
-  postalCode: null,
-  address: null,
-  memos: [],
-  deliveries: [],
-};
-
 export function describeFirebaseError(e: unknown): string {
   return e instanceof Error ? e.message : "処理に失敗しました。";
 }
@@ -737,17 +709,6 @@ export const api: typeof RealApi = {
     await wait(300);
     return { mailSent: true };
   },
-  // 確認用：会員番号 RM-90000001 は「ほかの店舗に記録がある」お客様（生年月日 1975-04-01）。
-  async shareCustomer(args) {
-    await wait(400);
-    if (args.memberNumber !== OTHER_SALON_CUSTOMER.memberNumber) return { status: "none" };
-    const mine = customers.find((c) => c.memberNumber === args.memberNumber);
-    if (mine) return { status: "mine", customerId: mine.id };
-    if (!args.consent) return { status: "elsewhere" };
-    if (args.birthDate !== OTHER_SALON_CUSTOMER.birthDate) return { status: "mismatch" };
-    customers.push({ ...OTHER_SALON_CUSTOMER });
-    return { status: "shared", customerId: OTHER_SALON_CUSTOMER.id, records: 2 };
-  },
   async countUnassigned() {
     await wait(300);
     return unassigned;
@@ -761,9 +722,6 @@ export const api: typeof RealApi = {
   async createCustomer(args) {
     await wait(300);
     assertSavable(args);
-    if (getAccess().role !== "admin" && normalizeMemberNumber(args.memberNumber) === OTHER_SALON_CUSTOMER.memberNumber) {
-      throw new SharedElsewhereError(OTHER_SALON_CUSTOMER.memberNumber!, args.birthDate ?? null);
-    }
     const id = `p-${Date.now()}`;
     customers.push(fromInput(id, args));
     return { id };
