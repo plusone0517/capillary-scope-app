@@ -387,12 +387,13 @@ function StaffSection({
           スタッフを登録する
         </h3>
         <div
-          className="grid gap-3"
-          style={{
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-          }}
+          className={`grid grid-cols-1 items-end gap-3 sm:grid-cols-2 ${
+            admin
+              ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)_224px_minmax(0,1.3fr)_7.5rem]"
+              : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)_7.5rem]"
+          }`}
         >
-          <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
+          <label className="flex min-w-0 flex-col gap-1 text-base font-medium text-[var(--text)]">
             お名前
             <input
               className={field}
@@ -400,8 +401,8 @@ function StaffSection({
               onChange={(e) => setDisplayName(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
-            メールアドレス（ログインに使います）
+          <label className="flex min-w-0 flex-col gap-1 text-base font-medium text-[var(--text)]">
+            ログイン用メールアドレス
             <input
               className={field}
               type="email"
@@ -411,7 +412,7 @@ function StaffSection({
           </label>
           {admin && (
             <>
-              <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
+              <label className="flex min-w-0 flex-col gap-1 text-base font-medium text-[var(--text)]">
                 役割
                 <select
                   className={field}
@@ -425,7 +426,7 @@ function StaffSection({
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
+              <label className="flex min-w-0 flex-col gap-1 text-base font-medium text-[var(--text)]">
                 サロン
                 <select
                   className={field}
@@ -446,11 +447,9 @@ function StaffSection({
               </label>
             </>
           )}
-        </div>
-        <div>
           <button
             type="submit"
-            className={primary}
+            className={`${primary} w-full sm:col-span-2 sm:w-40 sm:justify-self-end lg:col-span-1 lg:w-full`}
             disabled={
               create.isPending ||
               !displayName.trim() ||
@@ -458,7 +457,7 @@ function StaffSection({
               (role !== "admin" && !salonId)
             }
           >
-            {create.isPending ? "登録しています…" : "登録する"}
+            {create.isPending ? "登録中…" : "登録する"}
           </button>
         </div>
         {create.error && <Alert>{describeFirebaseError(create.error)}</Alert>}
