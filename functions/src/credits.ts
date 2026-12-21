@@ -15,7 +15,7 @@
  *   AI（OpenAI）の費用は本当にかかる。
  */
 
-import { ownAiOf, usableSalonAi } from "./aiProviders";
+import { aiOwner, ownAiOf, readOwnerAi } from "./aiProviders";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
@@ -59,8 +59,6 @@ export function proModel(): { model: string; effort: string; textEffort: string 
 export const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
 /** メディプロのキー（index.ts・salonAi.ts と同じ秘密）。getCreditConfig が、管理者が使えるかを知るため。 */
 const mediproOpenAiKey = defineSecret("OPENAI_API_KEY");
-/** 管理者がメディプロのキーで使うとき、画面に出す名前。 */
-const MEDIPRO_KEY_LABEL = "メディプロ";
 export const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 
 function secretValue(s: ReturnType<typeof defineSecret>): string {
@@ -130,29 +128,20 @@ export const getCreditConfig = onCall<
     trial: boolean;
     stepPrices: Record<AiTier, Record<AiStep, number>>;
     /** サロンが自分のAIのキーで使えるとき、その会社とモデル（このときクレジットは使わない）。 */
-    ownAi: { provider: string; standardModel: string; proModel: string; borrowedFrom: string | null } | null;
+    ownAi: ReturnType<typeof ownAiOf>;
+    separateAiKeys: true;
   }>
 >({ region: REGION, secrets: [stripeSecretKey, mediproOpenAiKey] }, async (request) => {
   const m = await loadMember(request.auth?.uid);
-  const { live, trial } = await liveFor(m.salonId);
-  const mine = await usableSalonAi(m.salonId, false);
-  let ownAi: { provider: string; standardModel: string; proModel: string; borrowedFrom: string | null } | null = null;
-  const mineAi = mine ? ownAiOf(mine.doc) : null;
-  if (mineAi) ownAi = { ...mineAi, borrowedFrom: null };
-  else if (m.isAdmin && secretValue(mediproOpenAiKey)) {
-    // 管理者（メディプロ）は、メディプロのキーで使う（salonAi.ts の resolveAiRoute と同じ決め方）。
-    ownAi = {
-      provider: "openai",
-      standardModel: process.env.OPENAI_VISION_MODEL || "gpt-6-luna",
-      proModel: proModel().model,
-      borrowedFrom: MEDIPRO_KEY_LABEL,
-    };
-  } else if (m.isAdmin) {
-    const borrowed = await usableSalonAi(m.salonId, true);
-    const b = borrowed ? ownAiOf(borrowed.doc) : null;
-    if (b) ownAi = { ...b, borrowedFrom: borrowed?.borrowedFrom ?? null };
+  const owner = await aiOwner(m.isAdmin, m.salonId);
+  const doc = await readOwnerAi(owner);
+  let ownAi = ownAiOf(doc);
+  // 会社用の登録前だけ既存の自社サーバーキーを継続。明示的な削除後は自動復帰しない。
+  if (owner.company && !doc && secretValue(mediproOpenAiKey)) {
+    ownAi = { provider: "openai", standardModel: process.env.OPENAI_VISION_MODEL || "gpt-6-luna", proModel: proModel().model };
   }
-  return { live, trial, stepPrices: STEP_PRICE_YEN, ownAi };
+  const { live, trial } = owner.company ? { live: false, trial: false } : await liveFor(owner.id);
+  return { live: live && Boolean(secretValue(mediproOpenAiKey)), trial, stepPrices: STEP_PRICE_YEN, ownAi, separateAiKeys: true };
 });
 
 /** 試しのクレジットの明細を1件足す（残高も合わせる）。 */
@@ -354,6 +343,10 @@ export const startProExam = onCall<
   async (request) => {
     const m = await loadMember(request.auth?.uid);
     const salonId = requireSalon(m);
+    const owner = await aiOwner(m.isAdmin, salonId);
+    if (owner.company || ownAiOf(await readOwnerAi(owner))) {
+      throw new HttpsError("failed-precondition", "AIの設定が変わりました。画面を更新してください。");
+    }
     const kind = request.data?.kind;
     if (kind !== "capillary" && kind !== "skin" && kind !== "scalp") {
       throw new HttpsError("invalid-argument", "検査の種類が必要です。");
@@ -420,6 +413,7 @@ export const startProExam = onCall<
 export async function takeProCall(
   uid: string | undefined,
   proExamId: unknown,
+  salonId: string,
   kind: ProKind,
   step: AiStep,
 ): Promise<{ id: string; tier: AiTier } | null> {
@@ -440,7 +434,7 @@ export async function takeProCall(
   await getFirestore().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const d = snap.data();
-    if (!snap.exists || !d || d.uid !== uid) throw new HttpsError("permission-denied", "高精度の引換券が正しくありません。");
+    if (!snap.exists || !d || d.uid !== uid || d.salonId !== salonId) throw new HttpsError("permission-denied", "高精度の引換券が正しくありません。");
     if (d.kind !== kind) throw new HttpsError("invalid-argument", "この検査の引換券ではありません。");
     // 手順の無い旧い引換券（解析とレポートの両方に使えた）は、そのまま通す。
     if (d.step && d.step !== step) {

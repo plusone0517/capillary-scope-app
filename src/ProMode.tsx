@@ -135,7 +135,7 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
 
 export function useCreditConfig() {
   // キーの登録・変更がすぐ検査の画面に出るよう、画面を開くたびに読み直す。
-  return useQuery({ queryKey: ["creditConfig"], queryFn: () => api.getCreditConfig(), staleTime: 0, refetchOnMount: "always" });
+  return useQuery({ queryKey: ["creditConfig", getAccess().role, getAccess().salonId], queryFn: () => api.getCreditConfig(), staleTime: 0, refetchOnMount: "always" });
 }
 
 
@@ -169,9 +169,10 @@ export function useAiExam(kind: ProKind) {
   const [paid, setPaid] = useState<Partial<Record<AiStep, { id: string; tier: AiTier }>>>({});
   // 画像の解析をどの段で済ませたか（高精度に切り替えたら、解析し直せるように）。
   const [analyzedTier, setAnalyzedTier] = useState<AiTier | null>(null);
-  const live = Boolean(config.data?.live);
+  const waiting = getAccess().role === "admin" && !config.data?.separateAiKeys;
+  const live = getAccess().role !== "admin" && Boolean(config.data?.live);
   // サロンが自分のAIのキーを登録しているとき（2026-12-01）。クレジットは使わず、推奨／高機能を選ぶだけ。
-  const ownAi = config.data?.ownAi ?? null;
+  const ownAi = waiting ? null : config.data?.ownAi ?? null;
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["credit"] });
     void queryClient.invalidateQueries({ queryKey: ["creditLedger"] });
@@ -183,6 +184,7 @@ export function useAiExam(kind: ProKind) {
     live,
     ownAi,
     /** AIを使えるか（サロンのキーがある、またはクレジットの運用中）。 */
+    waiting,
     available: Boolean(ownAi) || live,
     ready: !config.isLoading,
     tier,
@@ -198,6 +200,7 @@ export function useAiExam(kind: ProKind) {
     ensure: async (step: AiStep): Promise<string | null> => {
       if (!config.data) throw new Error("AIの設定を読み込んでいます。少し待ってからもう一度押してください。");
       // サロンのキー：引換券は要らない。段だけを伝える（api.aiTicketArgs）。
+      if (waiting) throw new Error("自社用の接続先を確認できないため、管理者のAI利用を停止しています。");
       if (ownAi) return `own:${tier}`;
       if (!live) throw new Error(NO_AI_KEY_MESSAGE);
       const have = paid[step];
@@ -255,7 +258,7 @@ export async function withAiExam<T>(
 
 /** キーの無いサロンで、AIを押したときの案内。 */
 export const NO_AI_KEY_MESSAGE =
-  "このサロンはAIのキーが登録されていません。管理 › AIの設定 で、ChatGPT・Gemini・Claude のどれかのキーを登録すると使えます。";
+  "AIの接続先が未設定です。管理者かサロンの責任者にお知らせください。";
 
 export const AI_PROVIDER_LABEL: Record<AiProvider, string> = {
   openai: "ChatGPT（OpenAI）",
@@ -327,7 +330,9 @@ export function AiTierSelector({ exam, disabled }: { exam: AiExam; disabled?: bo
         <p role="note" className="rounded-[var(--radius)] px-3 py-2 text-base font-medium" style={{ background: "#FFFBEB", color: "#92400E" }}>
           {getAccess().role === "staff"
             ? "AIは、責任者がキーを登録すると使えます。"
-            : "AIを使うには、管理 › AIの設定 でキーを登録してください。"}
+            : exam.waiting ? "自社用の接続先を確認できるまで、この画面での管理者のAI利用を停止しています。"
+            : getAccess().role === "admin" ? "管理の「自社AI設定」でキーを登録してください。"
+            : "管理の「自店AI設定」でキーを登録してください。"}
         </p>
       </div>
     );

@@ -1,12 +1,9 @@
-// 管理 › AIの設定（2026-12-01、ユーザーの指示「APIキーをユーザーに登録してもらう。Gemini・Claude・ChatGPT から選んで、
-// 推奨バージョンと高機能バージョンに設定できるように。課金よりソフトとカメラの販売で売り上げる」）。
-// キーはサロンごとに1つ（管理者かサロンの責任者が登録）。キーは Functions が会社に確かめてから暗号化して保管し、
-// 画面には末尾4文字だけ出す。キーの無いサロンは、クレジット（メディプロのキー）を使うときだけAIを使える。
-
+// 管理者は自社、責任者は所属店だけ。保存時はサーバーでも所属と権限を確認する。
+import { DEMO_KEY, makeDemoClient, type AiSettingsClient } from "./aiSettingsDemo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { getAccess } from "./access";
-import { api, describeFirebaseError, type AiProvider, type SalonAiView, type SalonRecord } from "./api";
+import { api, describeFirebaseError, type AiTarget, type AiProvider, type SalonAiView, type SalonRecord } from "./api";
 import { AI_PROVIDER_LABEL } from "./ProMode";
 
 const PROVIDERS: AiProvider[] = ["openai", "gemini", "anthropic"];
@@ -36,48 +33,70 @@ function formatDay(ms: number): string {
   return new Date(ms).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" });
 }
 
-export function AiSettingsPanel({ salons }: { salons: SalonRecord[] }) {
+const demo = import.meta.env.VITE_APP_STAGE === "dev";
+
+export function AiSettingsPanel({ salons, onRegister }: { salons: SalonRecord[]; onRegister: () => void }) {
   const access = getAccess();
   const admin = access.role === "admin";
-  const [salonId, setSalonId] = useState<string>(access.salonId ?? salons[0]?.id ?? "");
-  const settings = useQuery({
-    queryKey: ["salonAi", salonId],
-    queryFn: () => api.getSalonAi({ salonId }),
-    enabled: Boolean(salonId),
-  });
-
-  if (!salonId) {
-    return (
-      <section aria-label="AIの設定" className={card}>
-        <h2 className="text-xl font-bold text-[var(--heading)]">AIの設定</h2>
-        <p className="mt-2 text-base text-[var(--dim)]">
-          {admin ? "まずサロンを登録してください（サロンのタブ）。" : "このアカウントはサロンに入っていません。管理者にお伝えください。"}
-        </p>
-      </section>
-    );
-  }
+  const [mode, setMode] = useState<"company" | "salon" | "staff">(admin ? "company" : "salon");
+  const [client] = useState<AiSettingsClient>(() => demo ? makeDemoClient() : api);
+  if (!admin && access.role !== "manager") return null;
+  const company = admin && (!demo || mode === "company");
+  const salonId = demo ? "sample" : access.salonId;
+  const name = demo ? "見本サロン" : salons.find(s => s.id === salonId)?.name;
+  const target: AiTarget | null = company ? { scope: "company" } : salonId ? { scope: "salon", salonId } : null;
   return (
     <section aria-label="AIの設定" className="flex flex-col gap-3">
-      <h2 className="text-xl font-bold text-[var(--heading)]">AIの設定</h2>
-      {admin && salons.length > 1 && (
-        <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]" style={{ maxWidth: 420 }}>
-          設定するサロン
-          <select className={field} value={salonId} onChange={(e) => setSalonId(e.target.value)}>
-            {salons.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      {demo && (
+        <div className="flex flex-col gap-2 border-l-4 border-amber-600 bg-amber-50 p-3">
+          <p className="font-bold">操作見本　実際のキーは入力できません。保存・接続テストはこの画面内だけで試せます。</p>
+          {admin && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="表示する役割">
+              {(["company", "salon", "staff"] as const).map(m => (
+                <button key={m} type="button" aria-pressed={mode === m} className={mode === m ? primary : plain} onClick={() => setMode(m)}>
+                  {{ company: "メディプロ", salon: "サロン責任者", staff: "一般スタッフ" }[m]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
-      {settings.error && <Alert>{describeFirebaseError(settings.error)}</Alert>}
-      {settings.data && <AiSettingsForm key={salonId} salonId={salonId} settings={settings.data} />}
+      {demo && mode === "staff" ? (
+        <div className={card}>一般スタッフは所属サロンのAIを利用できます。キーの設定画面は表示されません。</div>
+      ) : (
+        <>
+          <div className={`${card} flex flex-wrap items-center justify-between gap-3`}>
+            <div>
+              <h2 className="text-xl font-bold text-[var(--heading)]">{company ? "メディプロ専用のAI設定" : `${name || "所属サロン"}のAI設定`}</h2>
+              <p className="mt-1 text-base">{company ? "自社の業務で使うキーを管理します。サロンの登録は不要です。" : "この店舗の責任者がキーを管理し、所属スタッフが利用します。"}</p>
+            </div>
+            {company && (demo || !salons.length) && (
+              <button type="button" className={plain} onClick={demo ? () => setMode("salon") : onRegister}>
+                {demo ? "サロン側の画面を見る" : "サロンを登録する"}
+              </button>
+            )}
+          </div>
+          {target ? <OwnerSettings key={company ? "company" : "salon/" + salonId} target={target} client={client} />
+            : <Alert>所属するサロンを管理者に登録してもらってください。</Alert>}
+        </>
+      )}
     </section>
   );
 }
 
-function AiSettingsForm({ salonId, settings }: { salonId: string; settings: SalonAiView }) {
+function OwnerSettings({ target, client }: { target: AiTarget; client: AiSettingsClient }) {
+  const settings = useQuery({
+    queryKey: ["salonAi", demo, target],
+    queryFn: () => client.getSalonAi(target),
+    retry: false,
+    gcTime: 0,
+  });
+  if (settings.error) return <Alert>{describeFirebaseError(settings.error)}</Alert>;
+  if (!settings.data) return <p role="status">設定を確認しています…</p>;
+  return <AiSettingsForm target={target} client={client} settings={settings.data} />;
+}
+
+function AiSettingsForm({ target, client, settings }: { target: AiTarget; client: AiSettingsClient; settings: SalonAiView }) {
   const queryClient = useQueryClient();
   const [provider, setProvider] = useState<AiProvider>(settings.provider ?? "openai");
   const [apiKey, setApiKey] = useState("");
@@ -95,32 +114,33 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
     const same = settings.provider === provider;
     setStandardModel((same ? settings.standardModel : null) ?? settings.defaults[provider].standard);
     setProModel((same ? settings.proModel : null) ?? settings.defaults[provider].pro);
-    setModels([]);
     setApiKey("");
   }, [provider, settings]);
 
-  const modelList = useQuery({
-    queryKey: ["salonAiModels", salonId, provider],
-    queryFn: () => api.listSalonAiModels({ salonId, provider }),
-    enabled: hasKey,
-    staleTime: 10 * 60 * 1000,
+  const serverDefault = settings.systemDefault && provider === "openai";
+  const canTest = hasKey || serverDefault;
+  const modelList = useMutation({
+    mutationFn: () => client.listSalonAiModels({ ...target, provider }),
+    onSuccess: (result) => setModels(result.models),
+    gcTime: 0,
   });
   const choices = useMemo(() => {
-    const all = new Set<string>([...(models.length ? models : modelList.data?.models ?? [])]);
+    const all = new Set<string>([...(models)]);
     all.add(settings.defaults[provider].standard);
     all.add(settings.defaults[provider].pro);
     if (standardModel) all.add(standardModel);
     if (proModel) all.add(proModel);
     return [...all];
-  }, [models, modelList.data, settings, provider, standardModel, proModel]);
+  }, [models, settings, provider, standardModel, proModel]);
 
   const refresh = () => {
-    for (const key of ["salonAi", "creditConfig", "salonAiModels"]) void queryClient.invalidateQueries({ queryKey: [key] });
+    for (const key of (demo ? ["salonAi"] : ["salonAi", "creditConfig"])) void queryClient.invalidateQueries({ queryKey: [key] });
   };
   const save = useMutation({
+    gcTime: 0,
     mutationFn: (withModels: boolean) =>
-      api.saveSalonAi({
-        salonId,
+      client.saveSalonAi({
+        ...target,
         provider,
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         ...(withModels ? { standardModel, proModel } : {}),
@@ -128,15 +148,17 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
       }),
     onSuccess: (res) => {
       setApiKey("");
-      if (res.models.length) setModels(res.models);
+      modelList.reset();
+      setModels(res.models);
       refresh();
     },
   });
   const remove = useMutation({
-    mutationFn: () => api.removeSalonAiKey({ salonId, provider }),
-    onSuccess: refresh,
+    mutationFn: () => client.removeSalonAiKey({ ...target, provider }),
+    onSuccess: () => { modelList.reset(); setApiKey(""); setModels([]); refresh(); },
   });
-  const available = models.length ? models : modelList.data?.models ?? [];
+  const busy = save.isPending || remove.isPending || modelList.isPending;
+  const available = models;
   const missing = (m: string) => available.length > 0 && !available.includes(m);
 
   return (
@@ -145,14 +167,14 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
         data-testid="ai-status"
         className="rounded-[var(--radius)] border-2 px-3 py-2 text-base font-bold"
         style={
-          settings.ready
-            ? { borderColor: "#1D5FA8", color: "#0B2545", background: "#EEF4FB" }
+          settings.ready || settings.systemDefault
+            ? { borderColor: "#177055", color: "#12523E", background: "#EBF8F2" }
             : { borderColor: "#B45309", color: "#92400E", background: "#FFFBEB" }
         }
       >
-        {settings.ready && settings.provider
-          ? `AIを使えます：${AI_PROVIDER_LABEL[settings.provider]}（推奨 ${settings.standardModel ?? settings.defaults[settings.provider].standard}／高機能 ${settings.proModel ?? settings.defaults[settings.provider].pro}）`
-          : "まだAIを使えません。下で会社を選んで、キーを登録してください。"}
+        {settings.systemDefault ? "自社サーバーのOpenAIキーを使用中です。ここで登録すると自社のAI処理が切り替わります。" : settings.ready && settings.provider
+          ? `登録済み　${AI_PROVIDER_LABEL[settings.provider]}（推奨 ${settings.standardModel ?? settings.defaults[settings.provider].standard}／高機能 ${settings.proModel ?? settings.defaults[settings.provider].pro}）`
+          : target.scope === "company" ? "自社キー未登録　サロンのキーは使用しません。" : "店舗キー未登録　クレジットのご利用状況は「クレジット」で確認できます。"}
       </p>
 
       <div className={`${card} flex flex-col gap-3`}>
@@ -168,7 +190,8 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
                 role="radio"
                 aria-checked={on}
                 data-provider={p}
-                onClick={() => setProvider(p)}
+                disabled={busy}
+                onClick={() => { if (provider !== p) { setApiKey(""); setModels([]); modelList.reset(); save.reset(); remove.reset(); setProvider(p); } }}
                 className={`flex flex-col items-start gap-1 rounded-[var(--radius)] border-2 px-3 py-2 text-left ${
                   on ? "border-[var(--heading)] bg-[var(--accent-bg)]" : "border-[var(--border)] bg-[var(--surface)]"
                 }`}
@@ -176,7 +199,7 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
               >
                 <span className="text-lg font-bold text-[var(--heading)]">{AI_PROVIDER_LABEL[p]}</span>
                 <span className="text-sm text-[var(--dim)]">
-                  {k ? `キー登録済み（…${k.last4}）` : "キーはまだありません"}
+                  {k ? `キー登録済み（…${k.last4}）` : p === "openai" && settings.systemDefault ? "自社サーバーで設定済み" : "未登録"}
                   {settings.provider === p && settings.ready ? "・使用中" : ""}
                 </span>
               </button>
@@ -219,16 +242,19 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
             type="password"
             autoComplete="off"
             spellCheck={false}
+            readOnly={demo}
+            disabled={busy}
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={provider === "openai" ? "sk-…" : provider === "anthropic" ? "sk-ant-…" : "AIza…"}
+            onChange={(e) => { if (!demo) setApiKey(e.target.value); }}
+            placeholder={demo ? "「見本キーを入れる」を押してください" : provider === "openai" ? "sk-…" : provider === "anthropic" ? "sk-ant-…" : "AIza…"}
           />
         </label>
         <div className="flex flex-wrap gap-2">
+          {demo && <button type="button" className={plain} disabled={busy} onClick={() => setApiKey(DEMO_KEY)}>見本キーを入れる</button>}
           <button
             type="button"
             className={primary}
-            disabled={save.isPending || (!apiKey.trim() && !hasKey) || (provider === "gemini" && !geminiPaid)}
+            disabled={busy || (!apiKey.trim() && !hasKey) || (provider === "gemini" && !geminiPaid)}
             onClick={() => save.mutate(false)}
           >
             {save.isPending
@@ -239,19 +265,30 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
                   ? "保存する"
                   : `${AI_PROVIDER_LABEL[provider]}に切り替える`}
           </button>
+          <button type="button" className={plain} disabled={busy || !canTest || Boolean(apiKey.trim())}
+            onClick={() => void modelList.mutate()}>
+            {modelList.isPending ? "確認中…" : "接続テスト"}
+          </button>
           {hasKey && (
-            <button type="button" className={plain} disabled={remove.isPending} onClick={() => remove.mutate()}>
+            <button type="button" className={plain} disabled={busy} onClick={() => {
+              if (demo || window.confirm(`${AI_PROVIDER_LABEL[provider]}の登録キーを削除しますか？`)) remove.mutate();
+            }}>
               このキーを消す
             </button>
           )}
         </div>
+        <p className="text-sm text-[var(--dim)]">接続テストは登録済みのキーでモデル一覧を確認します。お客様の画像は送りません。</p>
+        {canTest && modelList.isSuccess && !modelList.isPending && !apiKey && (
+          <p role="status" className="font-bold text-emerald-800">{demo ? "見本での接続確認が完了しました（外部通信なし）。" : "接続を確認しました。モデル一覧を取得できました。"}</p>
+        )}
+        {modelList.error && <Alert>{describeFirebaseError(modelList.error)}</Alert>}
         {save.error && <Alert>{describeFirebaseError(save.error)}</Alert>}
         {remove.error && <Alert>{describeFirebaseError(remove.error)}</Alert>}
       </div>
 
       <div className={`${card} flex flex-col gap-3`}>
-        <h3 className="text-lg font-bold text-[var(--heading)]">3. 推奨と高機能のバージョン</h3>
-        {!hasKey && <p className="text-base text-[var(--dim)]">キーを登録すると、使えるバージョンの一覧が出ます。</p>}
+        <h3 className="text-lg font-bold text-[var(--heading)]">3. 使用するモデル</h3>
+        {!hasKey && <p className="text-base text-[var(--dim)]">キーの登録後にモデルを選択できます。</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
             推奨（ふだん使う）
@@ -285,7 +322,7 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
           <button
             type="button"
             className={primary}
-            disabled={!hasKey || save.isPending || (provider === "gemini" && !geminiPaid)}
+            disabled={!hasKey || busy || Boolean(apiKey.trim()) || (provider === "gemini" && !geminiPaid)}
             onClick={() => save.mutate(true)}
           >
             バージョンを保存する
@@ -302,7 +339,6 @@ function AiSettingsForm({ salonId, settings }: { salonId: string; settings: Salo
             おすすめに戻す
           </button>
         </div>
-        {modelList.error && <Alert>{describeFirebaseError(modelList.error)}</Alert>}
       </div>
     </div>
   );

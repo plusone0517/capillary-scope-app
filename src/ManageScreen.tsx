@@ -607,7 +607,7 @@ export function ManageScreen({
   const mine = salons.data?.salons.find((s) => s.id === access.salonId);
   const tabs: { id: ManageTab; label: string }[] = [
     { id: "customers", label: "お客様台帳" },
-    ...(canStaff ? [{ id: "ai" as const, label: "AIの設定" }] : []),
+    ...(canStaff ? [{ id: "ai" as const, label: admin ? "自社AI設定" : "自店AI設定" }] : []),
     ...(canStaff ? [{ id: "agreement" as const, label: "AIの当たり具合" }] : []),
     { id: "credit", label: "クレジット" },
     ...(canStaff ? [{ id: "staff" as const, label: "スタッフ" }] : []),
@@ -645,7 +645,7 @@ export function ManageScreen({
       {tab === "logs" && canStaff && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
       {tab === "agreement" && canStaff && <AiAgreementPanel />}
       {tab === "credit" && <CreditPanel salons={salons.data?.salons ?? []} />}
-      {tab === "ai" && canStaff && salons.data && <AiSettingsPanel salons={salons.data.salons} />}
+      {tab === "ai" && canStaff && <AiSettingsPanel salons={salons.data?.salons ?? []} onRegister={() => setTab("salons")} />}
       {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}
       {(salons.error || staff.error) && (tab === "staff" || tab === "salons") && (
         <Alert>{describeFirebaseError(salons.error ?? staff.error)}</Alert>

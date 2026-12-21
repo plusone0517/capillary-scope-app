@@ -3,7 +3,7 @@
 //
 // - サロンが自分のキーを登録していれば、そのキー・その会社・そのサロンが選んだモデルで呼ぶ（費用はサロンの請求）。
 // - 登録が無ければ、メディプロのキー（OpenAI）とクレジットで呼ぶ（credits.ts）。
-// - キーは AES-256-GCM で暗号化して salonAi/{salonId} に置く。読めるのは Functions だけ（ルールの最後の全面拒否）。
+// - キーは AES-256-GCM で暗号化して salonAi/{salonId} または companyAi/medipro に置く。読めるのは Functions だけ（ルールの最後の全面拒否）。
 //   暗号の鍵は Secret Manager の AI_KEY_ENCRYPTION_KEY（デプロイのワークフローが無ければ作る）。
 //
 // 各社のデータの扱い（2026-12-01 に公開資料で確かめた）：
@@ -13,6 +13,7 @@
 // - Anthropic：商用の規約で、送った内容をモデルの学習に使わない。原則30日以内に消す（規約違反の疑いは90日）。
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { getFirestore } from "firebase-admin/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { HttpsError } from "firebase-functions/v2/https";
 
@@ -110,7 +111,7 @@ async function callOpenAi(route: AiRoute, call: AiCall): Promise<AiResult> {
     if ((route.effort ?? "low") !== "none") res = await send("none");
     if (res.status === 400) res = await send(null);
   }
-  if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
+  if (!res.ok) return { ok: false, status: res.status, detail: "provider error" };
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const text = data.choices?.[0]?.message?.content;
   return typeof text === "string" ? { ok: true, content: text } : { ok: false, status: 502, detail: "no content" };
@@ -131,7 +132,7 @@ async function callGemini(route: AiRoute, call: AiCall): Promise<AiResult> {
       }),
     },
   );
-  if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
+  if (!res.ok) return { ok: false, status: res.status, detail: "provider error" };
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
   return text ? { ok: true, content: extractJson(text) } : { ok: false, status: 502, detail: "no content" };
@@ -157,7 +158,7 @@ async function callAnthropic(route: AiRoute, call: AiCall): Promise<AiResult> {
       messages: [{ role: "user", content }],
     }),
   });
-  if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
+  if (!res.ok) return { ok: false, status: res.status, detail: "provider error" };
   const data = (await res.json()) as { content?: { type?: string; text?: string }[] };
   const text = (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("");
   return text ? { ok: true, content: extractJson(text) } : { ok: false, status: 502, detail: "no content" };
@@ -177,7 +178,7 @@ export async function callAi(route: AiRoute, call: AiCall): Promise<AiResult> {
     if (route.provider === "anthropic") return await callAnthropic(route, call);
     return await callOpenAi(route, call);
   } catch (e) {
-    return { ok: false, status: 0, detail: e instanceof Error ? e.message : String(e) };
+    return { ok: false, status: 0, detail: "network error" };
   }
 }
 
@@ -244,10 +245,20 @@ export type SalonAiDoc = {
   geminiPaid?: boolean;
 };
 
-export async function readSalonAi(salonId: string | null): Promise<SalonAiDoc | null> {
-  if (!salonId) return null;
-  const { getFirestore } = await import("firebase-admin/firestore");
-  const snap = await getFirestore().doc(`salonAi/${salonId}`).get();
+/** 認証済みスタッフ情報からのみ決定する。会社用は店舗のIDと衝突しない別コレクション。 */
+export type AiOwner = { company: true; id: null; path: "companyAi/medipro" }
+  | { company: false; id: string; path: string };
+
+export async function aiOwner(admin: boolean, salonId: string | null): Promise<AiOwner> {
+  if (admin) return { company: true, id: null, path: "companyAi/medipro" };
+  if (!salonId || salonId.includes("/")) throw new HttpsError("permission-denied", "所属サロンを確認してください。");
+  const salon = await getFirestore().doc(`salons/${salonId}`).get();
+  if (!salon.exists || salon.data()?.active === false) throw new HttpsError("permission-denied", "所属サロンが利用できません。");
+  return { company: false, id: salonId, path: `salonAi/${salonId}` };
+}
+
+export async function readOwnerAi(owner: AiOwner): Promise<SalonAiDoc | null> {
+  const snap = await getFirestore().doc(owner.path).get();
   return snap.exists ? (snap.data() as SalonAiDoc) : null;
 }
 
@@ -261,34 +272,4 @@ export function ownAiOf(doc: SalonAiDoc | null): { provider: Provider; standardM
     standardModel: doc.standardModel || d.standard,
     proModel: doc.proModel || d.pro,
   };
-}
-
-/**
- * AIで使うサロンの設定を決める（2026-12-01、ユーザーの指摘「管理者画面でAPIキーつないでるから、AIの選択ボタンは出して」）。
- * - 自分のサロンにキーがあれば、そのキー。スタッフ・責任者は、自分のサロンのキーだけ（ほかのサロンのキーは使わない）。
- * - 管理者（メディプロ）は、自分のサロンが無い・自分のサロンにキーが無いとき、キーを登録したサロンのうち最初の1つを借りる。
- *   借りたときは borrowedFrom にそのサロンの名前を入れ、画面に「◯◯のキーを使います」と出す。
- */
-export async function usableSalonAi(
-  salonId: string | null,
-  isAdmin: boolean,
-): Promise<{ salonId: string; doc: SalonAiDoc; borrowedFrom: string | null } | null> {
-  if (salonId) {
-    const doc = await readSalonAi(salonId);
-    if (doc && ownAiOf(doc)) return { salonId, doc, borrowedFrom: null };
-  }
-  if (!isAdmin) return null;
-  const { getFirestore } = await import("firebase-admin/firestore");
-  const db = getFirestore();
-  const snap = await db.collection("salonAi").get();
-  const docs = [...snap.docs].sort((a, b) => a.id.localeCompare(b.id));
-  for (const d of docs) {
-    const doc = d.data() as SalonAiDoc;
-    if (!ownAiOf(doc) || d.id === salonId) continue;
-    const salon = await db.doc(`salons/${d.id}`).get();
-    if (salon.exists && salon.data()?.active === false) continue;
-    const name = salon.data()?.name;
-    return { salonId: d.id, doc, borrowedFrom: typeof name === "string" && name ? name : "登録したサロン" };
-  }
-  return null;
 }
