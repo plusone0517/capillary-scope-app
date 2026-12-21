@@ -155,14 +155,15 @@ export function GradeRow({
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
           <span style={{ fontWeight: 700, color: "var(--heading)" }}>{label}</span>
+          {/* 補助の表示も小さくしない（印刷で 18pt 未満になるため。2026-12-13）。 */}
           {score !== null && prevLetter && (
-            <span data-testid="site-grade-change" style={{ color: "var(--dim)", fontSize: "0.9em" }}>
+            <span data-testid="site-grade-change" style={{ color: "var(--dim)" }}>
               {prevLetter === letter ? "前回と同じ" : `前回 ${prevLetter} → 今回 ${letter}`}
             </span>
           )}
         </div>
         {detail && (
-          <div data-testid="grade-detail" style={{ color: "var(--dim)", fontSize: "0.9em" }}>
+          <div data-testid="grade-detail" style={{ color: "var(--dim)" }}>
             {detail}
           </div>
         )}

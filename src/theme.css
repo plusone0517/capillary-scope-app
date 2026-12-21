@@ -178,7 +178,8 @@
   /* 見出しの帯：題名を折り返さないよう、発行元は題名の下に回す。 */
   #report-print .r-head { flex-wrap: wrap; }
   #report-print .r-issuer { flex-basis: 100%; text-align: right; padding-top: 0; }
-  #report-print .r-src { font-size: 14pt; line-height: 1.6; color: #5b6b7d !important; break-before: avoid; margin-top: 10pt !important; }
+  /* 注記・発行元などの小さめの文字も 18pt 以上（決まり。14pt だったのを 2026-12-13 に直した）。 */
+  #report-print .r-src { font-size: 18pt; line-height: 1.6; color: #5b6b7d !important; break-before: avoid; margin-top: 10pt !important; }
   #report-print .r-card { background: #eaeff5 !important; border: 1pt solid #c5cfdb !important; }
   /* 大きな文字では、長いかたまり（形の説明など）はページをまたいでよい。
      またがせないのは、図・画像・数値の枠・1行ずつの項目だけ（大きな空白ができないように）。 */

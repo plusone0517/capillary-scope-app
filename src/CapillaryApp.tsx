@@ -29,6 +29,8 @@ import { CompareScreen } from "./CompareView";
 import { FlowMeasure } from "./FlowMeasure";
 import { SimpleNewScreen } from "./SimpleExam";
 import { SiteExamScreen } from "./SkinExam";
+import { OpenSiteExam } from "./SiteExamHistory";
+import { pickSiteListCustomers, siteReportRows } from "./siteReportList";
 import { TrialDataScreen } from "./TrialData";
 import { useVideoStill, VideoStillNote } from "./VideoStill";
 import { FindingsForm, emptyFindings, type FindingsState } from "./FindingsForm";
@@ -72,6 +74,8 @@ type View =
   | { kind: "customer"; id: string }
   | { kind: "new"; customerId?: string }
   | { kind: "report"; id: string }
+  /** 肌・頭皮のレポート（肌・頭皮の一覧から開く）。 */
+  | { kind: "siteReport"; customerId: string; examId: string; subjectName: string }
   | { kind: "edit"; id: string }
   | { kind: "measure"; id: string }
   | { kind: "trialData" }
@@ -281,7 +285,7 @@ export function AppNav({
           data-fill=""
           className="nav-group order-3 w-full lg:order-2 lg:w-auto lg:border-l lg:border-[var(--border)] lg:pl-3"
         >
-          {item("list", "一覧", "list", view.kind === "list")}
+          {item("list", "一覧", "list", view.kind === "list" || view.kind === "siteReport")}
           {item("customers", "お客様", "customers", view.kind === "customers" || view.kind === "customer")}
           {item("new", "新しい観察", "new", view.kind === "new")}
           {role === "admin" && item("manage", "管理", "manage", view.kind === "manage")}
@@ -825,6 +829,274 @@ function ListScreen({
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 肌・頭皮の「一覧」（2026-12-13）。前は対象を肌・頭皮に切り替えても血管の一覧が出ていた。
+ * お名前と画像の出し方は血管の一覧と同じ（検索したときと「最近の観察を表示する」を
+ * 押したときだけ）。記録はお客様ごとに引く API しかないため、対象の記録がある
+ * お客様を絞ってから集める（siteReportList.ts）。
+ */
+function SiteReportListScreen({
+  go,
+  target,
+}: {
+  go: (v: View) => void;
+  target: "skin" | "scalp";
+}) {
+  const targetLabel = target === "skin" ? "肌" : "頭皮";
+  const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [showRecent, setShowRecent] = useState(false);
+  const listing = submittedSearch !== "" || showRecent;
+  const list = useQuery({
+    queryKey: ["siteReportList", target, submittedSearch],
+    queryFn: async () => {
+      const [{ customers }, { visits }] = await Promise.all([
+        api.listCustomers({ search: submittedSearch ? submittedSearch : undefined }),
+        api.listCustomerVisits(),
+      ]);
+      const picked = pickSiteListCustomers(customers, visits, target);
+      const groups = await Promise.all(
+        picked.map(async (customer) => ({
+          customer,
+          exams: (await api.listSiteExams({ customerId: customer.id, target })).exams,
+        })),
+      );
+      return siteReportRows(groups);
+    },
+    enabled: listing,
+  });
+  const closeList = () => {
+    setShowRecent(false);
+    setSubmittedSearch("");
+    setSearch("");
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">
+          {targetLabel}の観察レポート一覧
+        </h1>
+        <button
+          type="button"
+          onClick={() => go({ kind: "new" })}
+          className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-7 text-xl font-bold text-white shadow-[var(--shadow-card)]"
+        >
+          新しい観察をはじめる
+        </button>
+      </div>
+
+      <div className="sticky top-14 z-30 -mx-4 bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+        <form
+          className="flex gap-2"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSubmittedSearch(search.trim());
+          }}
+        >
+          <input
+            aria-label="お名前・ふりがな・会員番号で検索"
+            className="min-h-16 min-w-0 flex-1 rounded-[var(--radius)] border-2 border-[var(--border-strong)] bg-[var(--surface)] px-4 text-xl text-[var(--text)] shadow-[var(--shadow-card)]"
+            placeholder="お名前・ふりがな・会員番号で検索"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white"
+          >
+            検索
+          </button>
+        </form>
+      </div>
+
+      {!listing && (
+        <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]">
+          <p className="text-lg leading-relaxed text-[var(--text)]">
+            お名前・ふりがな・会員番号で検索すると、該当する方の{targetLabel}の観察レポートだけを表示します。
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowRecent(true)}
+            className="min-h-11 self-start rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
+          >
+            最近の観察を表示する
+          </button>
+        </div>
+      )}
+
+      {listing && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={closeList}
+            className="min-h-11 shrink-0 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
+          >
+            表示を閉じる
+          </button>
+        </div>
+      )}
+
+      {listing && list.isLoading && <LoadingState />}
+      {listing && list.error && (
+        <p role="alert" className="text-lg text-[var(--alert)]">
+          一覧の読み込みに失敗しました。もう一度お試しください。
+        </p>
+      )}
+      {listing && list.data && list.data.length === 0 && (
+        <div className="flex flex-col items-center gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center shadow-[var(--shadow-card)]">
+          <LogoMark size={56} />
+          <p className="max-w-xl text-xl leading-relaxed text-[var(--text)]">
+            {submittedSearch
+              ? `条件に合う${targetLabel}の観察レポートはありません。`
+              : `まだ${targetLabel}の観察レポートがありません。「新しい観察をはじめる」から最初の観察を記録してください。`}
+          </p>
+          {!submittedSearch && (
+            <button
+              type="button"
+              onClick={() => go({ kind: "new" })}
+              className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-7 text-xl font-bold text-white"
+            >
+              新しい観察をはじめる
+            </button>
+          )}
+        </div>
+      )}
+      {listing && list.data && list.data.length > 0 && (
+        <ul className="flex flex-col gap-3">
+          {list.data.map(({ customer, exam }) => (
+            <li
+              key={exam.id}
+              className="flex overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
+            >
+              <button
+                type="button"
+                data-testid="site-report-row"
+                onClick={() =>
+                  go({
+                    kind: "siteReport",
+                    customerId: customer.id,
+                    examId: exam.id,
+                    subjectName: customer.displayName,
+                  })
+                }
+                className="flex min-w-0 flex-1 items-center gap-4 p-4 text-left"
+                aria-label={`${customer.displayName} の${targetLabel}のレポート（${formatDateTime(exam.observedAt)}）を開く`}
+              >
+                {exam.sites[0]?.imageUrl ? (
+                  <img
+                    src={exam.sites[0].imageUrl}
+                    alt=""
+                    className="h-20 w-24 shrink-0 rounded object-cover"
+                  />
+                ) : (
+                  <span className="flex h-20 w-24 shrink-0 items-center justify-center rounded bg-[var(--paper)] text-sm text-[var(--dim)]">
+                    画像なし
+                  </span>
+                )}
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="text-xl font-bold text-[var(--text)]">
+                    {customer.displayName}
+                    {customer.memberNumber && (
+                      <span className="ml-2 text-base font-normal text-[var(--dim)]">
+                        会員番号 {customer.memberNumber}
+                      </span>
+                    )}
+                    {customer.localCode && (
+                      <span className="ml-2 text-base font-normal text-[var(--dim)]">
+                        施設内番号 {customer.localCode}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-base text-[var(--dim)]">
+                    {formatDateTime(exam.observedAt)}／{targetLabel}・{exam.sites.length}か所
+                  </span>
+                  {isDummySubject(customer.displayName) && (
+                    <span className="flex flex-wrap gap-2">
+                      <span className="rounded-full border border-[var(--accent)] bg-[var(--surface)] px-3 py-0.5 text-sm font-bold text-[var(--accent-strong)]">
+                        ダミー
+                      </span>
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** 肌・頭皮の一覧から開いたレポート。お客様の画面で開いたときと同じ出し方にする。 */
+function SiteReportScreen({
+  customerId,
+  examId,
+  subjectName,
+  go,
+}: {
+  customerId: string;
+  examId: string;
+  subjectName: string;
+  go: (v: View) => void;
+}) {
+  const list = useQuery({
+    queryKey: ["siteExams", customerId],
+    queryFn: () => api.listSiteExams({ customerId }),
+  });
+  const exams = list.data?.exams ?? [];
+  const exam = exams.find((e) => e.id === examId) ?? null;
+  useAccessLog(
+    exam
+      ? { action: "siteExam.view", targetType: "report", targetId: exam.id, patientId: customerId }
+      : null,
+  );
+  // 前回＝同じ対象で、この回より前の、いちばん新しい記録（お客様の画面と同じ）。
+  const previous = exam
+    ? exams.find((e) => e.target === exam.target && e.observedAt < exam.observedAt) ?? null
+    : null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">
+          {exam ? `${exam.target === "skin" ? "肌" : "頭皮"}のレポート` : "レポート"}
+        </h1>
+        <button
+          type="button"
+          onClick={() => go({ kind: "list" })}
+          className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
+        >
+          一覧に戻る
+        </button>
+      </div>
+      {list.isLoading && <LoadingState />}
+      {list.error && (
+        <p role="alert" className="text-lg text-[var(--alert)]">
+          レポートの読み込みに失敗しました。もう一度お試しください。
+        </p>
+      )}
+      {!list.isLoading && !list.error && !exam && (
+        <p role="alert" className="text-lg text-[var(--alert)]">
+          このレポートは見つかりませんでした。一覧に戻って選び直してください。
+        </p>
+      )}
+      {exam && (
+        <ReportDeliveryBox
+          customerId={customerId}
+          reportKind={exam.target}
+          reportId={exam.id}
+          observedAt={exam.observedAt}
+        />
+      )}
+      {exam && (
+        <OpenSiteExam key={exam.id} exam={exam} previous={previous} subjectName={subjectName} />
       )}
     </div>
   );
@@ -1790,7 +2062,21 @@ export function CapillaryApp() {
         className={`mx-auto w-full px-4 sm:px-6 ${wideView ? "max-w-[1680px] pb-3 pt-3" : "max-w-6xl pb-10 pt-4"}`}
       >
         <CreditReturnNotice />
-        {view.kind === "list" && <ListScreen go={go} mode={mode} />}
+        {view.kind === "list" &&
+          (target === "capillary" ? (
+            <ListScreen go={go} mode={mode} />
+          ) : (
+            // key：対象を切り替えたら、検索の状態（お名前の表示）を持ち越さない。
+            <SiteReportListScreen key={target} go={go} target={target} />
+          ))}
+        {view.kind === "siteReport" && (
+          <SiteReportScreen
+            customerId={view.customerId}
+            examId={view.examId}
+            subjectName={view.subjectName}
+            go={go}
+          />
+        )}
         {view.kind === "new" &&
           (target !== "capillary" ? (
             // key：対象を切り替えたら、撮った画像を持ち越さない。

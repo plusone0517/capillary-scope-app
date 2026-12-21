@@ -464,6 +464,20 @@ const siteExams: SiteExamRecord[] = [
     ],
     comment: null,
   },
+  {
+    // 頭皮の一覧・レポートの確認用（別の方に1件）。
+    id: "site-scalp-0",
+    customerId: customers[1]!.id,
+    target: "scalp",
+    observedAt: "2026-11-05T10:00:00.000Z",
+    guideVersion: "site-guide-2026-11-29",
+    sites: [
+      { siteId: "front", imageUrl: samplePatch("#cbb8a8"), storagePath: samplePatch("#cbb8a8"), grades: { hair_count: "c", hair_width: "c", hair_variation: "d", scalp_color: "yellow" }, ai: null, compare: null },
+      { siteId: "top", imageUrl: samplePatch("#c4ae9c"), storagePath: samplePatch("#c4ae9c"), grades: { hair_count: "d", hair_width: "d", hair_variation: "d", scalp_color: "pale" }, ai: null, compare: null },
+      { siteId: "back", imageUrl: samplePatch("#d0bdaa"), storagePath: samplePatch("#d0bdaa"), grades: { hair_count: "b", hair_width: "b", hair_variation: "c", scalp_color: "pale" }, ai: null, compare: null },
+    ],
+    comment: null,
+  },
 ];
 function assertSavable(input: CustomerInput, ignoreId?: string) {
   const invalid = validateCustomerInput(input);

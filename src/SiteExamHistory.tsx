@@ -73,8 +73,8 @@ export function SiteExamHistory({ customerId, subjectName }: { customerId: strin
   );
 }
 
-/** お客様の画面で開いた回。QRコードを出すと、印刷にも載る。 */
-function OpenSiteExam({ exam, previous, subjectName }: { exam: SiteExamRecord; previous: SiteExamRecord | null; subjectName: string }) {
+/** 開いた回（お客様の画面と、肌・頭皮の一覧から開いたとき）。QRコードを出すと、印刷にも載る。 */
+export function OpenSiteExam({ exam, previous, subjectName }: { exam: SiteExamRecord; previous: SiteExamRecord | null; subjectName: string }) {
   const [token, setToken] = useState<string | null>(() => api.cachedReportQr(exam.id));
   const issue = useMutation({
     mutationFn: () => api.issueReportQr({ reportId: exam.id }),
