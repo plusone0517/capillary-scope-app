@@ -1504,11 +1504,11 @@ export function CaptureControls({
       {support.kind === "ok" && (
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <label className="flex flex-1 flex-col gap-1 text-base font-medium text-[var(--text)]">
+            <label className="flex min-w-0 flex-1 flex-col gap-1 text-base font-medium text-[var(--text)]">
               カメラ
               <select
                 aria-label="カメラ（スコープ）を選ぶ"
-                className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"
+                className="min-h-14 w-full min-w-0 truncate rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"
                 value={deviceId}
                 onChange={(e) => {
                   setDeviceId(e.target.value);
@@ -1530,7 +1530,7 @@ export function CaptureControls({
               <button
                 type="button"
                 onClick={stopStream}
-                className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg font-medium text-[var(--text)]"
+                className="min-h-14 shrink-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg font-medium text-[var(--text)]"
               >
                 カメラを止める
               </button>
@@ -1538,7 +1538,7 @@ export function CaptureControls({
               <button
                 type="button"
                 onClick={() => void startStream(deviceId)}
-                className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white"
+                className="min-h-14 shrink-0 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white"
               >
                 カメラを開始
               </button>

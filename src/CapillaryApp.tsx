@@ -940,7 +940,7 @@ function NewScreen({
       {/* lg以上：左＝操作・所見フォーム（カラム内スクロール）、右＝画像画面（全面）。
           lg未満：ラッパーを display:contents にして従来どおりの縦積み
           （見出し→メディア上部固定→操作→フォーム）に戻す。 */}
-      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-13rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
+      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-13rem)] lg:min-h-[400px] lg:grid-cols-[352px_minmax(0,1fr)] lg:gap-4">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-8 lg:overflow-y-auto lg:pr-1">
           <CaptureIntro
             support={cap.support}

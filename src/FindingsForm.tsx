@@ -468,7 +468,7 @@ export function FindingsForm({
               })
             }
           />
-          <label className={labelClass}>
+          <label className={`${labelClass} lg:col-span-2`}>
             観察日時
             <input
               aria-label="観察日時"
@@ -478,7 +478,7 @@ export function FindingsForm({
               onChange={(e) => set({ observedAtLocal: e.target.value })}
             />
           </label>
-          <label className={labelClass}>
+          <label className={`${labelClass} lg:col-span-2`}>
             撮影した指（標準は左手・薬指）
             <select
               aria-label="撮影した指"
