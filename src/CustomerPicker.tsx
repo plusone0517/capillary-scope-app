@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError } from "./api";
 import { CustomerForm } from "./CustomerForm";
-import { isSharedElsewhere, ShareCustomerBox } from "./ShareCustomerBox";
 import { customerSubLabel, type CustomerRecord } from "./customer";
 
 export function CustomerPicker({
@@ -129,27 +128,11 @@ export function CustomerPicker({
       {registering && (
         <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
           <h3 className="mb-3 text-lg font-bold text-[var(--text)]">新しいお客様の登録</h3>
-          {isSharedElsewhere(create.error) && (
-            <div className="mb-4">
-              <ShareCustomerBox
-                error={create.error}
-                onCancel={() => create.reset()}
-                onShared={async (id) => {
-                  void queryClient.invalidateQueries({ queryKey: ["customers"] });
-                  const { customer } = await api.getCustomer({ id });
-                  create.reset();
-                  setRegistering(false);
-                  setSearch("");
-                  if (customer) onChange(customer);
-                }}
-              />
-            </div>
-          )}
           <CustomerForm
             initialQuery={search}
             submitLabel="登録して選ぶ"
             busy={create.isPending}
-            error={create.error && !isSharedElsewhere(create.error) ? describeFirebaseError(create.error) : null}
+            error={create.error ? describeFirebaseError(create.error) : null}
             onSubmit={(input) => create.mutate(input)}
             onCancel={() => {
               create.reset();

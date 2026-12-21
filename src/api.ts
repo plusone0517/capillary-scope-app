@@ -40,8 +40,8 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  getDocs,
+  getDocFromServer as getDoc,
+  getDocsFromServer as getDocs,
   limit as fsLimit,
   orderBy,
   query,
@@ -764,8 +764,7 @@ async function writeAudit(
 /** お客様の salonIds（ログ用。読めなければ空）。 */
 async function patientSalonIds(patientId: string): Promise<string[]> {
   try {
-    const cached = patientCache.get(patientId);
-    const p = cached ?? ((await getDoc(doc(db, "patients", patientId))).data() as Patient | undefined);
+    const p = ((await getDoc(doc(db, "patients", patientId))).data() as Patient | undefined);
     return Array.isArray(p?.salonIds) ? (p!.salonIds as string[]) : [];
   } catch {
     return [];
@@ -803,32 +802,38 @@ function newFileToken(): string {
 }
 
 /**
- * サロンでの絞り込み。管理者は絞らない。ほかのスタッフは、自分のサロンが salonIds に入っている記録だけ。
+ * サロンでの絞り込み。管理者は絞らない。ほかのスタッフは、自店だけの記録に限定。
  * ルールが「絞り込みのある問い合わせ」しか通さないので、一覧を読むところには必ず付ける。
  */
 function salonScope(): QueryConstraint[] {
   const access = getAccess();
   if (isAdminAccess(access)) return [];
   // サロンに入っていないスタッフは、何も見られない（ありえないIDで絞る）。
-  return [where("salonIds", "array-contains", access.salonId ?? "__none__")];
+  return [where("salonIds", "==", [access.salonId ?? "__none__"])];
+}
+
+/** 旧版の配列検索用の索引しかない環境でも、絞り込みは必ずサーバーで行う。 */
+async function recentObservations(limit: number) {
+  const base = query(collection(db, "observations"), ...salonScope());
+  try {
+    return await getDocs(query(base, orderBy("recordedAt", "desc"), fsLimit(limit)));
+  } catch (error) {
+    if (isAdminAccess() || (error as { code?: string })?.code !== "failed-precondition") throw error;
+    const snap = await getDocs(base);
+    return { docs: snap.docs.sort((a,b) => (b.data().recordedAt?.toMillis?.() ?? 0) - (a.data().recordedAt?.toMillis?.() ?? 0)).slice(0, limit) };
+  }
 }
 
 /** その顧客の salonIds（観察・レポートを作るときに、同じ値を持たせる）。 */
 async function salonIdsOfPatient(patientId: string): Promise<string[]> {
-  patientCache.delete(patientId);
   const patient = await loadPatient(patientId);
   return Array.isArray(patient?.salonIds) ? patient!.salonIds! : [];
 }
 
-const patientCache = new Map<string, Patient>();
-
 async function loadPatient(patientId: string): Promise<Patient | null> {
-  const cached = patientCache.get(patientId);
-  if (cached) return cached;
   const snap = await getDoc(doc(db, "patients", patientId));
   if (!snap.exists()) return null;
   const patient = snap.data() as Patient;
-  patientCache.set(patientId, patient);
   return patient;
 }
 
@@ -838,7 +843,6 @@ async function loadAllPatients(): Promise<Map<string, Patient>> {
   for (const d of snap.docs) {
     const patient = d.data() as Patient;
     map.set(d.id, patient);
-    patientCache.set(d.id, patient);
   }
   return map;
 }
@@ -884,8 +888,7 @@ function visibleDeliveries(list: Patient["deliveries"]): ReportDelivery[] {
 
 /**
  * 見せてよいメモ（新しい順）。管理者は全部。ほかのスタッフは、自分のサロンで書いたメモだけ。
- * メモは顧客の文書の中にあるので、サロン間で共有した顧客では、ほかのサロンのメモも文書には入っている。
- * ここで絞るのは画面のためで、ルールでは分けていない（CLAUDE.md の「サロンの顧客台帳」の節）。
+ * 旧共有分はデータベースで店舗からの取得を拒否する。
  */
 function visibleMemos(memos: Patient["memos"]): CustomerMemo[] {
   const access = getAccess();
@@ -972,7 +975,7 @@ async function findReportForObservation(
   return { id: first.id, report: first.data() as Report };
 }
 
-const CLAIM_TOKEN_KEY = (reportId: string) => `capillary-claim-token:${reportId}`;
+const CLAIM_TOKEN_KEY = (reportId: string) => `capillary-claim-token-v2:${JSON.stringify([currentUid(), getAccess().role, getAccess().salonId, reportId])}`;
 
 function cachedClaimToken(reportId: string | null): string | null {
   if (!reportId) return null;
@@ -1450,24 +1453,6 @@ export type StaffInput = {
   active: boolean;
 };
 
-export type ShareCustomerResult =
-  | { status: "none" }
-  | { status: "mine"; customerId: string }
-  | { status: "elsewhere" }
-  | { status: "mismatch" }
-  | { status: "shared"; customerId: string; records: number };
-
-/** その会員番号のお客様が、ほかのサロンに登録されている（画面で、共有の確認に回す）。 */
-export class SharedElsewhereError extends Error {
-  constructor(
-    public readonly memberNumber: string,
-    public readonly birthDate: string | null,
-  ) {
-    super("この会員番号のお客様は、ほかの店舗に記録があります。");
-    this.name = "SharedElsewhereError";
-  }
-}
-
 /** Functions を呼ぶ。Functions の日本語のメッセージは、そのまま画面に出せる形で投げ直す。 */
 async function callFn<Req, Res>(fn: (data: Req) => Promise<{ data: Res }>, data: Req): Promise<Res> {
   try {
@@ -1531,14 +1516,7 @@ export const api = {
     limit?: number;
   }): Promise<{ observations: ObservationListItem[] }> {
     const patients = await loadAllPatients();
-    const snap = await getDocs(
-      query(
-        collection(db, "observations"),
-        ...salonScope(),
-        orderBy("recordedAt", "desc"),
-        fsLimit(200),
-      ),
-    );
+    const snap = await recentObservations(200);
     const search = args.search?.trim() ?? "";
     const items: ObservationListItem[] = [];
     for (const d of snap.docs) {
@@ -1657,29 +1635,6 @@ export const api = {
     return { mailSent: await sendSetupMail(args.email) };
   },
 
-  /**
-   * その会員番号のお客様が、ほかのサロンに登録されているかを確かめる・共有する（Functions の shareCustomer）。
-   * consent が true のときは、お客様の同意を得たものとして、自分のサロンでも記録を見られるようにする
-   * （会員番号と生年月日の両方が合うときだけ）。
-   */
-  async shareCustomer(args: {
-    memberNumber: string;
-    birthDate?: string | null;
-    consent: boolean;
-  }): Promise<ShareCustomerResult> {
-    const fn = httpsCallable<
-      { memberNumber: string; birthDate: string; consent: boolean },
-      ShareCustomerResult
-    >(functions, "shareCustomer");
-    const res = await callFn(fn, {
-      memberNumber: normalizeMemberNumber(args.memberNumber) ?? "",
-      birthDate: args.birthDate ?? "",
-      consent: args.consent,
-    });
-    if (res.status === "shared" || res.status === "mine") patientCache.delete(res.customerId);
-    return res;
-  },
-
   /** サロンに入っていない記録の数（管理者だけ）。 */
   async countUnassigned(): Promise<{ customers: number; records: number }> {
     const fn = httpsCallable<{ dryRun: boolean }, { customers: number; records: number }>(
@@ -1696,7 +1651,6 @@ export const api = {
       "assignUnassignedToSalon",
     );
     const res = await callFn(fn, args);
-    patientCache.clear();
     return res;
   },
 
@@ -1721,7 +1675,6 @@ export const api = {
     const snap = await getDoc(doc(db, "patients", args.id));
     if (!snap.exists()) return { customer: null, observations: [] };
     const patient = snap.data() as Patient;
-    patientCache.set(args.id, patient);
     const rows = await getDocs(
       query(collection(db, "observations"), where("patientId", "==", args.id), ...salonScope()),
     );
@@ -1902,12 +1855,15 @@ export const api = {
     const scope = isAdminAccess(access)
       ? []
       : access.salonId
-        ? [where("salonIds", "array-contains", access.salonId)]
+        ? [where("salonIds", "==", [access.salonId])]
         : null;
     if (scope === null) return { logs: [] };
-    const snap = await getDocs(
-      query(collection(db, "auditLogs"), ...scope, where("at", ">=", since), orderBy("at", "desc"), fsLimit(args.max)),
-    );
+    const records = collection(db, "auditLogs");
+    const snap = isAdminAccess(access)
+      ? await getDocs(query(records, where("at", ">=", since), orderBy("at", "desc"), fsLimit(args.max)))
+      : { docs: (await getDocs(query(records, ...scope))).docs
+          .filter(d => d.data().at?.toMillis?.() >= since.toMillis())
+          .sort((a, b) => b.data().at.toMillis() - a.data().at.toMillis()).slice(0, args.max) };
     return {
       logs: snap.docs.map((d) => {
         const v = d.data() as AuditLog;
@@ -1928,22 +1884,6 @@ export const api = {
 
   async createCustomer(args: CustomerInput): Promise<{ id: string }> {
     await assertCustomerSavable(args);
-    // 会員番号があるときは、ほかのサロンに同じお客様がいないかを確かめる
-    // （自分のサロンの顧客しか読めないので、Functions に聞く）。いれば、登録せずに共有の確認へ回す。
-    const memberNumber = normalizeMemberNumber(args.memberNumber);
-    if (memberNumber && !isAdminAccess()) {
-      let found: ShareCustomerResult | null = null;
-      try {
-        found = await api.shareCustomer({ memberNumber, consent: false });
-      } catch {
-        // Functions が入っていない・つながらないときは、確かめずに登録を続ける。
-        found = null;
-      }
-      if (found?.status === "elsewhere") throw new SharedElsewhereError(memberNumber, args.birthDate ?? null);
-      if (found?.status === "mine") {
-        throw new Error("この会員番号のお客様は、すでに登録されています。一覧から選んでください。");
-      }
-    }
     const ref = await addDoc(collection(db, "patients"), {
       ...customerDocFromInput(args),
       salonIds: ownSalonIds(),
@@ -1951,7 +1891,6 @@ export const api = {
       createdBy: currentUid(),
       createdAt: serverTimestamp(),
     });
-    patientCache.delete(ref.id);
     await writeAudit("customer.create", "patient", ref.id, { patientId: ref.id, salonIds: ownSalonIds() });
     return { id: ref.id };
   },
@@ -1972,7 +1911,6 @@ export const api = {
     };
     await updateDoc(doc(db, "patients", args.id), { memos: arrayUnion(memo), updatedAt: serverTimestamp() });
     await writeAudit("customer.memoAdd", "patient", args.id, { patientId: args.id });
-    patientCache.delete(args.id);
     return { memo };
   },
 
@@ -2022,7 +1960,6 @@ export const api = {
       patientId: args.customerId,
       detail: { method: args.method },
     });
-    patientCache.delete(args.customerId);
     return { delivery };
   },
 
@@ -2041,7 +1978,6 @@ export const api = {
     await writeAudit("report.deliveryDelete", target.reportKind === "capillary" ? "observation" : "report", target.reportId, {
       patientId: args.customerId,
     });
-    patientCache.delete(args.customerId);
     return { ok: true };
   },
 
@@ -2058,7 +1994,6 @@ export const api = {
       updatedAt: serverTimestamp(),
     });
     await writeAudit("customer.memoDelete", "patient", args.id, { patientId: args.id });
-    patientCache.delete(args.id);
     return { ok: true };
   },
 
@@ -2120,7 +2055,6 @@ export const api = {
     await assertCustomerSavable(args, args.id);
     await updateDoc(doc(db, "patients", args.id), customerDocFromInput(args));
     await writeAudit("customer.update", "patient", args.id, { patientId: args.id });
-    patientCache.delete(args.id);
     return { ok: true };
   },
 
@@ -2577,14 +2511,7 @@ export const api = {
   },
 
   async listTrialNames(): Promise<{ trialNames: string[] }> {
-    const snap = await getDocs(
-      query(
-        collection(db, "observations"),
-        ...salonScope(),
-        orderBy("recordedAt", "desc"),
-        fsLimit(500),
-      ),
-    );
+    const snap = await recentObservations(500);
     const names = new Set<string>();
     for (const d of snap.docs) {
       const obs = d.data() as Observation;

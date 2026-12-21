@@ -18,13 +18,15 @@ service firebase.storage {
       return firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data;
     }
 
-    // 管理者（メディプロ）は全部。ほかのスタッフは、自分のサロンがその顧客の salonIds に入っているときだけ。
+    // 管理者（メディプロ）は全部。ほかのスタッフは、自店だけのお客様に限る。
     function canUsePatient(patientId) {
       return request.auth != null
         && staff().active == true
         && (
           staff().role == 'admin'
-          || staff().salonId in firestore.get(/databases/(default)/documents/patients/$(patientId)).data.salonIds
+          || (staff().role in ['manager', 'staff']
+            && staff().salonId is string && staff().salonId.size() > 0
+            && firestore.get(/databases/(default)/documents/patients/$(patientId)).data.salonIds == [staff().salonId])
         );
     }
 

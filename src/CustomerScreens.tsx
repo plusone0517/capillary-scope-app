@@ -6,7 +6,6 @@ import { DeliveryHistory } from "./ReportDelivery";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type ObservationListItem } from "./api";
 import { CustomerForm } from "./CustomerForm";
-import { isSharedElsewhere, ShareCustomerBox } from "./ShareCustomerBox";
 import { customerSexLabels, customerSubLabel, ageOn, formatPhone, type CustomerMemo, type CustomerRecord } from "./customer";
 import { daysSince, japanDate, summarizeVisits, type VisitEvent } from "./visits";
 import { capillaryFingerLabels, capillaryPatternByCode } from "./patterns";
@@ -76,23 +75,11 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
       {registering && (
         <section aria-label="お客様の登録" className={`${cardClass} p-3`}>
           <h2 className="mb-2 text-lg font-bold text-[var(--text)]">新しいお客様の登録</h2>
-          {isSharedElsewhere(create.error) && (
-            <div className="mb-4">
-              <ShareCustomerBox
-                error={create.error}
-                onCancel={() => create.reset()}
-                onShared={(id) => {
-                  void queryClient.invalidateQueries({ queryKey: ["customers"] });
-                  go({ kind: "customer", id });
-                }}
-              />
-            </div>
-          )}
           <CustomerForm
             initialQuery={input}
             submitLabel="登録する"
             busy={create.isPending}
-            error={create.error && !isSharedElsewhere(create.error) ? describeFirebaseError(create.error) : null}
+            error={create.error ? describeFirebaseError(create.error) : null}
             onSubmit={(v) => create.mutate(v)}
             onCancel={() => {
               create.reset();
