@@ -249,10 +249,70 @@ function SalonAccountDialog({ salon, close }: { salon: SalonRecord; close: () =>
   );
 }
 
-function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string)=>void }) {
+const salonViews = [
+  { id: "new", label: "新規登録" },
+  { id: "list", label: "登録済みサロン" },
+  { id: "unassigned", label: "未所属の記録" },
+] as const;
+type SalonView = (typeof salonViews)[number]["id"];
+
+// 登録画面には既存のサロン一覧を渡さない。登録直後の発行先は保存結果のIDで固定する。
+function NewSalon() {
+  const client = useQueryClient();
+  const [name, setName] = useState("");
+  const [issuing, setIssuing] = useState(false);
+  const submitting = useRef(false);
+  const create = useMutation({
+    retry: false,
+    mutationFn: async (salonName: string) => {
+      const { id } = await api.saveSalon({ name: salonName });
+      return { id, name: salonName, active: true };
+    },
+    onSuccess: () => {
+      setName("");
+      void client.invalidateQueries({ queryKey: ["salons"] });
+    },
+    onSettled: () => { submitting.current = false; },
+  });
+  return (
+    <section aria-label="新しいサロンの登録" className={card + " flex flex-col gap-3"}>
+      <h2 className="text-xl font-bold text-[var(--heading)]">新しいサロンの登録</h2>
+      <form className="flex flex-wrap items-end gap-2" autoComplete="off"
+        onSubmit={e => {
+          e.preventDefault();
+          if (submitting.current || !name.trim()) return;
+          submitting.current = true;
+          create.mutate(name.trim());
+        }}>
+        <label className="flex min-w-0 flex-[1_1_260px] flex-col gap-1 text-base font-medium text-[var(--text)]">
+          新しいサロンの名前
+          <input className={field} required autoComplete="off" disabled={create.isPending}
+            value={name} placeholder="例：〇〇サロン 日本橋店"
+            onChange={e => {
+              if (create.data || create.error) create.reset();
+              setName(e.target.value);
+            }} />
+        </label>
+        <button type="submit" className={primary} disabled={create.isPending || !name.trim()}>
+          {create.isPending ? "登録中…" : "サロンを登録する"}
+        </button>
+      </form>
+      {create.error && <Alert>{describeFirebaseError(create.error)}</Alert>}
+      {create.data && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="font-bold text-[var(--heading)]">サロンを登録しました。</p>
+          <button type="button" className={primary} aria-haspopup="dialog"
+            onClick={() => setIssuing(true)}>続けてアカウントを発行</button>
+          {issuing && <SalonAccountDialog salon={create.data} close={() => setIssuing(false)} />}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RegisteredSalons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string)=>void }) {
   const accounts = useQuery({queryKey:["creditAccounts"],queryFn:()=>api.listCreditAccounts()});
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
   const [accountSalon, setAccountSalon] = useState<SalonRecord | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(
     null,
@@ -260,7 +320,6 @@ function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string
   const save = useMutation({
     mutationFn: (v: Parameters<typeof api.saveSalon>[0]) => api.saveSalon(v),
     onSuccess: () => {
-      setName("");
       setEditing(null);
       void queryClient.invalidateQueries({ queryKey: ["salons"] });
     },
@@ -275,8 +334,8 @@ function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string
     },
   });
   return (
-    <section aria-label="サロン" className={`${card} flex flex-col gap-3`}>
-      <h2 className="text-xl font-bold text-[var(--heading)]">サロン</h2>
+    <section aria-label="登録済みサロン" className={`${card} flex flex-col gap-3`}>
+      <h2 className="text-xl font-bold text-[var(--heading)]">登録済みサロン</h2>
       {accountSalon && <SalonAccountDialog salon={accountSalon} close={() => setAccountSalon(null)} />}
       {salons.length === 0 && (
         <p className="text-base text-[var(--dim)]">
@@ -388,33 +447,6 @@ function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string
           </li>
         ))}
       </ul>
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate({ name });
-        }}
-      >
-        <label
-          className="flex flex-col gap-1 text-base font-medium text-[var(--text)]"
-          style={{ flex: "1 1 260px" }}
-        >
-          新しいサロンの名前
-          <input
-            className={field}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="例：〇〇サロン 日本橋店"
-          />
-        </label>
-        <button
-          type="submit"
-          className={primary}
-          disabled={save.isPending || name.trim() === ""}
-        >
-          サロンを登録する
-        </button>
-      </form>
       {save.error && <Alert>{describeFirebaseError(save.error)}</Alert>}
       {accounts.error && <Alert>{describeFirebaseError(accounts.error)}</Alert>}
       {salons.some(s=>s.creditTrial) && <p>通常残高への付与は、お試しを終了してから行えます。</p>}
@@ -871,13 +903,23 @@ function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
   const access = getAccess();
   const [grantId,setGrantId]=useState<string | null>(null);
   const [tab, setTab] = useState<ManageTab>("customers");
+  const [salonView, setSalonView] = useState<SalonView>("new");
+  const openTab = (next: ManageTab) => {
+    setGrantId(null);
+    setSalonView("new");
+    setTab(next);
+  };
+  const needsSalons = tab === "staff" || tab === "credit" || tab === "ai" ||
+    (tab === "salons" && salonView !== "new");
   const salons = useQuery({
     queryKey: ["salons", "admin"],
     queryFn: () => api.listSalons(),
+    enabled: needsSalons,
   });
   const staff = useQuery({
     queryKey: ["staff", "admin"],
     queryFn: () => api.listStaff(),
+    enabled: tab === "staff",
   });
   const grantSalon=salons.data?.salons.find(s=>s.id===grantId && s.active && !s.creditTrial);
   const tabs: { id: ManageTab; label: string }[] = [
@@ -909,7 +951,7 @@ function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
               data-on={tab === t.id}
               data-tone="navy"
               className="nav-btn"
-              onClick={() => setTab(t.id)}
+              onClick={() => openTab(t.id)}
             >
               {t.label}
             </button>
@@ -920,18 +962,36 @@ function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
       {tab === "logs" && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
       {tab === "agreement" && <AiAgreementPanel />}
       {tab === "credit" && <CreditPanel salons={salons.data?.salons ?? []} onGrant={setGrantId} />}
-      {tab === "ai" && <AiSettingsPanel salons={salons.data?.salons ?? []} onRegister={() => setTab("salons")} />}
+      {tab === "ai" && <AiSettingsPanel salons={salons.data?.salons ?? []} onRegister={() => openTab("salons")} />}
       {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}
-      {(salons.error || staff.error) && (tab === "staff" || tab === "salons") && (
+      {tab === "staff" && (salons.error || staff.error) && (
         <Alert>{describeFirebaseError(salons.error ?? staff.error)}</Alert>
       )}
       {tab === "staff" && salons.data && staff.data && (
         <StaffSection salons={salons.data.salons} staff={staff.data.staff} />
       )}
-      {tab === "salons" && salons.data && (
+      {tab === "salons" && (
         <>
-          <Salons salons={salons.data.salons} onGrant={setGrantId} />
-          <Unassigned salons={salons.data.salons} />
+          <div role="group" aria-label="サロンの操作" className="flex flex-wrap gap-2">
+            {salonViews.map(view => (
+              <button key={view.id} type="button" aria-pressed={salonView === view.id}
+                className={salonView === view.id
+                  ? "min-h-12 rounded-[var(--radius)] bg-[var(--heading)] px-4 text-base font-bold text-white"
+                  : plain + " min-h-12"}
+                onClick={() => { setGrantId(null); setSalonView(view.id); }}>
+                {view.label}
+              </button>
+            ))}
+          </div>
+          {salonView === "new" ? <NewSalon /> : salons.error ? (
+            <Alert>{describeFirebaseError(salons.error)}</Alert>
+          ) : !salons.data ? (
+            <p role="status">サロンを読み込んでいます…</p>
+          ) : salonView === "list" ? (
+            <RegisteredSalons salons={salons.data.salons} onGrant={setGrantId} />
+          ) : (
+            <Unassigned salons={salons.data.salons} />
+          )}
         </>
       )}
     </div>
