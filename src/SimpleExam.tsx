@@ -7,6 +7,8 @@
 //
 // 選んだ代表画像を先頭に、静止画と動画の異なる画像を最大5枚解析する。
 
+import type { TipReading } from "./tipReading";
+import { matchedFrames, selectedMatches } from "./reportMatches";
 import { WordingCheck } from "./WordingCheck";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
 import { patternReviewOf, type AiAnalysisMeta } from "./patternReview";
@@ -108,6 +110,7 @@ export function SimpleNewScreen({
   usePreselectedCustomer(customerId, setCustomer);
   const [consent, setConsent] = useState<ConsentState>(UNCONFIRMED_CONSENT);
   // 画像（視野）ごとの、本数を数えた記録・評価できないとした記録（鍵は画像のプレビューURL）。
+  const [tipReadings, setTipReadings] = useState<Record<string, TipReading>>({});
   const [fieldCounts, setFieldCounts] = useState<FieldCounts>({});
   const [images, setImages] = useState<CapturedImage[]>([]);
   const [primaryIndex, setPrimaryIndex] = useState(0);
@@ -149,8 +152,18 @@ export function SimpleNewScreen({
   const [imageNotes, setImageNotes] = useState<{text: string; warning: boolean}[]>([]);
   const [analyzedSource, setAnalyzedSource] = useState<string | null>(null);
   const source = JSON.stringify([primaryIndex, images.map(img => img.previewUrl), video?.previewUrl]);
-  const changedSinceAnalysis = analyzedSource !== null && analyzedSource !== source;
+  const [analyzedCustomer, setAnalyzedCustomer] = useState<string | null>(null);
+  const changedSinceAnalysis = analyzedSource !== null && (analyzedSource !== source ||
+    (analyzedCustomer !== null && analyzedCustomer !== customer?.id));
+  const currentInput = useRef({ source, customerId: customer?.id, consent });
+  currentInput.current = { source, customerId: customer?.id, consent };
   const [aiNote, setAiNote] = useState<string | null>(null);
+  const [poorImages, setPoorImages] = useState<Set<string>>(new Set());
+  const [sourceFrames, setSourceFrames] = useState<AnalyzedImageInput[]>([]);
+  useEffect(() => () => {
+    for (const frame of sourceFrames) URL.revokeObjectURL(frame.previewUrl);
+  }, [sourceFrames]);
+  const [partialImages, setPartialImages] = useState<Set<string>>(new Set());
   const [aggregated, setAggregated] = useState<AggregatedCandidate[]>([]);
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
   // AIが初めに選んだ形（スタッフがどこを直したかを比べ、保存のときに残す）。
@@ -183,6 +196,9 @@ export function SimpleNewScreen({
   });
   const prev = previous.data ?? null;
 
+  const readingFor = (key: string): TipReading | undefined =>
+    poorImages.has(key) ? { kind: "unclear" } : tipReadings[key];
+
   const togglePattern = (code: string) => {
     setSelectedPatterns((current) =>
       current.includes(code)
@@ -195,6 +211,15 @@ export function SimpleNewScreen({
     // 同意の記録が無いときは、画像を外へ送らない（ボタンも押せないが、ここでも止める）。
     if (!canUseAi(consent)) return;
     if (aiPhase === "working") return;
+    const stillCurrent = () => currentInput.current.source === source &&
+      currentInput.current.customerId === customer?.id && canUseAi(currentInput.current.consent);
+    const cancelChanged = () => {
+      setAiProgress(null);
+      setAiPhase("error");
+      setImageNotes([]);
+      setAiCompare(null);
+      setAiNote("画像・お客様・同意のいずれかが変わりました。内容を確認して再解析してください。");
+    };
     setError(null);
     setAiPhase("working");
     setImageNotes([]);
@@ -219,6 +244,8 @@ export function SimpleNewScreen({
         // フレーム切り出しに失敗したら、静止画だけで続ける。
       }
     }
+    setSourceFrames(frames);
+    if (!stillCurrent()) return cancelChanged();
     const targets = analysisTargets(images, primaryIndex, frames);
     if (targets.length === 0) {
       setAiPhase("error");
@@ -239,6 +266,8 @@ export function SimpleNewScreen({
     }
 
     const readings: typeof imageNotes = [];
+    const partial = new Set<string>();
+    const poor = new Set<string>();
     setAiProgress({ done: 0, total: targets.length });
     const perImage: { previewUrl: string; candidates: AiPatternCandidate[] }[] =
       [];
@@ -247,6 +276,7 @@ export function SimpleNewScreen({
     let unclear = 0;
     let meta: AiAnalysisMeta | null = null;
     for (let i = 0; i < targets.length; i++) {
+      if (!stillCurrent()) break;
       const target = targets[i];
       const photoIndex = images.findIndex(img => img.previewUrl === target.previewUrl);
       const label = photoIndex < 0 ? "動画の場面 " + (frames.indexOf(target) + 1)
@@ -270,9 +300,11 @@ export function SimpleNewScreen({
           warning: res.quality === "poor" || res.quality === "partial",
         });
         if (res.quality === "poor") {
+          poor.add(target.previewUrl);
           unclear += 1;
           continue;
         }
+        if (res.quality === "partial") partial.add(target.previewUrl);
         perImage.push({
           previewUrl: target.previewUrl,
           // サーバー側で正規コードへの照合は済んでいるが、表示側でも守る。
@@ -286,13 +318,14 @@ export function SimpleNewScreen({
       }
     }
     setImageNotes(readings);
+    setPoorImages(poor);
     setAiProgress(null);
     // 高機能：前回の代表画像と、今回の代表画像を見比べる（前回の記録があるときだけ）。
     const current = images[primaryIndex];
-    if (perImage.length > 0 && aiExam.effectiveTier === "pro" && prev?.imagePath && current) {
+    if (stillCurrent() && perImage.length > 0 && aiExam.effectiveTier === "pro" && prev?.imagePath && current) {
       try {
         const before = await api.fetchStoredImageInput(prev.imagePath);
-        if (before.dataBase64) {
+        if (stillCurrent() && before.dataBase64) {
           const cmp = await api.compareImages({
             target: "capillary",
             previous: before,
@@ -312,6 +345,7 @@ export function SimpleNewScreen({
     }
     // 1枚も解析できなかった高精度の回は、クレジットを戻す。
     await aiExam.release(proExamId, perImage.length > 0);
+    if (!stillCurrent()) return cancelChanged();
     if (perImage.length > 0) aiExam.setAnalyzedTier(aiExam.effectiveTier);
 
     if (perImage.length === 0 && unclear > 0) {
@@ -331,7 +365,9 @@ export function SimpleNewScreen({
 
     const result = aggregateCandidates(perImage);
     setAnalyzedSource(source);
+    setAnalyzedCustomer(customer?.id ?? null);
     setAggregated(result);
+    setPartialImages(partial);
     // 集約結果の上位を、AIの判定として初めの選択に入れる。スタッフは違うところだけ直す。
     const aiCodes = selectDraftCodes(result);
     setSelectedPatterns(aiCodes);
@@ -383,7 +419,7 @@ export function SimpleNewScreen({
         changeVsPrev: null,
         changeNote: changeNoteOf(prev?.patterns ?? null, selectedPatterns),
         compareNotes:
-          aiCompare?.comparable && compareUrl === images[primaryIndex]?.previewUrl
+          !changedSinceAnalysis && aiCompare?.comparable && compareUrl === images[primaryIndex]?.previewUrl
             ? [...aiCompare.changes.map((c) => c.text), aiCompare.same].filter(Boolean)
             : [],
         proExamId,
@@ -407,7 +443,11 @@ export function SimpleNewScreen({
 
   const create = useMutation({
     mutationFn: async () => {
+      const matches = aiPhase === "done" && !changedSinceAnalysis && canUseAi(consent)
+        ? selectedMatches(aggregated, selectedPatterns, partialImages) : [];
+      const frameImages = video ? matchedFrames(sourceFrames, matches) : [];
       return api.createObservation({
+        patternMatches: matches,
         customerId: customer?.id,
         subjectName: customer?.displayName ?? "",
         subjectId: customer?.localCode ?? undefined,
@@ -432,14 +472,20 @@ export function SimpleNewScreen({
         ...flagsFromPatterns(selectedPatterns),
         patterns: selectedPatterns,
         patternReview: aiPatterns && !changedSinceAnalysis ? patternReviewOf(aiPatterns, selectedPatterns, aiMeta) : undefined,
-        aiCompare: aiCompare && compareUrl === images[primaryIndex]?.previewUrl ? aiCompare : undefined,
+        aiCompare: !changedSinceAnalysis && aiCompare && compareUrl === images[primaryIndex]?.previewUrl ? aiCompare : undefined,
         summaryNote: summaryText.trim() || undefined,
         adviceMemo: adviceText.trim() || undefined,
         referralGiven: false,
-        images: images.map((img) => ({
-          dataBase64: img.dataBase64,
-          mimeType: img.mimeType,
-        })),
+        images: [
+          ...images.map(img => ({
+            tipReading: readingFor(img.previewUrl),
+            sourceKey: img.previewUrl, dataBase64: img.dataBase64, mimeType: img.mimeType,
+          })),
+          ...frameImages.map(img => ({
+            sourceKey: img.previewUrl, dataBase64: img.dataBase64, mimeType: img.mimeType,
+            patternFrame: img.patternFrame,
+          })),
+        ],
         primaryIndex: images.length > 0 ? primaryIndex : undefined,
         video: video
           ? {
@@ -596,7 +642,7 @@ export function SimpleNewScreen({
             )}
             {changedSinceAnalysis && aiPhase !== "working" && (
               <p role="alert" className="text-base font-bold text-[var(--alert)]">
-                画像または代表写真が変わりました。前の画像の所見が残っているので、再解析するか選択内容を確認してください。
+                画像またはお客様が変わりました。前の画像の所見が残っているので、再解析するか選択内容を確認してください。
               </p>
             )}
             {imageNotes.length > 0 && (
@@ -671,7 +717,7 @@ export function SimpleNewScreen({
               </div>
             )}
 
-            {aiPhase === "done" && aiCompare && compareUrl === images[primaryIndex]?.previewUrl && (
+            {aiPhase === "done" && !changedSinceAnalysis && aiCompare && compareUrl === images[primaryIndex]?.previewUrl && (
               <section aria-label="前回の画像と見比べて" data-testid="exam-compare" className="flex flex-col gap-2">
                 <h3 className="text-lg font-bold text-[var(--text)]">前回の画像と見比べて</h3>
                 {aiCompare.comparable && aiCompare.changes.length > 0 ? (
@@ -790,9 +836,11 @@ export function SimpleNewScreen({
                 url: img.previewUrl,
                 frame: img.frame ?? null,
                 isPrimary: i === primaryIndex,
+                tipReading: readingFor(img.previewUrl),
               }))}
               value={fieldCounts}
               onChange={setFieldCounts}
+              onRead={(key, result) => setTipReadings(old => ({ ...old, [key]: result }))}
             />
           </section>
           <section aria-label="レポートの文章" data-testid="report-text" className="order-5 flex flex-col gap-3">

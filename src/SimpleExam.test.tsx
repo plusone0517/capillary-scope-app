@@ -44,3 +44,22 @@ it("同意後に代表写真を先に送り、重複を省き、画像別の読�
   fireEvent.click(screen.getByText("代表を変更"));
   expect(screen.getByText(/前の画像の所見/)).toBeTruthy();
 });
+
+it("解析中に代表写真が変わったら、残りの送信を止めて照合結果を引き継がない", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const analyze = vi.spyOn(api, "analyzeImagePatterns").mockImplementation(async () => {
+    await pending;
+    return {configured:true,candidates:[{code:"normal",confidence:"high",reason:"古い画像の理由"}]};
+  });
+  render(<QueryClientProvider client={new QueryClient()}><SimpleNewScreen go={vi.fn()} /></QueryClientProvider>);
+  fireEvent.click(screen.getByText("写真を選択"));
+  fireEvent.click(screen.getByText("同意の確認"));
+  fireEvent.click(screen.getByText("AI解析をする"));
+  await vi.waitFor(() => expect(analyze).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByText("代表を変更"));
+  finish();
+  await screen.findByText(/内容を確認して再解析してください/);
+  expect(analyze).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/古い画像の理由/)).toBeNull();
+});

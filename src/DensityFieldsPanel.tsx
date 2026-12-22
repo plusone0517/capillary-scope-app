@@ -2,6 +2,8 @@
 // 画像ごとに「数える」か「評価できない」を記録する。数えた視野の平均が、その回の本数になる。
 // 「数える」を押すと全画面の計測画面（DensityCounter）が開く。
 import { useEffect, useState } from "react";
+import { readImagePixels } from "./scaleDetect";
+import { readTips, tipText, type TipReading } from "./tipReading";
 import { DensityCounter } from "./DensityCounter";
 import {
   loopWidthAcrossFields,
@@ -18,6 +20,7 @@ export type FieldImage = {
   /** その画像を撮ったときの映像の情報（アプリで撮った画像だけ）。 */
   frame?: FrameInfo | null;
   isPrimary?: boolean;
+  tipReading?: TipReading;
 };
 
 const smallButton =
@@ -29,11 +32,13 @@ export function DensityFieldsPanel({
   images,
   value,
   onChange,
+  onRead,
 }: {
   /** この観察の画像（並び順）。無ければ数えられない。 */
   images: FieldImage[];
   value: FieldCounts;
   onChange: (next: FieldCounts) => void;
+  onRead?: (key: string, result: TipReading) => void;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const keys = images.map((img) => img.key);
@@ -82,7 +87,7 @@ export function DensityFieldsPanel({
           </p>
         ) : (
           <p className="text-base text-[var(--dim)]">
-            画像ごとに「数える」を押します。
+            「数える」で位置を確認すると本数が記録されます。
           </p>
         )}
         {summary.countedCount === 1 && (
@@ -116,6 +121,11 @@ export function DensityFieldsPanel({
               <div className="flex items-center gap-3">
                 <img
                   src={img.url}
+                  onLoad={event => {
+                    if (!onRead || img.tipReading || c) return;
+                    const pixels = readImagePixels(event.currentTarget);
+                    if (pixels) onRead(img.key, readTips(pixels, img.frame));
+                  }}
                   alt=""
                   className="h-14 w-20 flex-none rounded object-cover"
                   style={{ width: "5rem", height: "3.5rem" }}
@@ -127,7 +137,7 @@ export function DensityFieldsPanel({
                   <p className="text-base text-[var(--text)]">
                     {!c && (
                       <span className="text-[var(--dim)]">
-                        まだ数えていません
+                        {img.tipReading ? tipText(img.tipReading) : "まだ数えていません"}
                       </span>
                     )}
                     {c?.status === "counted" && (

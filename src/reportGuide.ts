@@ -312,6 +312,8 @@ export type ReportGuideInput = {
   flagLabels: string[];
   /** 今回の本数（1mmあたり）。 */
   density: number | null;
+  /** 自動検出だけで、計測を確定していない画像。評価には使わない。 */
+  pendingTips?: boolean;
   /** 前回の本数。前回の観察が無い・本数の記録が無いときは null。 */
   prevDensity: number | null;
   /** 撮影の条件が前回とそろっているか（そろっていないときは、差を書かない）。 */
@@ -330,6 +332,8 @@ const num = (v: number) => String(Math.round(v * 10) / 10);
 
 function densitySentence(input: ReportGuideInput): string {
   const { density, prevDensity, comparable } = input;
+  if (density == null && input.pendingTips)
+    return "画像から血管の先端候補を検出しました。数える範囲や位置が未確認のため、1mmあたりの本数は未確定です。";
   if (density == null)
     return "本数は今回数えていません。次回は本数も数えて、比べる基準にします。";
   if (prevDensity == null)

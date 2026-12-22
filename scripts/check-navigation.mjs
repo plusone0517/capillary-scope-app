@@ -200,6 +200,90 @@ try {
   await open("検査履歴");
   await heading("検査履歴");
   console.log("navigation check passed");
+
+  // 架空の顧客・解析結果を使い、2回の撮影から保存、照合画像、印刷、前回比較まで確認。
+  await page.evaluate(() => sessionStorage.setItem("preview-salon-ai",
+    JSON.stringify({"salon-1":{provider:"openai", keys:{openai:true}}})));
+  await page.reload();
+  await heading("検査履歴");
+  await button("血管").click();
+  const picture = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width=800;
+    c.height=450;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle="rgb(140,150,165)";
+    ctx.fillRect(0,0,800,450);
+    ctx.fillStyle="rgb(125,70,130)";
+    for(let x=100;x<=700;x+=100) {
+      ctx.beginPath();
+      ctx.roundRect(x-7,120,15,180,7);
+      ctx.fill();
+    }
+    ctx.fillStyle="black";
+    ctx.fillRect(217,50,367,2);
+    return c.toDataURL().split(",")[1];
+  });
+  for (const mode of ["一般","研究"]) {
+    await button(mode).click();
+    await open("検査をはじめる");
+    await heading("検査をはじめる");
+    await page.getByLabel("お客様を探す").fill("鈴木");
+    await page.getByRole("button",{name:/鈴木.*を選ぶ/}).first().click();
+    if (mode === "一般") {
+      await button("同意をもらう").click();
+      await button("同意する").click();
+    }
+    await page.getByTestId("consent-status").filter({hasText:"同意済み"}).waitFor();
+    await page.locator('input[accept="image/*"]').first().setInputFiles({
+      name:"loops.png",mimeType:"image/png",buffer:Buffer.from(picture,"base64"),
+    });
+    await page.getByTestId("field-row").filter({hasText:"先端候補 3本"}).waitFor();
+    if (mode === "研究") {
+      await page.getByRole("button",{name:/画像1.*の本数を数える/}).click();
+      await button("この結果を記録する").click();
+      await page.getByTestId("field-summary").filter({hasText:"3 本/mm"}).waitFor();
+    }
+    await page.getByRole("button",{name:mode === "一般" ? /^AI解析をする/ : /^AIに判定させる/}).click();
+    await page.getByText(/まっすぐなヘアピン型がそろって並んでいます/).first().waitFor();
+    await button("保存してレポートを作成").click();
+    const report = page.locator("#report-print");
+    const matches = report.getByTestId("pattern-evidence");
+    await matches.nth(1).waitFor();
+    assert.equal(await matches.count(), 2);
+    assert.equal(await report.getByTestId("pattern-location").count(), 2);
+    assert.match(await report.innerText(), mode === "一般" ? /先端候補 3本/ : /数えた本数 3本/);
+    if(mode === "研究") await report.getByRole("heading",{name:/前回との比較/}).waitFor();
+    for (const media of ["screen","print"]) {
+      await page.emulateMedia({media});
+      const image = matches.first().locator("img");
+      await image.evaluate(img=>img.decode());
+      const box = await image.boundingBox();
+      const ring = await matches.first().getByTestId("pattern-location").boundingBox();
+      assert.ok(box.width>60 && Math.abs((ring.x+ring.width/2-box.x)/box.width-0.35)<0.01, mode+" "+media+" x");
+      assert.ok(box.height>40 && Math.abs((ring.y+ring.height/2-box.y)/box.height-0.45)<0.01, mode+" "+media+" y");
+    }
+    await page.emulateMedia({media:"screen"});
+    if (mode === "研究") {
+      await button("編集する").click();
+      await page.evaluate(() => {
+        const answer = {configured:true,quality:"partial",candidates:[
+          {code:"normal",confidence:"medium",reason:"再解析で中央の折り返しを確認",location:{x:52,y:64}},
+        ]};
+        window.__AI_FIXTURE__ = {analyzeImagePatterns:{standard:answer,pro:answer}};
+      });
+      await page.getByRole("button",{name:/^AIに判定させる/}).click();
+      await page.getByText(/再解析で中央の折り返しを確認/).first().waitFor();
+      await button("変更を保存する").click();
+      await matches.filter({hasText:"再解析で中央の折り返しを確認"}).waitFor();
+      assert.equal(await matches.count(),1);
+      assert.equal(await matches.getByTestId("pattern-location").evaluate(el => el.style.left), "52%");
+      assert.match(await report.innerText(), /数えた本数 3本/);
+      console.log("pattern flow passed re-analysis");
+    }
+    await open("検査履歴");
+    console.log("pattern flow passed", mode);
+  }
 } finally {
   await browser.close();
   await server.close();

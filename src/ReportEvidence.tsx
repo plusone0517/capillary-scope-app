@@ -1,0 +1,95 @@
+import type { ObservationRecord } from "./api";
+import type { FieldCounts, FieldSummary } from "./densityFields";
+import { PatternDiagram } from "./PatternDiagram";
+import { tipText } from "./tipReading";
+
+const confidenceLabels = { high: "高", medium: "中", low: "低" };
+
+export function PatternEvidence({ obs, code, name }: {
+  obs: ObservationRecord; code: string; name: string;
+}) {
+  const match = obs.patternMatches?.find(m => m.code === code);
+  if (!match) return null;
+  const index = obs.images.findIndex(img => img.id === match.imageKey);
+  const frame = obs.patternFrames?.find(img => img.id === match.imageKey);
+  const image = obs.images[index] ?? frame;
+  // 他の画像や代表画像で代用すると印の場所が変わってしまう。
+  if (!image) return null;
+  const source = frame ? `動画の場面 ${frame.number}` : `画像${index + 1}`;
+  return (
+    <div className="r-match px-4 pt-3" data-testid="pattern-evidence">
+      <figure className="min-w-0">
+        <figcaption className="r-small font-bold">28型の模式図</figcaption>
+        <PatternDiagram code={code} title={name + "の模式図"} className="h-36 w-full rounded border border-[var(--border)]" />
+      </figure>
+      <figure className="min-w-0">
+        <figcaption className="r-small font-bold">{source}{match.partial && "（一部のみ）"}</figcaption>
+        <div className="flex h-36 items-center justify-center rounded bg-[var(--paper)]">
+          {image.url ? (
+            <div className="relative max-w-full">
+              <img src={image.url} alt={name + "の照合画像"} className="block max-h-36 max-w-full" />
+              {match.location && (
+                <span aria-hidden data-testid="pattern-location" style={{
+                  position: "absolute", left: match.location.x + "%", top: match.location.y + "%",
+                  transform: "translate(-50%,-50%)", width: 20, height: 20, borderRadius: "50%",
+                  border: "2px solid white", boxShadow: "0 0 0 2px var(--accent), inset 0 0 0 1px var(--accent)",
+                }} />
+              )}
+            </div>
+          ) : <span className="r-small">画像を表示できません</span>}
+        </div>
+      </figure>
+      <div className="min-w-0">
+        <p className="r-small font-bold">AIの照合結果</p>
+        {match.reason && <p className="r-body">{match.reason}</p>}
+        <p className="r-small">
+          読み取れた{match.totalFrames}枚のうち{match.hitFrames}枚で検出
+          {" ／ "}AIの確信度　{confidenceLabels[match.confidence]}
+        </p>
+        {!match.location && <p className="r-small">位置の特定はできませんでした。</p>}
+      </div>
+    </div>
+  );
+}
+
+export function CountDetails({ obs, fields, summary, valid, pending }: {
+  obs: ObservationRecord; fields: FieldCounts; summary: FieldSummary; valid: boolean; pending: boolean;
+}) {
+  const min = Math.min(...summary.densities);
+  const max = Math.max(...summary.densities);
+  const lines = obs.images.flatMap((image, i) => {
+    const field = fields[image.id];
+    const label = `画像${i + 1}${image.isPrimary ? "（代表）" : ""}`;
+    if (field?.status === "not_evaluable") return [label + "　評価できず集計から除外"];
+    if (field?.status === "counted") {
+      if (!valid || obs.images.length === 1) return [];
+      const m = field.measurement;
+      return [`${label}　${m.lengthMm.toFixed(2)} mmで${m.count}本（${m.densityPerMm} 本/mm）`];
+    }
+    if (image.tipReading && (valid || obs.densityPerMm == null)) {
+      return [label + "　" + tipText(image.tipReading)];
+    }
+    return [];
+  });
+  const unverified = (valid || obs.densityPerMm == null) && pending;
+  return (
+    <>
+      {valid && summary.countedCount >= 2 && (
+        <p className="r-small">
+          {min === max
+            ? "確認したすべての画像で、1mmあたりの本数は同じでした。"
+            : `画像ごとに${min}〜${max} 本/mmで、最も多い画像と少ない画像の差は${Number((max - min).toFixed(1))} 本/mmでした。`}
+        </p>
+      )}
+      {valid && summary.countedCount === 1 && (
+        <p className="r-small">1か所の計測値です。隣の場所も数えると、場所による違いを比べられます。</p>
+      )}
+      {lines.length > 0 && (
+        <div className="mt-2 border-t border-[var(--border)] pt-2">
+          {lines.map(line => <p key={line} className="r-small">{line}</p>)}
+          {unverified && <p className="r-small font-bold">先端候補は自動検出の参考値です。平均や評価には含めていません。</p>}
+        </div>
+      )}
+    </>
+  );
+}
