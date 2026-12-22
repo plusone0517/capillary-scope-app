@@ -92,6 +92,22 @@ try {
         input.dispatchEvent(new Event("input", {bubbles:true}));
       });
       await tools.getByText("1.7倍", {exact:true}).waitFor();
+      // 枠の中に見えている範囲が、そのまま静止画になることも確認する。
+      const expected = await preview.evaluate(v => {
+        const box = v.parentElement;
+        return [Math.round(v.videoWidth * Math.min(1, box.clientWidth / parseFloat(v.style.width))),
+          Math.round(v.videoHeight * Math.min(1, box.clientHeight / parseFloat(v.style.height)))];
+      });
+      await button("撮影する（あと5枚）").click();
+      const photo = page.getByAltText("観察画像 1", {exact:true});
+      await photo.waitFor();
+      const actual = await photo.evaluate(async img => {
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      });
+      assert.deepEqual(actual, expected);
+      assert.ok(actual[0] < 640 || actual[1] < 480);
+      console.log("toolbar capture passed", actual);
     }
     await adjust("ズームを戻す").click();
     assert.equal(await value("ズーム"), hardware ? "100" : "1.0倍");
@@ -132,6 +148,7 @@ try {
       const targets = page.getByRole("group", {name:"観察の対象"});
       await page.setViewportSize(role === "admin" ? {width:1366,height:900} : {width:820,height:1180});
       for (const mode of ["一般", "研究"]) {
+        const checked = new Set();
         await button(mode).click();
         // 先頭の血管は選択済み。各対象で別のボタンへの切替と再選択を確かめる。
         for (const target of ["血管", "肌", "肌", "頭皮", "頭皮", "血管"]) {
@@ -144,7 +161,10 @@ try {
           await pick.click();
           await heading(target === "血管" ? "検査をはじめる" : target + "の検査");
           await tools.waitFor();
-          if (role === "admin" && ["血管", "頭皮"].includes(target)) await checkToolbar(target, mode);
+          if (role === "admin" && !checked.has(target)) {
+            await checkToolbar(target, mode);
+            checked.add(target);
+          }
           assert.equal(await pick.getAttribute("aria-pressed"), "true");
           assert.equal(await button(mode).getAttribute("aria-pressed"), "true");
           assert.equal(await menu.locator('button[aria-current="page"]').textContent(), "検査をはじめる");

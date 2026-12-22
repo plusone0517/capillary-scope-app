@@ -1531,9 +1531,10 @@ export function CaptureControls({
       ? Math.min(100, (sharpness.value / sharpness.max) * 100)
       : 0;
   /** ソフトウェア補正（明るさ・デジタルズーム）が効いているか。動画には反映されない。 */
-  const softwareCorrectionActive =
-    (brightnessMode === "sw" && brightnessPct !== 100) ||
-    (zoomMode === "digital" && digitalZoom > 1);
+  const softwareCorrections = [
+    zoomMode === "digital" && digitalZoom > 1 ? "デジタルズーム" : "",
+    brightnessMode === "sw" && brightnessPct !== 100 ? "明るさ補正" : "",
+  ].filter(Boolean).join("・");
 
   return (
     <section aria-label="撮影の操作" className={`flex flex-col gap-4 ${className}`}>
@@ -1791,11 +1792,6 @@ export function CaptureControls({
                 )}
               </div>
 
-              {softwareCorrectionActive && (
-                <p className="text-sm leading-relaxed text-[var(--dim)]">
-                  明るさ補正とズームは、静止画だけに反映されます。
-                </p>
-              )}
               </div>
             </details>
           )}
@@ -1813,6 +1809,11 @@ export function CaptureControls({
           </button>
           )}
 
+          {cameraOn && !stillOnly && !video && recorderOk && softwareCorrections && (
+            <p className="text-sm leading-relaxed text-[var(--dim)]">
+              {softwareCorrections}は録画に反映されません。
+            </p>
+          )}
           {!stillOnly && !video && (
             recording ? (
               <div className="flex flex-wrap items-center gap-3">

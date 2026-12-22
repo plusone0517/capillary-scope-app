@@ -764,7 +764,7 @@ export function SiteExamScreen({
 function ExamSteps({ active }: { active: number }) {
   const steps = ["画像", "解析", "レポート"];
   return (
-    <ol aria-label="進み具合" className="flex items-center gap-1 sm:gap-2 max-sm:order-1 max-sm:mx-auto">
+    <ol aria-label="進み具合" className={`flex items-center gap-1 sm:gap-2 ${active === 0 ? "max-sm:order-1 max-sm:mx-auto" : ""}`}>
       {steps.map((label, i) => {
         const isActive = i === active;
         const isDone = i < active;
@@ -775,7 +775,7 @@ function ExamSteps({ active }: { active: number }) {
             className="flex items-center gap-1 sm:gap-2"
           >
             <span
-              className="px-3 max-sm:px-1 lg:max-xl:px-1"
+              className={active === 0 ? "px-3 max-sm:px-1 lg:max-xl:px-1" : "px-3"}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -791,7 +791,7 @@ function ExamSteps({ active }: { active: number }) {
             >
               <span
                 aria-hidden
-                className="flex max-sm:hidden lg:max-xl:hidden"
+                className={active === 0 ? "flex max-sm:hidden lg:max-xl:hidden" : "flex"}
                 style={{
                   alignItems: "center",
                   justifyContent: "center",
