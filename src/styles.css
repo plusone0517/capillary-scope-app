@@ -373,19 +373,48 @@ input[type="date"] {
     display: none;
   }
 }
-/* 2段のとき（1024px未満）、下の段のメニューは横幅いっぱいに均等に並べる。 */
+/* 主要メニューは長い項目ほど幅を取り、スマホでもラベルを省略しない。 */
 @media (max-width: 1023px) {
   .nav-group[data-fill] .nav-btn {
-    flex: 1 1 0;
+    flex: 1 0 auto;
   }
 }
-/* とてもせまい画面では、メニューの絵も外して1段に収める。 */
+@media (max-width: 640px) {
+  .app-bar .nav-group[data-fill] .nav-btn {
+    padding-inline: 8px;
+  }
+  .app-bar .nav-group[data-fill] .nav-btn svg {
+    display: none;
+  }
+}
 @media (max-width: 400px) {
   .nav-btn {
     padding: 0 9px;
   }
-  .nav-group[data-fill] .nav-btn svg {
+  .app-bar .nav-group[data-fill] .nav-btn {
+    padding-inline: 3px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 360px) {
+  .app-bar .nav-group[data-fill] .nav-btn {
+    padding-inline: 1px;
+  }
+}
+/* タブレットは対象・モードのラベルを残し、アイコンと余白で調整する。 */
+@media (min-width: 481px) and (max-width: 728px),
+       (min-width: 1024px) and (max-width: 1151px) {
+  .app-bar .nav-group[data-compact] .nav-btn svg {
     display: none;
+  }
+  .app-bar .nav-group[data-compact] .nav-btn {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1319px) {
+  .app-bar .nav-btn {
+    padding-inline: 8px;
+    gap: 5px;
   }
 }
 /* いちばん上のバー（2026-11-29、ユーザーの指示「一番うえで」）：ロゴ・対象・メニュー・モード・ログアウトを1本にまとめた。

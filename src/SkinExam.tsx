@@ -51,13 +51,13 @@ const EXAMS: Record<
   { title: string; filePrefix: string; sites: GuideSite[]; howTo: (site: GuideSite) => string }
 > = {
   skin: {
-    title: "肌の観察",
+    title: "肌の検査",
     filePrefix: "hada",
     sites: skinSites,
     howTo: (site) => `${site.where}に、スコープを軽く当てます。オイルは使いません。`,
   },
   scalp: {
-    title: "頭皮の観察",
+    title: "頭皮の検査",
     filePrefix: "touhi",
     sites: scalpSites,
     howTo: (site) => `${site.where}の髪を分けて、地肌にスコープを軽く当てます。オイルは使いません。`,
@@ -116,7 +116,7 @@ export function SiteExamScreen({
   customerId,
   onRestart,
 }: {
-  /** 保存のあと「次の観察をはじめる」を押したとき（親が画面を作り直す）。 */
+  /** 保存のあと「次の検査をはじめる」を押したとき（親が画面を作り直す）。 */
   onRestart?: () => void;
   /** 顧客の画面から開いたときの、その顧客。 */
   customerId?: string;
@@ -326,7 +326,7 @@ export function SiteExamScreen({
           onClick={() => go({ kind: "list" })}
           className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
       </div>
 
@@ -392,7 +392,7 @@ export function SiteExamScreen({
                   onClick={onRestart}
                   className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white"
                 >
-                  次の観察をはじめる
+                  次の検査をはじめる
                 </button>
               )}
               <button

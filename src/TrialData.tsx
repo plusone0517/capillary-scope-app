@@ -129,7 +129,7 @@ export function TrialDataScreen({ onBack }: { onBack: () => void }) {
           onClick={onBack}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
       </div>
 

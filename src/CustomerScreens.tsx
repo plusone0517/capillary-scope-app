@@ -1,4 +1,4 @@
-// 顧客の一覧と、顧客1人の画面（基本情報＋これまでの観察）。
+// 顧客の一覧と、顧客1人の画面（基本情報＋血管の検査履歴）。
 import { SiteExamHistory } from "./SiteExamHistory";
 import { useState } from "react";
 import { useAccessLog } from "./useAccessLog";
@@ -64,7 +64,7 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-[var(--heading)]">お客様</h1>
+        <h1 className="text-xl font-bold text-[var(--heading)]">顧客カルテ</h1>
         {!registering && (
           <button type="button" className={primaryButton} onClick={() => setRegistering(true)}>
             お客様を登録する
@@ -112,7 +112,7 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
       {!listing && (
         <div className={`${cardClass} flex flex-col gap-2 p-3`}>
           <p className="text-lg leading-relaxed text-[var(--text)]">
-            会員番号・お名前・ふりがなで検索すると、該当する方だけを表示します。
+            お客様を検索してカルテを開くと、基本情報や過去の検査結果を確認できます。
           </p>
           <button
             type="button"
@@ -152,7 +152,7 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
                 <button
                   type="button"
                   onClick={() => go({ kind: "customer", id: c.id })}
-                  aria-label={`${c.displayName}（${customerSubLabel(c) || "補足なし"}）の画面を開く`}
+                  aria-label={`${c.displayName}（${customerSubLabel(c) || "補足なし"}）のカルテを開く`}
                   className={`${cardClass} flex w-full flex-wrap items-baseline gap-x-4 gap-y-1 p-4 text-left hover:bg-[var(--paper)]`}
                 >
                   <span className="text-xl font-bold text-[var(--text)]">{c.displayName}</span>
@@ -323,7 +323,7 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
       <div className="flex flex-col gap-4">
         <ErrorState message="このお客様は見つかりませんでした。" />
         <button type="button" className={`${secondaryButton} self-start`} onClick={() => go({ kind: "customers" })}>
-          お客様の一覧に戻る
+          顧客カルテの一覧に戻る
         </button>
       </div>
     );
@@ -346,7 +346,7 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-3">
         <button type="button" className={secondaryButton} onClick={() => go({ kind: "customers" })}>
-          お客様の一覧に戻る
+          顧客カルテの一覧に戻る
         </button>
       </div>
 
@@ -394,17 +394,17 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
 
       <SiteExamHistory customerId={customer.id} subjectName={customer.displayName} />
 
-      <section aria-label="これまでの観察" className="flex flex-col gap-3">
+      <section aria-label="血管の検査履歴" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-[var(--heading)]">
-            これまでの観察（{observations.length}回）
+            血管の検査履歴（{observations.length}回）
           </h2>
           <button
             type="button"
             className={primaryButton}
             onClick={() => go({ kind: "new", customerId: customer.id })}
           >
-            この方の新しい観察
+            この方の検査をはじめる
           </button>
         </div>
         {observations.length >= 2 && (
@@ -430,7 +430,7 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
           </div>
         )}
         {observations.length === 0 ? (
-          <p className={`${cardClass} p-3 text-lg text-[var(--dim)]`}>まだ観察の記録がありません。</p>
+          <p className={`${cardClass} p-3 text-lg text-[var(--dim)]`}>まだ血管の検査履歴がありません。</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {observations.map((obs) => (
