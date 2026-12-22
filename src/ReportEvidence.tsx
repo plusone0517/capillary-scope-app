@@ -52,8 +52,8 @@ export function PatternEvidence({ obs, code, name }: {
   );
 }
 
-export function CountDetails({ obs, fields, summary, valid }: {
-  obs: ObservationRecord; fields: FieldCounts; summary: FieldSummary; valid: boolean;
+export function CountDetails({ obs, fields, summary, valid, pending }: {
+  obs: ObservationRecord; fields: FieldCounts; summary: FieldSummary; valid: boolean; pending: boolean;
 }) {
   const min = Math.min(...summary.densities);
   const max = Math.max(...summary.densities);
@@ -71,8 +71,7 @@ export function CountDetails({ obs, fields, summary, valid }: {
     }
     return [];
   });
-  const unverified = (valid || obs.densityPerMm == null) &&
-    obs.images.some(img => !fields[img.id] && img.tipReading && img.tipReading.kind !== "unclear");
+  const unverified = (valid || obs.densityPerMm == null) && pending;
   return (
     <>
       {valid && summary.countedCount >= 2 && (

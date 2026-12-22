@@ -35,6 +35,14 @@ export function readTips(pixels: RgbaImage, frame?: FrameInfo | null): TipReadin
   return { kind: bar ? "scale" : "scope", count, lengthMm };
 }
 
+export function cleanTipReading(reading?: TipReading): TipReading | undefined {
+  if (!reading || reading.kind === "unclear") return reading;
+  if (!Number.isInteger(reading.count) || reading.count <= 0) return undefined;
+  if (reading.kind === "image") return reading;
+  return (reading.kind === "scope" || reading.kind === "scale") &&
+    Number.isFinite(reading.lengthMm) && reading.lengthMm > 0 ? reading : undefined;
+}
+
 export function tipText(reading: TipReading): string {
   if (reading.kind === "unclear") return "先端の列を読み取れませんでした";
   if (reading.kind === "image") return `画像全体の先端候補 ${reading.count}本（目盛り未確認）`;

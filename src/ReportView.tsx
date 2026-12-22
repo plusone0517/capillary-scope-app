@@ -280,7 +280,10 @@ export function ReportBody({
   const consentRows = obs.consent ? consentReportRows(obs.consent) : [];
 
   // ⓪今回の目安：選ばれた形と臨床フラグから、結論を先に書く。
+  const pendingTips = obs.images.some(img =>
+    !fieldCounts[img.id] && img.tipReading && img.tipReading.kind !== "unclear");
   const guide = buildReportGuide({
+    pendingTips,
     patterns: obs.patterns,
     flagLabels: flags.map((f) => capillaryClinicalFlagLabels[f]),
     density: obs.densityPerMm,
@@ -461,7 +464,7 @@ export function ReportBody({
                 <span className="r-num"> 本/mm</span>
               </p>
             ) : (
-              <p className="r-small">記録なし</p>
+              <p className="r-small">{pendingTips ? "未確定（先端候補あり）" : "記録なし"}</p>
             )}
             {fieldsValid && fieldSummary.countedCount >= 2 ? (
               <p className="r-small">
@@ -474,7 +477,7 @@ export function ReportBody({
                 </p>
               )
             )}
-            <CountDetails obs={obs} fields={fieldCounts} summary={fieldSummary} valid={fieldsValid} />
+            <CountDetails obs={obs} fields={fieldCounts} summary={fieldSummary} valid={fieldsValid} pending={pendingTips} />
             {prev && prevWarnings.length === 0 && prev.densityPerMm != null && obs.densityPerMm != null && (
               <p className="r-small">
                 前回 {prev.densityPerMm} 本/mm（{formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）

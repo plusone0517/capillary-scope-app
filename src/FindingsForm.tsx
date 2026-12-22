@@ -7,7 +7,7 @@ import { WordingCheck } from "./WordingCheck";
 import type { AiStep } from "./credit";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
 import type { AiAnalysisMeta } from "./patternReview";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DensityFieldsPanel, type FieldImage } from "./DensityFieldsPanel";
 import { summarizeFields, type FieldCounts } from "./densityFields";
 import { CustomerPicker } from "./CustomerPicker";
@@ -205,6 +205,7 @@ export function FindingsForm({
   measureImageUrl = null,
   measureImages = [],
   onRead,
+  onAnalyzing,
   calibrationUmPerPx = null,
   onDraftReport,
   aiTierSlot,
@@ -235,6 +236,7 @@ export function FindingsForm({
   /** 本数を数える対象の画像（この観察の画像すべて、並び順）。 */
   measureImages?: FieldImage[];
   onRead?: (key: string, reading: TipReading) => void;
+  onAnalyzing?: (busy: boolean) => void;
   /** 保存済みの較正値（μm/px）。自動計測パネルの初期値にする。 */
   calibrationUmPerPx?: number | null;
   /**
@@ -296,7 +298,12 @@ export function FindingsForm({
   const [aiStatus, setAiStatus] = useState<
     "idle" | "loading" | "done" | "not-configured" | "error"
   >("idle");
-  const [aiCandidates, setAiCandidates] = useState<AiPatternCandidate[]>([]);
+  const source = measureImages.find(img => img.isPrimary) ?? measureImages[0];
+  const current = useRef({ value, source });
+  current.current = { value, source };
+  const [candidateKey, setCandidateKey] = useState<string>();
+  const [foundCandidates, setAiCandidates] = useState<AiPatternCandidate[]>([]);
+  const aiCandidates = candidateKey === source?.key ? foundCandidates : [];
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiQuality, setAiQuality] = useState<{ level: "partial" | "poor"; note: string } | null>(null);
   const aiCandidateCodes = new Set(aiCandidates.map((c) => c.code));
@@ -309,17 +316,26 @@ export function FindingsForm({
       setAiError(AI_CONSENT_NEEDED);
       return;
     }
+    onAnalyzing?.(true);
     setAiStatus("loading");
     setAiError(null);
     try {
       const res = await onAskAi();
+      const latest = current.current.value;
+      if (source?.key !== current.current.source?.key || latest.customer?.id !== value.customer?.id ||
+          !canUseAi(latest.consent)) {
+        setAiStatus("error");
+        setAiError("画像・お客様・同意のいずれかが変わりました。内容を確認して再解析してください。");
+        return;
+      }
       if (!res.configured) {
         setAiCandidates([]);
         setAiStatus("not-configured");
         return;
       }
       // サーバー側で正規コードへの照合は済んでいるが、表示側でも守る。
-      const source = measureImages.find(img => img.isPrimary) ?? measureImages[0];
+      setCandidateKey(source?.key);
+      if (source && res.quality === "poor") onRead?.(source.key, { kind: "unclear" });
       const found = res.quality === "poor" ? [] : res.candidates.filter((c) => capillaryPatternByCode[c.code]);
       setAiCandidates(found);
       setAiQuality(res.quality === "poor" || res.quality === "partial" ? { level: res.quality, note: res.qualityNote ?? "" } : null);
@@ -327,8 +343,8 @@ export function FindingsForm({
       // low の候補は一覧に出すだけで、初めの選択には入れない（2026-12-12、aiAnalysis.ts の selectDraftCodes と同じ考え）。
       const codes = found.filter((c) => c.confidence !== "low").map((c) => c.code);
       onChange({
-        ...value,
-        patterns: [...value.patterns, ...codes.filter((c) => !value.patterns.includes(c))],
+        ...latest,
+        patterns: [...latest.patterns, ...codes.filter((c) => !latest.patterns.includes(c))],
         aiPatterns: codes,
         patternMatches: source ? found.map(c => ({
           ...c, imageKey: source.key, hitFrames: 1, totalFrames: 1, partial: res.quality === "partial",
@@ -339,6 +355,8 @@ export function FindingsForm({
     } catch (e) {
       setAiStatus("error");
       setAiError(`候補を取得できませんでした：${describeFirebaseError(e)}`);
+    } finally {
+      onAnalyzing?.(false);
     }
   };
 
@@ -692,13 +710,16 @@ export function FindingsForm({
                 {aiError}
               </p>
             )}
-            {aiStatus === "done" && aiQuality && (
+            {aiStatus === "done" && candidateKey !== source?.key && (
+              <p className="text-base font-bold text-[var(--alert)]">代表画像が変わりました。前の画像の所見を確認してください。</p>
+            )}
+            {aiStatus === "done" && candidateKey === source?.key && aiQuality && (
               <p data-testid="ai-quality" className="text-base font-medium text-[var(--alert)]">
                 {aiQuality.level === "poor" ? "写りが不鮮明で、AIは形を選びませんでした。" : "写りが一部不鮮明です。"}
                 {aiQuality.note}
               </p>
             )}
-            {aiStatus === "done" && aiCandidates.length === 0 && !aiQuality && (
+            {aiStatus === "done" && candidateKey === source?.key && aiCandidates.length === 0 && !aiQuality && (
               <p className="text-base text-[var(--text)]">
                 AIから候補は提示されませんでした。実写と見比べて選んでください。
               </p>

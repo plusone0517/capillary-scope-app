@@ -503,6 +503,8 @@ describe("実画像と28型の照合", () => {
     expect(document.body.textContent).toContain("先端候補 9本（目盛り未確認）");
     expect(document.body.textContent).not.toContain("先端候補 5本");
     expect(document.body.textContent).not.toContain("9 本/mm");
+    expect(screen.getByTestId("report-guide").textContent).toContain("本数は未確定");
+    expect(document.body.textContent).not.toContain("本数は今回数えていません");
     expect(screen.queryByTestId("capillary-grade-chart")).toBeNull();
   });
 

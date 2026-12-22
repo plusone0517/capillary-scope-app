@@ -29,7 +29,7 @@
 
 import { capillaryGradeLines } from "./capillaryGrades";
 import type { PatternReview } from "./patternReview";
-import type { TipReading } from "./tipReading";
+import { cleanTipReading, type TipReading } from "./tipReading";
 import { cleanMatches, type PatternMatch } from "./reportMatches";
 import type { SiteAgreementInput } from "./aiAgreement";
 import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
@@ -1059,7 +1059,7 @@ async function buildRecord(
       id: media.storagePath,
       url,
       isPrimary: media.isPrimary ?? false,
-      tipReading: media.tipReading,
+      tipReading: cleanTipReading(media.tipReading),
     });
   }
   const firstVideo = ctx.withVideo ? (obs.videos ?? [])[0] : undefined;
@@ -2208,13 +2208,18 @@ export const api = {
         args.subjectId?.trim() ?? "",
       );
     }
-    // 画像・動画・血流速度・状態はこの更新では触らない（試用版と同じ分担）。
+    // 通常の撮影画像・動画・血流速度・状態は保持する。
     const update = observationDataFromInput(args, patientId);
     // 編集でAIを使わなければ、残した型と現存する画像の組だけを引き継ぐ。
+    let unusedFrames: MediaRef[] = [];
     if (data.patternMatches || args.patternMatches !== undefined) {
-      update.patternMatches = normalizeConsent(args.consent ?? data.consent).aiAnalysis === "granted"
-        ? cleanMatches(args.patternMatches ?? data.patternMatches, args.patterns, data.images.map(m => m.storagePath))
+      const matches = normalizeConsent(args.consent ?? data.consent).aiAnalysis === "granted"
+        ? cleanMatches(args.patternMatches ?? data.patternMatches, args.patterns, (data.images ?? []).map(m => m.storagePath))
         : [];
+      update.patternMatches = matches;
+      // 解除された照合画像がQRの受け渡しに残らないよう、元動画を保持し、専用の切り出しだけ外す。
+      unusedFrames = (data.images ?? []).filter(img => img.patternFrame && !matches.some(m => m.imageKey === img.storagePath));
+      if (unusedFrames.length) update.images = data.images.filter(img => !unusedFrames.includes(img));
     }
     // 同意は、欄が渡され、かつ内容が変わったときだけ書き換える
     // （記録日時・記録者・同意書の版を、内容が同じ再保存で上書きしない）。
@@ -2225,6 +2230,11 @@ export const api = {
       update.consent = consentDocFromState(args.consent);
     }
     await updateDoc(ref, update);
+    for (const frame of unusedFrames) {
+      if (frame.storagePath.startsWith(`capillary/${data.patientId}/${args.id}/images/`)) {
+        await deleteStorageQuietly(frame.storagePath);
+      }
+    }
     await writeAudit("observation.update", "observation", args.id, { patientId });
     return { ok: true };
   },

@@ -843,6 +843,7 @@ function NewScreen({
   customerId?: string;
 }) {
   const queryClient = useQueryClient();
+  const [analyzing, setAnalyzing] = useState(false);
   const [form, setForm] = useState<FindingsState>(() => emptyFindings(nowLocalInput()));
   const aiExam = useAiExam("capillary");
   usePreselectedCustomer(customerId, (customer) =>
@@ -978,6 +979,7 @@ function NewScreen({
               }
               aiTierSlot={<AiTierSelector exam={aiExam} />}
               aiLabel={(base, step) => aiButtonLabel(aiExam, base, step)}
+              onAnalyzing={setAnalyzing}
               onAskAi={() =>
                 withAiExam(aiExam, "analysis", async (proExamId) => {
                   // 対象は編集中のドラフトの主画像1枚。画像だけを送る。
@@ -1002,7 +1004,7 @@ function NewScreen({
           <div className="sticky bottom-0 z-20 order-6 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
             <button
               type="button"
-              disabled={create.isPending}
+              disabled={create.isPending || analyzing}
               onClick={handleSave}
               className="min-h-16 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
@@ -1272,6 +1274,7 @@ function EditScreen({
     queryFn: () => api.getObservation({ id }),
   });
   const obs = detail.data?.observation ?? null;
+  const [analyzing, setAnalyzing] = useState(false);
   const [form, setForm] = useState<FindingsState | null>(null);
   const aiExam = useAiExam("capillary");
   const [error, setError] = useState<string | null>(null);
@@ -1568,6 +1571,7 @@ function EditScreen({
               }
               aiTierSlot={<AiTierSelector exam={aiExam} />}
               aiLabel={(base, step) => aiButtonLabel(aiExam, base, step)}
+              onAnalyzing={setAnalyzing}
               onAskAi={() =>
                 withAiExam(aiExam, "analysis", async (proExamId) => {
                   // 対象は保存済みの主画像1枚（id = Storage パス）。
@@ -1593,7 +1597,7 @@ function EditScreen({
           <div className="sticky bottom-0 z-20 order-7 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
             <button
               type="button"
-              disabled={update.isPending}
+              disabled={update.isPending || analyzing}
               onClick={handleSave}
               className="min-h-16 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >

@@ -156,6 +156,9 @@ export function SimpleNewScreen({
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [poorImages, setPoorImages] = useState<Set<string>>(new Set());
   const [sourceFrames, setSourceFrames] = useState<AnalyzedImageInput[]>([]);
+  useEffect(() => () => {
+    for (const frame of sourceFrames) URL.revokeObjectURL(frame.previewUrl);
+  }, [sourceFrames]);
   const [partialImages, setPartialImages] = useState<Set<string>>(new Set());
   const [aggregated, setAggregated] = useState<AggregatedCandidate[]>([]);
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
@@ -228,6 +231,7 @@ export function SimpleNewScreen({
         // フレーム切り出しに失敗したら、静止画だけで続ける。
       }
     }
+    setSourceFrames(frames);
     const targets = analysisTargets(images, primaryIndex, frames);
     if (targets.length === 0) {
       setAiPhase("error");
@@ -346,7 +350,6 @@ export function SimpleNewScreen({
     const result = aggregateCandidates(perImage);
     setAnalyzedSource(source);
     setAggregated(result);
-    setSourceFrames(frames);
     setPartialImages(partial);
     // 集約結果の上位を、AIの判定として初めの選択に入れる。スタッフは違うところだけ直す。
     const aiCodes = selectDraftCodes(result);

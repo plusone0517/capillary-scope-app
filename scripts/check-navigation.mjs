@@ -264,6 +264,23 @@ try {
       assert.ok(box.height>40 && Math.abs((ring.y+ring.height/2-box.y)/box.height-0.45)<0.01, mode+" "+media+" y");
     }
     await page.emulateMedia({media:"screen"});
+    if (mode === "研究") {
+      await button("編集する").click();
+      await page.evaluate(() => {
+        const answer = {configured:true,quality:"partial",candidates:[
+          {code:"normal",confidence:"medium",reason:"再解析で中央の折り返しを確認",location:{x:52,y:64}},
+        ]};
+        window.__AI_FIXTURE__ = {analyzeImagePatterns:{standard:answer,pro:answer}};
+      });
+      await page.getByRole("button",{name:/^AIに判定させる/}).click();
+      await page.getByText(/再解析で中央の折り返しを確認/).first().waitFor();
+      await button("変更を保存する").click();
+      await matches.filter({hasText:"再解析で中央の折り返しを確認"}).waitFor();
+      assert.equal(await matches.count(),1);
+      assert.equal(await matches.getByTestId("pattern-location").evaluate(el => el.style.left), "52%");
+      assert.match(await report.innerText(), /数えた本数 3本/);
+      console.log("pattern flow passed re-analysis");
+    }
     await open("検査履歴");
     console.log("pattern flow passed", mode);
   }

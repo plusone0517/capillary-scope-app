@@ -3,6 +3,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("./firebase", () => ({ auth:{}, db:{}, storage:{}, functions:{} }));
 vi.mock("./api", () => import("./preview/mockApi"));
 
 import { api } from "./api";
@@ -18,6 +19,28 @@ describe("QRで開くレポートの画面", () => {
     expect(await screen.findByText(/まで開けます/, undefined, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("ROOTS MILE に記録を残す")).toBeNull();
+  });
+
+  it("実際のQR受取処理では、動画や他の観察の画像へ照合位置を移さない", async () => {
+    const {sharedReportFromWire} = await vi.importActual<typeof import("./api")>("./api");
+    const match = {code:"normal", location:{x:33,y:79}, reason:"同一画像", hitFrames:1,
+      totalFrames:2, confidence:"medium", partial:true};
+    const result = await sharedReportFromWire({
+      kind:"capillary", reportId:"test", patient:{displayName:"確認",memberNumber:null},
+      expiresAt:"", importedAt:null, previous:null, urls:{photo:"one", still:"two", other:"excluded"},
+      observation:{id:"o",data:{patientId:"p", finger:"left_ring", patterns:["normal","tortuous"],
+        consent: ALL_GRANTED_CONSENT,
+        images:[{storagePath:"photo",isPrimary:true,tipReading:{kind:"image",count:7}},
+          {storagePath:"still",patternFrame:2}], videos:[{storagePath:"clip"}],
+        patternMatches:[{...match,imageKey:"still"},{...match,code:"tortuous",imageKey:"other"}]}},
+    });
+    if(result.kind !== "capillary") throw new Error("kind");
+    const o = result.observation;
+    expect(o.video).toBeNull();
+    expect(o.images).toHaveLength(1);
+    expect(o.images[0].tipReading).toEqual({kind:"image",count:7});
+    expect(o.patternFrames).toEqual([{id:"still",url:"two",number:2}]);
+    expect(o.patternMatches).toEqual([{...match,imageKey:"still"}]);
   });
 
   it("照合用の静止画はQRでも同じ型と位置に出し、代表写真の候補本数とは分ける", async () => {
