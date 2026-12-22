@@ -7,7 +7,7 @@
 //
 // 構成：状態と操作ロジックは useCapturePanel フックに集約し、表示は
 // CaptureIntro（見出しと注意）／CaptureMediaDisplay（映像・画像の表示面）／
-// CaptureControls（操作部）の3部品に分ける。
+// CaptureToolbar（上部の調整）／CaptureControls（操作部）に分ける。
 // 観察入力画面では、横幅の広い画面（lg以上）で「左＝操作・フォーム（カラム内
 // スクロール）、右＝画像画面（全面）」の分割レイアウトに組み替えられるよう、
 // メディア表示部はレスポンシブに切り替わる（lg未満は従来どおり上部sticky固定）。
@@ -288,8 +288,11 @@ export function useCapturePanel({
   const sharpnessMeterRef = useRef<SharpnessMeter | null>(null);
   const sharpnessMaxRef = useRef(0);
 
-  const brightnessRange = trackCaps.brightness;
-  const zoomRange = trackCaps.zoom;
+  // 最小値と最大値が同じカメラでは、アプリ側で調整する。
+  const brightnessRange = trackCaps.brightness && trackCaps.brightness.max > trackCaps.brightness.min
+    ? trackCaps.brightness : undefined;
+  const zoomRange = trackCaps.zoom && trackCaps.zoom.max > trackCaps.zoom.min
+    ? trackCaps.zoom : undefined;
   // カメラ側のズームを使っているときの値（使っていない・いちばん小さい値のときは null）。
   // 撮影・録画のときに、その画像の長さの計算に使う情報として覚える。
   const cameraZoomRef = useRef<number | null>(null);
@@ -858,6 +861,73 @@ export function useCapturePanel({
 
 export type CapturePanelApi = ReturnType<typeof useCapturePanel>;
 
+// 上のボタンと「カメラの調整」のスライダーで同じ範囲・現在値を使う。
+function cameraSliders(cap: CapturePanelApi) {
+  const { brightnessRange, hwBrightness, brightnessPct, zoomRange, hwZoom, digitalZoom } = cap;
+  function hardware(range: NonNullable<TrackCaps["zoom"]>, current: number | null) {
+    const { min, max } = range;
+    const step = range.step && range.step > 0 ? range.step : (max - min) / 100;
+    const value = current ?? min;
+    return {
+      min, max, step, value,
+      label: String(Number(value.toFixed(3))),
+      // ハードウェアの刻みを守り、約10回の操作で全域を調整できるようにする。
+      ticks: Math.max(1, Math.round((max - min) / step / 10)),
+    };
+  }
+  return {
+    brightnessSlider: brightnessRange
+      ? hardware(brightnessRange, hwBrightness)
+      : { min: 50, max: 150, step: 1, ticks: 10, value: brightnessPct, label: `${brightnessPct}%` },
+    zoomSlider: zoomRange
+      ? hardware(zoomRange, hwZoom)
+      : { min: 1, max: 3, step: 0.1, ticks: 5, value: digitalZoom, label: `${digitalZoom.toFixed(1)}倍` },
+  };
+}
+
+function CameraStepper({ name, slider, onChange, disabled }: {
+  name: "ズーム" | "明るさ";
+  slider: ReturnType<typeof cameraSliders>["zoomSlider"];
+  onChange: (value: number) => void;
+  disabled: boolean;
+}) {
+  const { min, max, step, ticks, value, label } = slider;
+  const move = (direction: number) => {
+    const nextTick = Math.round((value - min) / step) + direction * ticks;
+    onChange(Math.min(max, Math.max(min, Number((min + nextTick * step).toFixed(8)))));
+  };
+  return (
+    <div className="flex items-center">
+      <button type="button" aria-label={name === "ズーム" ? "縮小" : "暗くする"}
+        disabled={disabled || value <= min} onClick={() => move(-1)}>−</button>
+      <div className="min-w-[68px] text-center font-bold leading-tight tabular-nums">
+        <div className="text-sm text-[var(--dim)]">{name}</div>
+        <output aria-label={name + "の現在値"} className="text-[var(--heading)]">{label}</output>
+      </div>
+      <button type="button" aria-label={name === "ズーム" ? "拡大" : "明るくする"}
+        disabled={disabled || value >= max} onClick={() => move(1)}>＋</button>
+    </div>
+  );
+}
+
+export function CaptureToolbar({ cap }: { cap: CapturePanelApi }) {
+  if (cap.support.kind !== "ok") return null;
+  const { zoomSlider, brightnessSlider } = cameraSliders(cap);
+  return (
+    <div className="capture-tools no-print ml-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-2 max-lg:order-last max-lg:basis-full"
+      role="group" aria-label="撮影の調整" title={cap.cameraOn ? undefined : "カメラを開始すると調整できます"}>
+      <div className="flex items-center gap-2">
+        <CameraStepper name="ズーム" slider={zoomSlider} onChange={cap.setZoomValue} disabled={!cap.cameraOn} />
+        <button type="button" className="zoom-reset" onClick={cap.resetZoomView}
+          disabled={!cap.cameraOn || zoomSlider.value <= zoomSlider.min}>
+          ズームを戻す
+        </button>
+      </div>
+      <CameraStepper name="明るさ" slider={brightnessSlider} onChange={cap.setBrightnessValue} disabled={!cap.cameraOn} />
+    </div>
+  );
+}
+
 /** 見出しと、端末・ブラウザに関する注意。操作カラムの先頭に置く。 */
 export function CaptureIntro({
   support,
@@ -1424,13 +1494,9 @@ export function CaptureControls({
     changeResolution,
     currentSize,
     brightnessMode,
-    brightnessRange,
     brightnessPct,
-    hwBrightness,
     setBrightnessValue,
     zoomMode,
-    zoomRange,
-    hwZoom,
     digitalZoom,
     setZoomValue,
     resetZoomView,
@@ -1447,37 +1513,7 @@ export function CaptureControls({
     sharpness,
   } = cap;
 
-  // 調整バーのスライダー表示値（ハードウェア制御と補正で単位が違うため分ける）。
-  const brightnessSlider = brightnessRange
-    ? {
-        min: brightnessRange.min,
-        max: brightnessRange.max,
-        step: brightnessRange.step ?? (brightnessRange.max - brightnessRange.min) / 100,
-        value: hwBrightness ?? brightnessRange.min,
-        label: `${Math.round(((hwBrightness ?? brightnessRange.min) * 10)) / 10}`,
-      }
-    : {
-        min: 50,
-        max: 150,
-        step: 1,
-        value: brightnessPct,
-        label: `${brightnessPct}%`,
-      };
-  const zoomSlider = zoomRange
-    ? {
-        min: zoomRange.min,
-        max: zoomRange.max,
-        step: zoomRange.step ?? (zoomRange.max - zoomRange.min) / 100,
-        value: hwZoom ?? zoomRange.min,
-        label: `${Math.round((hwZoom ?? zoomRange.min) * 10) / 10}`,
-      }
-    : {
-        min: 1,
-        max: 3,
-        step: 0.1,
-        value: digitalZoom,
-        label: `${digitalZoom.toFixed(1)}倍`,
-      };
+  const { brightnessSlider, zoomSlider } = cameraSliders(cap);
   const focusDistanceSlider = focusDistanceRange
     ? {
         min: focusDistanceRange.min,
