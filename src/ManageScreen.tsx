@@ -126,10 +126,134 @@ function GrantDialog({salon, close}: { salon:SalonRecord; close:()=>void }) {
   );
 }
 
+type SalonAccount = { displayName: string; email: string; role: "manager" | "staff" };
+
+function SalonAccountDialog({ salon, close }: { salon: SalonRecord; close: () => void }) {
+  const client = useQueryClient();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const busy = useRef(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<SalonAccount["role"]>("manager");
+  const [review, setReview] = useState<SalonAccount | null>(null);
+  const valid = !!name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const cancel = () => { if (!busy.current) close(); };
+
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal?.();
+    return () => node?.close?.();
+  }, []);
+
+  const create = useMutation({
+    retry: false,
+    mutationFn: async (account: SalonAccount) => {
+      // 確認中に別の端末で停止・改名された場合は、そのまま発行しない。
+      const current = await client.fetchQuery({
+        queryKey: ["salons", "admin"], queryFn: () => api.listSalons(), staleTime: 0,
+      });
+      if (getAccess().role !== "admin" ||
+          !current.salons.some(s => s.id === salon.id && s.active && s.name === salon.name)) {
+        throw new Error("サロンの登録状況が変わりました。閉じて一覧を確認してください。");
+      }
+      return api.saveStaff({ ...account, salonId: salon.id, active: true });
+    },
+    onSettled: () => {
+      busy.current = false;
+      void client.invalidateQueries({ queryKey: ["staff"] });
+      void client.invalidateQueries({ queryKey: ["auditLogs"] });
+    },
+  });
+  const resend = useMutation({
+    retry: false,
+    mutationFn: (address: string) => api.sendStaffSetupMail({ email: address }),
+    onSettled: () => { busy.current = false; },
+  });
+  const sent = create.data?.mailSent || resend.data?.mailSent;
+  return (
+    <dialog ref={dialog} aria-labelledby="account-title" aria-describedby="account-salon"
+      className="m-auto w-[min(92vw,32rem)] max-h-[90dvh] overflow-y-auto rounded-xl bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl backdrop:bg-black/40"
+      onCancel={e => { e.preventDefault(); cancel(); }}>
+      <section className="flex flex-col gap-4 p-5 text-base">
+        <h2 id="account-title" className="text-xl font-bold text-[var(--heading)]">
+          {create.data ? "アカウント発行完了" : review ? "発行内容の確認" : "アカウント発行"}
+        </h2>
+        <p id="account-salon" className="break-words text-lg font-bold">{salon.name}</p>
+        {!review ? (
+          <form className="flex flex-col gap-3" onSubmit={e => {
+            e.preventDefault();
+            if (valid) setReview({ displayName: name.trim(), email: email.trim().toLowerCase(), role });
+          }}>
+            <label className="flex flex-col gap-1">お名前
+              <input className={field} required maxLength={60} value={name} autoComplete="off"
+                onChange={e => setName(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1">ログイン用メールアドレス
+              <input type="email" className={field} required maxLength={200} value={email}
+                autoCapitalize="none" autoComplete="off" spellCheck={false}
+                onChange={e => setEmail(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1">役割
+              <select className={field} value={role}
+                onChange={e => setRole(e.target.value === "manager" ? "manager" : "staff")}>
+                <option value="manager">{ROLE_LABEL.manager}</option>
+                <option value="staff">{ROLE_LABEL.staff}</option>
+              </select>
+            </label>
+            <div className="mt-1 flex flex-wrap justify-end gap-2">
+              <button type="button" className={plain} onClick={cancel}>キャンセル</button>
+              <button type="submit" className={primary} disabled={!valid}>発行内容を確認</button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-[var(--radius)] bg-[var(--paper)] p-3">
+              <dt>お名前</dt><dd className="break-words font-bold">{review.displayName}</dd>
+              <dt>役割</dt><dd>{ROLE_LABEL[review.role]}</dd>
+              <dt>送信先</dt><dd className="break-all font-bold">{review.email}</dd>
+            </dl>
+            {create.data ? (
+              <>
+                {sent ? <p role="status">パスワード設定メールを送りました。</p> :
+                  <Alert>アカウントは発行済みです。パスワード設定メールを送れませんでした。</Alert>}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" className={sent ? primary : plain} disabled={resend.isPending} onClick={cancel}>閉じる</button>
+                  {!sent && <button type="button" className={primary} disabled={resend.isPending}
+                    onClick={() => {
+                      if (busy.current) return;
+                      busy.current = true;
+                      resend.mutate(review.email);
+                    }}>{resend.isPending ? "送信中…" : "メールを送り直す"}</button>}
+                </div>
+              </>
+            ) : (
+              <>
+                {create.error && <Alert>{describeFirebaseError(create.error)}</Alert>}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" className={plain} disabled={create.isPending} onClick={cancel}>キャンセル</button>
+                  <button type="button" className={plain} disabled={create.isPending}
+                    onClick={() => { create.reset(); setReview(null); }}>戻る</button>
+                  <button type="button" className={primary} disabled={create.isPending}
+                    onClick={() => {
+                      if (busy.current) return;
+                      busy.current = true;
+                      create.mutate(review);
+                    }}>{create.isPending ? "発行中…" : "発行して設定メールを送る"}</button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </section>
+    </dialog>
+  );
+}
+
 function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string)=>void }) {
   const accounts = useQuery({queryKey:["creditAccounts"],queryFn:()=>api.listCreditAccounts()});
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
+  const [accountSalon, setAccountSalon] = useState<SalonRecord | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(
     null,
   );
@@ -153,6 +277,7 @@ function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string
   return (
     <section aria-label="サロン" className={`${card} flex flex-col gap-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">サロン</h2>
+      {accountSalon && <SalonAccountDialog salon={accountSalon} close={() => setAccountSalon(null)} />}
       {salons.length === 0 && (
         <p className="text-base text-[var(--dim)]">
           まだサロンが登録されていません。
@@ -163,7 +288,7 @@ function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string
           <li
             key={salon.id}
             data-testid="salon-row"
-            className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] p-3"
+            className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] p-3 [&>button]:min-h-12"
           >
             {editing?.id === salon.id ? (
               <>
@@ -200,7 +325,7 @@ function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string
               </>
             ) : (
               <>
-                <span className="min-w-0 flex-1 text-lg font-bold text-[var(--text)]">
+                <span className="min-w-0 flex-[1_1_13rem] break-words text-lg font-bold text-[var(--text)]">
                   {salon.name}
                   {!salon.creditTrial && accounts.data && <span className="mt-1 block text-base font-normal text-[var(--dim)]">通常残高　{yen(accounts.data.accounts.find(a=>a.salonId===salon.id)?.balance ?? 0)}</span>}
                   {!salon.active && (
@@ -218,7 +343,12 @@ function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string
                     </span>
                   )}
                 </span>
-                {salon.active && !salon.creditTrial && <button type="button" className={primary} disabled={trial.isPending}
+                {salon.active && (
+                  <button type="button" aria-haspopup="dialog" className={primary} disabled={save.isPending}
+                    onClick={() => setAccountSalon(salon)}>アカウント発行</button>
+                )}
+                {salon.active && !salon.creditTrial && <button type="button"
+                  className="rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--surface)] px-4 text-base font-bold text-[var(--accent-strong)] disabled:opacity-50" disabled={trial.isPending}
                   onClick={()=>onGrant(salon.id)}>クレジットを付与</button>}
                 <button
                   type="button"

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAccess } from "./access";
 import type { StaffRole } from "./types/models";
@@ -54,7 +54,7 @@ it("manager cannot mount company tabs or display other shops and headquarters st
   expect(screen.getAllByRole("tab").map(e=>e.textContent)).toEqual(["自店AI設定","自店スタッフ","クレジット"]);
   fireEvent.click(screen.getByText("自店スタッフ"));
   await screen.findByText("店員A");
-  expect(container.textContent).not.toMatch(/本部|店員B|別の店舗|管理者|自社AI設定|操作ログ|お客様台帳/);
+  expect(container.textContent).not.toMatch(/本部|店員B|別の店舗|管理者|自社AI設定|操作ログ|お客様台帳|アカウント発行/);
 });
 it("company admin retains the administration page and no shop settings",()=>{
   mount("admin");
@@ -91,4 +91,108 @@ it("shop manager has no grant controls",async()=>{
   fireEvent.click(screen.getByRole("tab",{name:"クレジット"}));
   await screen.findByText("明細（新しい順）");
   expect(screen.queryByText("クレジットを付与")).toBeNull();
+});
+
+async function accountForm(rowIndex: number) {
+  vi.spyOn(api,"listCreditAccounts").mockResolvedValue({accounts:[]});
+  const ctx = mount("admin");
+  fireEvent.click(screen.getByRole("tab",{name:"サロン"}));
+  const rows = await screen.findAllByTestId("salon-row");
+  fireEvent.click(within(rows[rowIndex]!).getByRole("button",{name:"アカウント発行"}));
+  // jsdomのバージョンによってはshowModalが無く、dialogは非表示のまま。
+  const form = within(ctx.container.querySelector("dialog")!);
+  const fill = () => {
+    fireEvent.change(form.getByLabelText("お名前"),{target:{value:"  テスト担当  "}});
+    fireEvent.change(form.getByLabelText("ログイン用メールアドレス"),{target:{value:"Salon@Example.invalid"}});
+  };
+  return {...ctx, form, fill};
+}
+
+it("サロン一覧から選んだ店舗の責任者を確認後に一度だけ発行する", async () => {
+  const create = vi.spyOn(api,"saveStaff").mockResolvedValue({uid:"new",created:true,mailSent:true});
+  const {form,fill,staff} = await accountForm(1);
+  expect(form.getByText("別の店舗")).toBeTruthy();
+  const role = form.getByLabelText("役割") as HTMLSelectElement;
+  expect(role.value).toBe("manager");
+  expect(Array.from(role.options, o => o.value)).toEqual(["manager","staff"]);
+  const check = form.getByText("発行内容を確認") as HTMLButtonElement;
+  expect(check.disabled).toBe(true);
+  fill();
+  fireEvent.change(form.getByLabelText("ログイン用メールアドレス"),{target:{value:"bad@"}});
+  expect(check.disabled).toBe(true);
+  fill();
+  fireEvent.click(check);
+  expect(form.getByText("サロンの責任者")).toBeTruthy();
+  expect(form.getByText("テスト担当")).toBeTruthy();
+  expect(form.getByText("salon@example.invalid")).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
+  const send = form.getByText("発行して設定メールを送る");
+  fireEvent.click(send);
+  fireEvent.click(send);
+  await form.findByText("パスワード設定メールを送りました。");
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(create).toHaveBeenCalledWith({displayName:"テスト担当",email:"salon@example.invalid",active:true,role:"manager",salonId:"B"});
+  expect(staff.mock.calls.length).toBeGreaterThan(1);
+  fireEvent.click(form.getByText("閉じる"));
+  expect(screen.queryByText("アカウント発行完了")).toBeNull();
+});
+
+it("スタッフを選んで発行し、送信だけ失敗した場合は同じアドレスへメールだけを再送する",async()=>{
+  const create = vi.spyOn(api,"saveStaff").mockResolvedValue({uid:"new",created:true,mailSent:false});
+  const mail = vi.spyOn(api,"sendStaffSetupMail").mockResolvedValue({mailSent:true});
+  const {form,fill} = await accountForm(0);
+  fill();
+  fireEvent.change(form.getByLabelText("役割"), {target:{value:"staff"}});
+  fireEvent.click(form.getByText("発行内容を確認"));
+  fireEvent.click(form.getByText("発行して設定メールを送る"));
+  const resend = await form.findByText("メールを送り直す");
+  expect(form.getByText(/アカウントは発行済み/)).toBeTruthy();
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({salonId:"A",role:"staff"}));
+  expect(mail).not.toHaveBeenCalled();
+  fireEvent.click(resend);
+  await form.findByText("パスワード設定メールを送りました。");
+  expect(mail).toHaveBeenCalledWith({email:"salon@example.invalid"});
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(form.queryByText("メールを送り直す")).toBeNull();
+});
+
+it("入力を戻してキャンセルし、別の店舗を開いたときに前の内容を引き継がない", async()=>{
+  const create = vi.spyOn(api,"saveStaff");
+  const {form,fill,container} = await accountForm(1);
+  fill();
+  fireEvent.click(form.getByText("発行内容を確認"));
+  fireEvent.click(form.getByText("戻る"));
+  expect((form.getByLabelText("お名前") as HTMLInputElement).value).toContain("テスト担当");
+  fireEvent.click(form.getByText("キャンセル"));
+  fireEvent.click(within(screen.getAllByTestId("salon-row")[0]!).getByText("アカウント発行"));
+  const next = within(container.querySelector("dialog")!);
+  expect(next.getByText("店舗A")).toBeTruthy();
+  expect((next.getByLabelText("ログイン用メールアドレス") as HTMLInputElement).value).toBe("");
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("確認中に停止された店舗への発行は中止し、停止中の行に発行ボタンを出さない", async()=>{
+  const create = vi.spyOn(api,"saveStaff");
+  const {form,fill,salons} = await accountForm(0);
+  fill();
+  fireEvent.click(form.getByText("発行内容を確認"));
+  salons.mockResolvedValue({salons:[{id:"A",name:"店舗A",active:false}]});
+  fireEvent.click(form.getByText("発行して設定メールを送る"));
+  await form.findByText(/サロンの登録状況が変わりました/);
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.click(form.getByText("キャンセル"));
+  await screen.findByText("（停止中）");
+  expect(screen.queryByText("アカウント発行")).toBeNull();
+});
+
+it("登録済みのメールはエラーを示し再送しない", async()=>{
+  vi.spyOn(api,"saveStaff").mockRejectedValue(new Error("このメールアドレスは、すでにスタッフとして登録されています。"));
+  const mail = vi.spyOn(api,"sendStaffSetupMail");
+  const {form,fill} = await accountForm(0);
+  fill();
+  fireEvent.click(form.getByText("発行内容を確認"));
+  fireEvent.click(form.getByText("発行して設定メールを送る"));
+  await form.findByText(/すでにスタッフとして登録されています/);
+  expect(form.queryByText("アカウント発行完了")).toBeNull();
+  expect(mail).not.toHaveBeenCalled();
 });
