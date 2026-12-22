@@ -44,7 +44,7 @@ export function PatternEvidence({ obs, code, name }: {
         {match.reason && <p className="r-body">{match.reason}</p>}
         <p className="r-small">
           読み取れた{match.totalFrames}枚のうち{match.hitFrames}枚で検出
-          {" ／ "}画像との一致の確からしさ（AI）{confidenceLabels[match.confidence]}
+          {" ／ "}AIの確信度　{confidenceLabels[match.confidence]}
         </p>
         {!match.location && <p className="r-small">位置の特定はできませんでした。</p>}
       </div>
