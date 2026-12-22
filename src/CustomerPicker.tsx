@@ -146,7 +146,7 @@ export function CustomerPicker({
 }
 
 /**
- * 顧客の画面などから「この方の新しい観察」で来たときに、その顧客を最初から選んだ状態にする。
+ * 顧客の画面などから「この方の検査をはじめる」で来たときに、その顧客を最初から選んだ状態にする。
  * 読み込めたら一度だけ onLoaded を呼ぶ。
  */
 export function usePreselectedCustomer(

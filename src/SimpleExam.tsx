@@ -522,16 +522,16 @@ export function SimpleNewScreen({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">
-          新しい観察（一般検査）
+          検査をはじめる
         </h1>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
           className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
       </div>
 

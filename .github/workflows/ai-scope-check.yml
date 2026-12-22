@@ -34,3 +34,7 @@ jobs:
           VITE_APP_STAGE=dev npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx src/access.test.ts src/customer.test.ts src/SharedReportPage.test.tsx src/credit.test.ts src/auditLog.test.ts src/ReportDelivery.test.tsx src/ReportView.test.tsx src/aiAgreement.test.ts src/AiAgreementPanel.test.tsx src/SimpleExam.test.tsx
           VITE_APP_STAGE=production npm run build
           VITE_APP_STAGE=production npm test -- src/AiSettings.test.tsx src/SettingsAccess.test.tsx src/access.test.ts src/customer.test.ts src/SharedReportPage.test.tsx src/credit.test.ts src/auditLog.test.ts src/ReportDelivery.test.tsx src/ReportView.test.tsx src/aiAgreement.test.ts src/AiAgreementPanel.test.tsx src/SimpleExam.test.tsx
+      - name: Check Japanese menu and navigation in Chrome using the offline preview
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0 @fontsource/noto-sans-jp@5.2.5
+          node scripts/check-navigation.mjs

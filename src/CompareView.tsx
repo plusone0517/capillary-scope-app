@@ -163,7 +163,7 @@ export function CompareScreen({
           onClick={onBackToList}
           className="min-h-14 self-start rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
       </div>
     );
@@ -237,7 +237,7 @@ export function CompareScreen({
           onClick={onBackToList}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
         <button
           type="button"

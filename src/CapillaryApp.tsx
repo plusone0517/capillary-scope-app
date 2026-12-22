@@ -1,5 +1,5 @@
 // 毛細血管 分析アプリ：院内スタッフ向けの観察・レポートツール。
-// 画面は「一覧」「新しい観察」「レポート」「編集」の4つ。
+// 主な入口は「検査履歴」「顧客カルテ」「検査をはじめる」。
 // 対応環境は Windows PC（Chrome/Edge）と iPad（Safari）。
 
 import { useEffect, useRef, useState } from "react";
@@ -280,9 +280,9 @@ export function AppNav({
           data-fill=""
           className="nav-group order-3 w-full lg:order-2 lg:w-auto lg:border-l lg:border-[var(--border)] lg:pl-3"
         >
-          {item("list", "一覧", "list", view.kind === "list")}
-          {item("customers", "お客様", "customers", view.kind === "customers" || view.kind === "customer")}
-          {item("new", "新しい観察", "new", view.kind === "new")}
+          {item("list", "検査履歴", "list", view.kind === "list")}
+          {item("customers", "顧客カルテ", "customers", view.kind === "customers" || view.kind === "customer")}
+          {item("new", "検査をはじめる", "new", view.kind === "new")}
           {role === "admin" && item("manage", "管理", "manage", view.kind === "manage")}
           {role === "manager" && item("salonSettings", "自店設定", "manage", view.kind === "salonSettings")}
         </nav>
@@ -566,13 +566,13 @@ function ListScreen({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">観察レポート一覧</h1>
+        <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">検査履歴</h1>
         <button
           type="button"
           onClick={() => go({ kind: "new" })}
           className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-7 text-xl font-bold text-white shadow-[var(--shadow-card)]"
         >
-          新しい観察をはじめる
+          検査をはじめる
         </button>
       </div>
 
@@ -619,14 +619,14 @@ function ListScreen({
       {!listing && (
         <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]">
           <p className="text-lg leading-relaxed text-[var(--text)]">
-            お名前・ふりがな・会員番号で検索すると、該当する方の観察レポートだけを表示します。
+            検索すると、該当する方の血管の観察レポートを検査ごとに表示します。
           </p>
           <button
             type="button"
             onClick={() => setShowRecent(true)}
             className="min-h-11 self-start rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
           >
-            最近の観察を表示する
+            最近の検査を表示する
           </button>
         </div>
       )}
@@ -685,7 +685,7 @@ function ListScreen({
       {listing && list.isLoading && <LoadingState />}
       {listing && list.error && (
         <p role="alert" className="text-lg text-[var(--alert)]">
-          一覧の読み込みに失敗しました。もう一度お試しください。
+          検査履歴の読み込みに失敗しました。もう一度お試しください。
         </p>
       )}
       {listing && list.data && list.data.observations.length === 0 && (
@@ -694,7 +694,7 @@ function ListScreen({
           <p className="max-w-xl text-xl leading-relaxed text-[var(--text)]">
             {submittedSearch
               ? "条件に合う観察レポートはありません。"
-              : "まだ観察レポートがありません。「新しい観察をはじめる」から最初の観察を記録してください。"}
+              : "まだ検査履歴がありません。"}
           </p>
           {!submittedSearch && (
             <button
@@ -702,7 +702,7 @@ function ListScreen({
               onClick={() => go({ kind: "new" })}
               className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-7 text-xl font-bold text-white"
             >
-              新しい観察をはじめる
+              検査をはじめる
             </button>
           )}
         </div>
@@ -925,14 +925,14 @@ function NewScreen({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">新しい観察</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">検査をはじめる</h1>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
       </div>
 
@@ -1109,7 +1109,7 @@ export function ReportScreen({
           onClick={() => go({ kind: "list" })}
           className="min-h-14 self-start rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
       </div>
     );
@@ -1122,7 +1122,7 @@ export function ReportScreen({
           onClick={() => go({ kind: "list" })}
           className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
         >
-          一覧に戻る
+          検査履歴に戻る
         </button>
         <button
           type="button"
@@ -1730,7 +1730,7 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
 export function CapillaryApp() {
   const [view, setView] = useState<View>({ kind: "list" });
   const [mode, setMode] = useState<AppMode>(() => loadMode());
-  // 肌・頭皮：保存のあと「次の観察をはじめる」で、画面を作り直す。
+  // 肌・頭皮：保存のあと「次の検査をはじめる」で、画面を作り直す。
   const [examSeq, setExamSeq] = useState(0);
   const go = (v: View) => {
     setView(v);

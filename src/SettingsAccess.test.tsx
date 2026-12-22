@@ -18,6 +18,14 @@ it.each(["admin","manager","staff"] as const)("navigation is role-specific (%s)"
   const go = vi.fn();
   render(<AppNav role={role} view={{kind:"list"}} mode="simple" target="capillary" wide={false}
     userName="" userEmail="" go={go} onTargetChange={vi.fn()} onModeChange={vi.fn()} />);
+  const menu = within(screen.getByRole("navigation", {name: "主要メニュー"}));
+  const paths = [["検査履歴", "list"], ["顧客カルテ", "customers"], ["検査をはじめる", "new"]] as const;
+  for (const [name, kind] of paths) {
+    const button = menu.getByRole("button", {name});
+    expect(button.getAttribute("aria-current")).toBe(kind === "list" ? "page" : null);
+    fireEvent.click(button);
+    expect(go).toHaveBeenLastCalledWith({kind});
+  }
   const admin = screen.queryByRole("button",{name:"管理"});
   const shop = screen.queryByRole("button",{name:"自店設定"});
   expect(Boolean(admin)).toBe(role === "admin");
