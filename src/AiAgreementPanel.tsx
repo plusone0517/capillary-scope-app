@@ -28,11 +28,14 @@ export function AiAgreementPanel() {
   return (
     <section aria-label="AIの当たり具合" className="flex flex-col gap-3">
       <h2 className="text-lg font-bold text-[var(--heading)]">血管の形（28種）</h2>
+      {cap.length > 0 && <p className="text-base text-[var(--dim)]">
+        モデルと解析の指示の版ごとに、スタッフが保存した結果との一致を集計しています。対象画像は異なるため、数値だけでモデルの優劣は判断できません。
+      </p>}
       {cap.length === 0 && <p className="text-base text-[var(--dim)]">AIを使った記録はまだありません。</p>}
       {cap.map((r) => (
-        <div key={r.version} data-testid="agreement-capillary" className={`${card} flex flex-col gap-2`}>
+        <div key={JSON.stringify([r.version, r.model])} data-testid="agreement-capillary" className={`${card} flex flex-col gap-2`}>
           <p className="text-base font-bold text-[var(--heading)]">
-            {r.version}（{r.records}件）
+            {r.model}（{r.records}件） <span className="font-normal text-[var(--dim)]">{r.version}</span>
           </p>
           <div className="grid grid-cols-3 gap-2">
             <Cell label="AIの形をそのまま残した" value={pct(r.keptRate)} />

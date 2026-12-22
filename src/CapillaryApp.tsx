@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAccessLog } from "./useAccessLog";
-import { ReportDeliveryBox } from "./ReportDelivery";
+import { ReportDeliveryBox, DeliveryQrPanel } from "./ReportDelivery";
 import { AiTierSelector, aiButtonLabel, CreditReturnNotice, useAiExam, withAiExam } from "./ProMode";
 import { CustomerDetailScreen, CustomerListScreen } from "./CustomerScreens";
 import { usePreselectedCustomer } from "./CustomerPicker";
@@ -38,12 +38,11 @@ import {
   toStoredFields,
 } from "./densityFields";
 import {
-ReceiveQr,
 ReportBody,
 printReport,
 formatDateTime,
 isDummySubject,
-useQrDataUrl,
+useReportQr,
 } from "./ReportView";
 import {
 captureSharpestFramesFromVideoUrl,
@@ -1016,7 +1015,7 @@ function NewScreen({
 
 /* ================= レポート ================= */
 
-function ReportScreen({
+export function ReportScreen({
   id,
   go,
   mode,
@@ -1039,7 +1038,7 @@ function ReportScreen({
   });
   const obs = detail.data?.observation ?? null;
   useAccessLog(obs ? { action: "report.view", targetType: "observation", targetId: id, patientId: obs.patientId ?? null } : null);
-  const qrDataUrl = useQrDataUrl(obs?.reportId ?? "", obs?.receiveToken ?? null);
+
 
   // 同じ対象者の履歴から直前の観察を探す（ビフォアアフター比較用）。
   const history = useQuery({
@@ -1061,20 +1060,33 @@ function ReportScreen({
   });
   const prevObs = prevDetail.data?.observation ?? null;
 
-  const [claimNote, setClaimNote] = useState<string | null>(null);
   const finalize = useMutation({
-    mutationFn: () => api.finalizeObservation({ id }),
+    mutationFn: async () => {
+      if (obs?.status === "finalized" && obs.reportId) {
+        const { token } = await api.issueReportQr({ reportId: obs.reportId });
+        return { reportId: obs.reportId, receiveToken: token, claimError: null };
+      }
+      return api.finalizeObservation({ id });
+    },
+    onMutate: () => setActionError(null),
     onSuccess: (res) => {
+      queryClient.setQueryData<Awaited<ReturnType<typeof api.getObservation>>>(["observation", id], old =>
+        old?.observation ? { observation: { ...old.observation, status: "finalized", reportId: res.reportId, receiveToken: res.receiveToken } } : old,
+      );
       void queryClient.invalidateQueries({ queryKey: ["observation", id] });
       void queryClient.invalidateQueries({ queryKey: ["observations"] });
-      setClaimNote(
-        res.claimError
-          ? `受け取りQRの発行はできませんでした（${res.claimError}）。レポートの確定は完了しています。`
-          : null,
-      );
     },
     onError: (e) => setActionError(describeFirebaseError(e)),
   });
+  const reportId = obs?.status === "finalized" ? obs.reportId ?? "" : "";
+  const token = reportId && finalize.data?.reportId === reportId ? finalize.data.receiveToken : obs?.receiveToken;
+  const qr = {
+    ...useReportQr(reportId, token ?? null),
+    draft: obs?.status !== "finalized",
+    busy: finalize.isPending,
+    issue: () => finalize.mutate(),
+    error: finalize.data?.claimError ? "確定済みです。QRを発行できませんでした。" + finalize.data.claimError : null,
+  };
 
   const remove = useMutation({
     mutationFn: () => api.deleteObservation({ id }),
@@ -1179,29 +1191,9 @@ function ReportScreen({
         </p>
       )}
 
-      {obs.patientId && (
-        <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} />
-      )}
-
-      {claimNote && (
-        <p className="no-print text-base text-[var(--dim)]">{claimNote}</p>
-      )}
-
-      {/* 確定済みでも受け取りトークンが手元に無い場合（発行に失敗した、
-          別の端末で開いた等）は、ここから発行し直せる。
-          finalizeObservation は確定済みでも再発行だけを行う。 */}
-      {obs.status === "finalized" && !obs.receiveToken && (
-        <div className="no-print flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={finalize.isPending}
-            onClick={() => finalize.mutate()}
-            className="min-h-12 rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-4 text-base font-bold text-[var(--accent-strong)] disabled:opacity-40"
-          >
-            {finalize.isPending ? "作成しています…" : "QRコードを付ける"}
-          </button>
-        </div>
-      )}
+      {obs.patientId ? (
+        <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} />
+      ) : !qr.draft && <DeliveryQrPanel qr={qr} />}
 
       <div className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] shadow-sm">
         <ReportBody
@@ -1210,14 +1202,11 @@ function ReportScreen({
           history={(history.data?.observations ?? [])
             .filter((o) => o.observedAt <= obs.observedAt)
             .map((o) => ({ id: o.id, observedAt: o.observedAt, value: o.densityPerMm }))}
-          qrDataUrl={obs.status === "finalized" ? qrDataUrl : null}
+          qrDataUrl={qr.dataUrl}
           trialMode={mode === "research"}
         />
       </div>
 
-      {obs.status === "finalized" && obs.receiveToken && obs.reportId && (
-        <ReceiveQr id={obs.reportId} token={obs.receiveToken} qrDataUrl={qrDataUrl} />
-      )}
 
       {isAdmin && (
       <div className="no-print flex flex-col gap-3 border-t border-[var(--border)] pt-4">
@@ -1820,7 +1809,7 @@ export function CapillaryApp() {
         )}
         {view.kind === "customer" && <CustomerDetailScreen id={view.id} go={go} />}
         {view.kind === "report" && (
-          <ReportScreen id={view.id} go={go} mode={mode} />
+          <ReportScreen key={view.id} id={view.id} go={go} mode={mode} />
         )}
         {view.kind === "edit" && (
           <EditScreen id={view.id} go={go} mode={mode} />

@@ -3,6 +3,17 @@ import { capillaryAgreement, LEGACY_VERSION, siteAgreement } from "./aiAgreement
 import { patternReviewOf } from "./patternReview";
 
 describe("capillaryAgreement", () => {
+  it("同じ指示でもモデルが違えば別集計にして、記録の無い回は推測しない", () => {
+    const rows = capillaryAgreement([
+      patternReviewOf(["normal"], ["normal"], {promptVersion:"v1", model:"model-A"})!,
+      patternReviewOf(["normal"], ["crossing"], {promptVersion:"v1", model:"model-B"})!,
+      patternReviewOf(["normal"], ["normal"], {promptVersion:"v1"})!,
+    ]);
+    expect(rows).toHaveLength(3);
+    expect(rows.find(r => r.model === "model-A")?.unchangedRate).toBe(1);
+    expect(rows.find(r => r.model === "model-B")?.unchangedRate).toBe(0);
+    expect(rows.find(r => r.model === "モデル記録なし")?.records).toBe(1);
+  });
   it("版ごとに、残した割合・拾えた割合・直しなしの割合を数える", () => {
     const rows = capillaryAgreement([
       patternReviewOf(["normal"], ["normal"])!,
