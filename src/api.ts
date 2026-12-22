@@ -1209,6 +1209,7 @@ export type SharedReportView =
       expiresAt: string;
       importedAt: string | null;
       observation: ObservationRecord;
+      videoAvailable?: boolean;
       previous: ObservationRecord | null;
       history: { id: string; observedAt: string; value: number | null }[];
     }
@@ -1223,6 +1224,7 @@ export type SharedReportView =
     };
 
 export type SharedReportWire = {
+  videoAvailable?: boolean;
   kind: "capillary" | "siteExam";
   reportId: string;
   expiresAt: string;
@@ -1285,6 +1287,7 @@ export async function sharedReportFromWire(w: SharedReportWire): Promise<SharedR
     observation,
     previous,
     history: w.history ?? [],
+    videoAvailable: w.videoAvailable === true,
   };
 }
 
@@ -2424,15 +2427,45 @@ export const api = {
   },
 
   /** 肌・頭皮の記録の受け取りQR（トークンはこの1回だけ返る）。 */
-  async issueReportQr(args: { reportId: string }): Promise<{ token: string; expiresAt: string }> {
-    const issue = httpsCallable<{ reportId: string }, { claimId: string; token: string; expiresAt: string }>(functions, "issueClaimToken");
-    const res = await issue({ reportId: args.reportId });
+  async issueReportQr(args: { reportId: string; includeVideoPath?: string }): Promise<{ token: string; expiresAt: string; includesVideo?:boolean }> {
+    const issue = httpsCallable<typeof args, { claimId: string; token: string; expiresAt: string; includesVideo?:boolean }>(functions, "issueClaimToken");
+    const res = await issue(args.includeVideoPath ? args : {reportId:args.reportId});
     try {
       window.sessionStorage.setItem(CLAIM_TOKEN_KEY(args.reportId), res.data.token);
+      window.sessionStorage.setItem(CLAIM_TOKEN_KEY(args.reportId)+":clip",res.data.includesVideo===true?"1":"0");
     } catch {
       // 保存できなくても、この画面の表示には戻り値のトークンを使う。
     }
-    return { token: res.data.token, expiresAt: res.data.expiresAt };
+    return { token: res.data.token, expiresAt: res.data.expiresAt, includesVideo: res.data.includesVideo===true };
+  },
+
+  cachedVideoFlag(reportId:string): boolean {
+    try {return window.sessionStorage.getItem(CLAIM_TOKEN_KEY(reportId)+":clip")==="1";}
+    catch {return false;}
+  },
+
+  async loadReportVideo(where:{reportId:string;token:string}, signal:AbortSignal, progress:(n:number)=>void):Promise<Blob> {
+    type Part={offset:number;total:number;mime:string;data:string};
+    const block = httpsCallable<typeof where & {videoOffset:number},Part>(functions,"openSharedReport");
+    const parts:Blob[]=[];
+    let videoOffset=0, total=0, mime="";
+    do {
+      signal.throwIfAborted();
+      const {data:p}=await block({...where,videoOffset});
+      signal.throwIfAborted();
+      if (p.offset!==videoOffset || !Number.isSafeInteger(p.total) || p.total<=videoOffset ||
+          !["video/webm","video/mp4"].includes(p.mime) || (total && (total!==p.total || mime!==p.mime))) {
+        throw new Error("動画を確認できません。");
+      }
+      total=p.total;
+      mime=p.mime;
+      const bytes=base64ToBytes(p.data);
+      if (bytes.byteLength!==Math.min(2*1024*1024,total-videoOffset)) throw new Error("動画の読み込みが中断されました。");
+      parts.push(new Blob([bytes.buffer as ArrayBuffer]));
+      videoOffset+=bytes.byteLength;
+      progress(Math.round(videoOffset/total*100));
+    } while (videoOffset<total);
+    return new Blob(parts,{type:mime});
   },
 
   /** この端末で発行した受け取りQRのトークン（無ければ null）。 */
@@ -2446,7 +2479,8 @@ export const api = {
    * Functions が未デプロイ等で発行に失敗しても確定自体は成立させ、
    * claimError に理由を入れて返す（レポート画面は開ける）。
    */
-  async finalizeObservation(args: { id: string }): Promise<{
+  async finalizeObservation(args: { id: string; includeVideoPath?: string }): Promise<{
+    includesVideo?:boolean;
     reportId: string;
     receiveToken: string | null;
     claimError: string | null;
@@ -2475,8 +2509,8 @@ export const api = {
     await writeAudit("report.finalize", "report", reportInfo.id, { patientId: data.patientId ?? null });
 
     try {
-      const { token } = await api.issueReportQr({ reportId: reportInfo.id });
-      return { reportId: reportInfo.id, receiveToken: token, claimError: null };
+      const { token,includesVideo } = await api.issueReportQr({ reportId: reportInfo.id, includeVideoPath:args.includeVideoPath });
+      return { reportId: reportInfo.id, receiveToken: token, includesVideo, claimError: null };
     } catch (e) {
       return { reportId: reportInfo.id, receiveToken: null, claimError: describeFirebaseError(e) };
     }

@@ -1045,11 +1045,13 @@ export const api: typeof RealApi = {
       reportId: args.reportId,
       expiresAt,
       importedAt: null,
-      observation: o,
-      previous,
+      observation: {...o,video:null},
+      previous:previous ? {...previous,video:null} : null,
       history: mine.map((x) => ({ id: x.id, observedAt: x.observedAt, value: x.densityPerMm })),
     };
   },
+  cachedVideoFlag(){return false;},
+  async loadReportVideo(){ throw new Error("確認用の動画がありません。"); },
   async issueReportQr() {
     await wait(200);
     return { token: "preview-token-for-ui-check", expiresAt: new Date(Date.now() + 90 * 86400000).toISOString() };

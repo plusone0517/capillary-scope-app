@@ -33,6 +33,8 @@
 // ────────────────────────────────────────────────────────────────
 
 import { isRecordId, sameStore, validReportOwner } from "./reportScope";
+import { getStorage } from "firebase-admin/storage";
+import { currentClip, type VideoGrant } from "./reportVideo";
 import { initializeApp} from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue, Timestamp} from "firebase-admin/firestore";
@@ -86,6 +88,7 @@ throw new HttpsError("permission-denied", "スタッフ登録がありません�
 
 interface IssueClaimRequest {
 reportId: string;
+includeVideoPath?: string;
 }
 
 /**
@@ -113,7 +116,7 @@ const expiresAt = Timestamp.fromMillis(
 now.toMillis() + CLAIM_TTL_DAYS * 24 * 60 * 60 * 1000,
 );
 
-const { claimRef, report } = await db.runTransaction(async (tx) => {
+const { claimRef, report, includesVideo } = await db.runTransaction(async (tx) => {
 const deny = () => new HttpsError("permission-denied", "このレポートのQRコードは発行できません。");
 const report = (await tx.get(reportRef)).data();
 const staff = (await tx.get(db.collection("staff").doc(caller.uid))).data();
@@ -126,6 +129,22 @@ const patient = (await tx.get(db.collection("patients").doc(report.patientId))).
 const observation = report.kind !== "siteExam" && isRecordId(report.observationId)
   ? (await tx.get(db.collection("observations").doc(report.observationId))).data() : undefined;
 if (!validReportOwner(report, patient, observation)) throw deny();
+
+let videoGrant: VideoGrant | null = null;
+if (request.data.includeVideoPath !== undefined) {
+  const clip = currentClip(report, patient, observation);
+  if (!clip || request.data.includeVideoPath !== clip.path) throw deny();
+  try {
+    const [meta] = await getStorage().bucket("medipro-capillary-scope-tokyo").file(clip.path).getMetadata();
+    const bytes = Number(meta.size);
+    const generation = String(meta.generation);
+    if (!Number.isSafeInteger(bytes) || bytes<=0 || meta.contentType?.split(";")[0] !== clip.mime ||
+        !/^\d+$/.test(generation)) throw deny();
+    videoGrant = { ...clip, bytes, generation, salons: report.salonIds ?? [] };
+  } catch {
+    throw new HttpsError("failed-precondition", "今回の動画を確認できません。動画の選択を外すと写真だけで発行できます。");
+  }
+}
 
 // 既存の未使用クレームは失効させる（1レポートにつき有効なQRは1つだけ）。
 const existing = await tx.get(
@@ -140,6 +159,7 @@ tx.update(doc.ref, { revoked: true});
 const newClaimRef = db.collection("claims").doc();
 tx.set(newClaimRef, {
 reportId,
+...(videoGrant ? { videoGrant } : {}),
 tokenHash: hashToken(token),
 expiresAt,
 usedAt: null,
@@ -152,7 +172,7 @@ tx.update(reportRef, {
 claimId: newClaimRef.id,
 updatedAt: FieldValue.serverTimestamp(),
 });
-return { claimRef: newClaimRef, report };
+return { claimRef: newClaimRef, report, includesVideo: !!videoGrant };
 });
 
 await db.collection("auditLogs").add({
@@ -161,11 +181,12 @@ action: "claim.issue",
 targetType: "claim",
 targetId: claimRef.id,
 patientId: report.patientId,
-detail: `reportId=${reportId}`,
+detail: `reportId=${reportId};video=${includesVideo}` ,
 });
 
 return {
 claimId: claimRef.id,
+includesVideo,
 token,
 expiresAt: expiresAt.toDate().toISOString(),
 };

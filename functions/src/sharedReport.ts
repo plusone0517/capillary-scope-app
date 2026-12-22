@@ -15,6 +15,7 @@ import { getStorage } from "firebase-admin/storage";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { createHash, createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
 import { isRecordId, sameStore, scopedImages, validReportOwner } from "./reportScope";
+import { byteRange, canPlay, type VideoGrant } from "./reportVideo";
 import { PATTERN_SUMMARIES } from "./patterns";
 
 const REGION = "asia-northeast1";
@@ -125,6 +126,7 @@ export type SharedReport =
       importedAt: string | null;
       patient: Patient;
       finalizedAt: string | null;
+      videoAvailable?: boolean;
       observation: { id: string; data: unknown };
       previous: { id: string; data: unknown } | null;
       history: { id: string; observedAt: string; value: number | null }[];
@@ -141,7 +143,7 @@ export type SharedReport =
       urls: Record<string, string>;
     };
 
-async function buildSharedReport(reportId: string, claim: FirebaseFirestore.DocumentData): Promise<SharedReport> {
+async function buildSharedReport(reportId: string, claim: FirebaseFirestore.DocumentData, claimId?: string): Promise<SharedReport> {
   const db = getFirestore();
   const reportSnap = await db.doc(`reports/${reportId}`).get();
   if (!reportSnap.exists) throw new HttpsError("not-found", "このQRコードではレポートを開けません。");
@@ -211,8 +213,9 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
     kind: "capillary",
     ...base,
     finalizedAt: report.finalizedAt instanceof Timestamp ? report.finalizedAt.toDate().toISOString() : null,
-    observation: { id: obsSnap.id, data: serialize(obs) },
-    previous: prev ? { id: prev.id, data: serialize(prev.data()) } : null,
+    videoAvailable: !!claimId && canPlay(claim.videoGrant, claimId, report, customer, obs),
+    observation: { id: obsSnap.id, data: serialize({ ...obs, videos: [] }) },
+    previous: prev ? { id: prev.id, data: serialize({ ...prev.data(), videos: [] }) } : null,
     history,
     urls: await urlMap([
       ...scopedImages(imagePathsOf(obs), report.patientId, obsSnap.id),
@@ -221,13 +224,47 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
   };
 }
 
+// Each block requires the valid QR and its original file version. Never create
+// a persistent video URL, even when the viewer asks to play the recording.
+async function videoBlock(reportId:string, {claimRef, claim}: ClaimCheck, offset: unknown) {
+  const video = claim.videoGrant as VideoGrant | undefined;
+  const denied = () => new HttpsError("not-found","この動画は再生できません。");
+  if (!video) throw denied();
+  const range = byteRange(offset, video.bytes);
+  if (!range) throw denied();
+  const db=getFirestore();
+  const report=(await db.doc("reports/"+reportId).get()).data();
+  if (!report || !isRecordId(report.patientId) || !isRecordId(report.observationId)) throw denied();
+  const [patient,obs] = await Promise.all([
+    db.doc("patients/"+report.patientId).get(), db.doc("observations/"+report.observationId).get(),
+  ]);
+  if (!canPlay(video,claimRef.id,report,patient.data(),obs.data())) throw denied();
+  const file=getStorage().bucket(BUCKET).file(video.path);
+  try {
+    const [meta]=await file.getMetadata();
+    if (String(meta.generation)!==video.generation || Number(meta.size)!==video.bytes ||
+        meta.contentType?.split(";")[0]!==video.mime) throw denied();
+    const pinned=getStorage().bucket(BUCKET).file(video.path,{generation:video.generation});
+    const [data]=await pinned.download({...range,validation:false});
+    if (data.length!==range.end-range.start+1 || claim.expiresAt.toMillis()<=Date.now()) throw denied();
+    if (range.start===0) await db.collection("auditLogs").add({
+      actorUid:"shared-report", actorName:"QRコード", action:"report.sharedView", targetType:"claim",
+      targetId:claimRef.id, patientId:null, salonIds:[], at:FieldValue.serverTimestamp(),detail:"video",
+    });
+    return { offset:range.start, total:video.bytes, mime:video.mime, data:data.toString("base64") };
+  } catch { throw denied(); }
+}
+
 /** QR で開くレポート。ログインは要らない（トークンが鍵）。 */
-export const openSharedReport = onCall<{ reportId?: string; token?: string }>(
+export const openSharedReport = onCall<{ reportId?: string; token?: string; videoOffset?:number }>(
   { region: REGION },
   async (request) => {
     const { reportId, token } = request.data ?? {};
     const { claimRef, claim } = await findValidClaim(reportId, token);
-    const result = await buildSharedReport(reportId as string, claim);
+    if (request.data.videoOffset !== undefined) {
+      return videoBlock(reportId as string, {claimRef,claim}, request.data.videoOffset);
+    }
+    const result = await buildSharedReport(reportId as string, claim, claimRef.id);
     await getFirestore().collection("auditLogs").add({
       actorUid: "shared-report",
       actorName: "QRコード",
