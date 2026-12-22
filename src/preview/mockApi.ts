@@ -624,6 +624,11 @@ export const api: typeof RealApi = {
     const v = mockSalonAiView(mockAiSalon(args.salonId));
     return { models: v.keys[args.provider] ? MOCK_AI_MODELS[args.provider] : [] };
   },
+  async grantSalonCredit(args) {
+    if (getAccess().role !== "admin" || mockTrialSalons().includes(args.salonId)) throw new Error("付与できません。");
+    const balance = mockCreditApply(args.salonId, "grant", args.amountYen, null, args.note);
+    return {balance,duplicate:false};
+  },
   async setSalonCreditTrial(args) {
     await wait(300);
     const list = mockTrialSalons().filter((x) => x !== args.salonId);

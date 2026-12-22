@@ -1693,16 +1693,18 @@ export const api = {
     const access = getAccess();
     if (!access.salonId) return { salonId: null, balance: null };
     const snap = await getDoc(doc(db, "creditAccounts", access.salonId));
-    const b = snap.data()?.balance;
+    const account = snap.data();
+    const b = account?.trialId ? account.trialBalance : account?.balance;
     return { salonId: access.salonId, balance: typeof b === "number" ? b : 0 };
   },
 
   /** すべてのサロンの残高（管理者だけ）。 */
-  async listCreditAccounts(): Promise<{ accounts: { salonId: string; balance: number }[] }> {
+  async listCreditAccounts(): Promise<{ accounts: { salonId: string; balance: number; trialBalance?: number }[] }> {
     const snap = await getDocs(collection(db, "creditAccounts"));
     return {
       accounts: snap.docs.map((d) => ({
         salonId: d.id,
+        trialBalance: d.data().trialId ? Number(d.data().trialBalance ?? 0) : undefined,
         balance: typeof d.data().balance === "number" ? (d.data().balance as number) : 0,
       })),
     };
@@ -1726,6 +1728,7 @@ export const api = {
         return {
           id: d.id,
           salonId: String(v.salonId ?? ""),
+          trial: v.trial === true,
           type: (v.type as CreditEntry["type"]) ?? "adjust",
           amount: typeof v.amount === "number" ? v.amount : 0,
           balanceAfter: typeof v.balanceAfter === "number" ? v.balanceAfter : 0,
@@ -1807,6 +1810,12 @@ export const api = {
     return (await fn(args)).data;
   },
 
+  async grantSalonCredit(args: {salonId:string; salonName:string; amountYen:number; expectedBalance:number; requestId:string; note:string}) {
+    if (!isAdminAccess()) throw new Error("メディプロ管理者専用です。");
+    const fn = httpsCallable<typeof args, {balance:number; duplicate:boolean}>(functions, "grantSalonCredit");
+    return callFn(fn, args);
+  },
+
   /** サロンをクレジットの試し（ダミー）にする・やめる（管理者だけ）。始めると1,000円分のダミーが入る。 */
   async setSalonCreditTrial(args: { salonId: string; on: boolean }): Promise<{ trial: boolean; balance: number }> {
     const fn = httpsCallable<{ salonId: string; on: boolean }, { trial: boolean; balance: number }>(
@@ -1818,12 +1827,12 @@ export const api = {
   },
 
   /** 解析かレポートの文章の分のクレジットを引いて、引換券をもらう（標準 or 高精度）。 */
-  async startProExam(args: { kind: ProKind; tier: AiTier; step: AiStep }): Promise<{ proExamId: string; balance: number }> {
+  async startProExam(args: { kind: ProKind; tier: AiTier; step: AiStep; trial?:boolean }): Promise<{ proExamId: string; balance: number }> {
     const fn = httpsCallable<
-      { kind: ProKind; tier: AiTier; step: AiStep },
+      { kind: ProKind; tier: AiTier; step: AiStep; trial?:boolean },
       { proExamId: string; balance: number; price: number }
     >(functions, "startProExam");
-    const res = await fn({ kind: args.kind, tier: args.tier, step: args.step });
+    const res = await fn({ kind: args.kind, tier: args.tier, step: args.step, trial: args.trial === true });
     return { proExamId: res.data.proExamId, balance: res.data.balance };
   },
 

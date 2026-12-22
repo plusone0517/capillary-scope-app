@@ -4,7 +4,8 @@
 // パスワードはここでは決めない。登録すると、本人あてに「パスワードを決めるメール」が届く。
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
+import { CHARGE_MAX_YEN, CHARGE_PRESETS, yen } from "./credit";
 import { CustomerLedger } from "./CustomerLedger";
 import { AuditLogPanel } from "./AuditLogPanel";
 import { AiAgreementPanel } from "./AiAgreementPanel";
@@ -40,7 +41,93 @@ function Alert({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Salons({ salons }: { salons: SalonRecord[] }) {
+type Grant = Parameters<typeof api.grantSalonCredit>[0];
+
+function GrantDialog({salon, close}: { salon:SalonRecord; close:()=>void }) {
+  const client = useQueryClient();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const busy = useRef(false);
+  const [input, setInput] = useState("");
+  const [note, setNote] = useState("");
+  const [confirm, setConfirm] = useState<Grant | null>(null);
+  const amount = Number(input);
+  const valid = /^[0-9]+$/.test(input) && amount > 0 && amount <= CHARGE_MAX_YEN;
+  const accounts = useQuery({queryKey:["creditAccounts"],queryFn:()=>api.listCreditAccounts(),refetchOnMount:"always"});
+  const before = accounts.data?.accounts.find(a=>a.salonId===salon.id)?.balance ?? 0;
+  const grant = useMutation({
+    mutationFn: (args: Grant) => api.grantSalonCredit(args),
+    retry: false,
+    onSettled: () => {
+      busy.current = false;
+      for (const key of ["creditAccounts","credit","creditLedger","creditConfig","auditLogs","salons"])
+        void client.invalidateQueries({queryKey:[key]});
+    },
+  });
+  useEffect(() => {
+    const node=dialog.current;
+    node?.showModal?.();
+    return () => node?.close?.();
+  },[]);
+  const cancel=()=>{if(!busy.current)close();};
+  return (
+    <dialog ref={dialog} aria-labelledby="grant-title"
+      className="m-auto w-[min(92vw,32rem)] rounded-xl bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl backdrop:bg-black/40"
+      onCancel={e=>{e.preventDefault();cancel();}}>
+      <section className="flex flex-col gap-4 p-5 text-base">
+        <h2 id="grant-title" className="text-xl font-bold text-[var(--heading)]">クレジットを付与</h2>
+        <strong className="break-words text-lg">{confirm?.salonName ?? salon.name}</strong>
+        {grant.data && confirm ? <>
+          <p role="status">{grant.data.duplicate ? "付与済みです。重複して加算していません。" : yen(confirm.amountYen)+"分を付与しました。"}</p>
+          <p>付与直後の残高　<strong>{yen(grant.data.balance)}</strong></p>
+          <button type="button" className={primary} onClick={cancel}>閉じる</button>
+        </> : confirm ? <>
+          <dl className="grid grid-cols-2 gap-2 rounded-lg bg-[var(--paper)] p-4 tabular-nums">
+            <dt>現在の残高</dt><dd className="text-right">{yen(confirm.expectedBalance)}</dd>
+            <dt>付与額</dt><dd className="text-right font-bold text-[var(--accent)]">＋{yen(confirm.amountYen)}</dd>
+            <dt className="border-t pt-2 font-bold">付与後の残高</dt>
+            <dd className="border-t pt-2 text-right text-xl font-bold">{yen(confirm.expectedBalance+confirm.amountYen)}</dd>
+          </dl>
+          {confirm.note && <p className="break-words">明細に表示　{confirm.note}</p>}
+          <p>カード決済は行いません。通常残高に加算され、サロンで利用できます。</p>
+          {grant.error && <Alert>{describeFirebaseError(grant.error)} 明細を確認してください。同じ内容で再送しても二重には加算されません。</Alert>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={plain} disabled={grant.isPending} onClick={cancel}>閉じる</button>
+            <button type="button" className={plain} disabled={grant.isPending} onClick={()=>{grant.reset();setConfirm(null);}}>戻る</button>
+            <button type="button" className={primary} disabled={grant.isPending}
+              onClick={()=>{if(!busy.current){busy.current=true;grant.mutate(confirm);}}}>
+              {grant.isPending ? "付与しています…" : grant.error ? "同じ内容で再送" : yen(confirm.amountYen)+"分を付与する"}
+            </button>
+          </div>
+        </> : <>
+          <p>現在の残高　<strong>{accounts.isFetching || !accounts.data ? "確認中…" : yen(before)}</strong></p>
+          {accounts.error && <Alert>{describeFirebaseError(accounts.error)}</Alert>}
+          <label className="font-bold">付与額（円）
+            <input className={field+" mt-1"} inputMode="numeric" value={input} placeholder="1〜100,000"
+              onChange={e=>setInput(e.target.value.normalize("NFKC").replace(/[,， ]/g,""))} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {CHARGE_PRESETS.map(n=><button type="button" key={n} className={plain+" grow !px-2"} onClick={()=>setInput(String(n))}>{yen(n)}</button>)}
+          </div>
+          {input && !valid && <Alert>1〜100,000円の範囲で整数を入力してください。</Alert>}
+          <label>メモ（任意・サロンの明細にも表示）
+            <input className={field+" mt-1"} maxLength={100} value={note} placeholder="例　導入特典" onChange={e=>setNote(e.target.value)} />
+          </label>
+          <p className="text-sm text-[var(--dim)]">1クレジット＝1円。自店のAPIキーを利用中は残高を消費しません。</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={plain} onClick={cancel}>キャンセル</button>
+            <button type="button" className={primary} disabled={!valid || !accounts.data || accounts.isFetching || !!accounts.error}
+              onClick={()=>setConfirm({salonId:salon.id,salonName:salon.name,amountYen:amount,expectedBalance:before,requestId:crypto.randomUUID(),note:note.trim()})}>
+              付与内容を確認
+            </button>
+          </div>
+        </>}
+      </section>
+    </dialog>
+  );
+}
+
+function Salons({ salons, onGrant }: { salons: SalonRecord[]; onGrant:(id:string)=>void }) {
+  const accounts = useQuery({queryKey:["creditAccounts"],queryFn:()=>api.listCreditAccounts()});
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(
@@ -54,7 +141,7 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
       void queryClient.invalidateQueries({ queryKey: ["salons"] });
     },
   });
-  // クレジットの試し（ダミー）。始めると1,000円分のダミーが入り、やめると0に戻る。
+  // お試しの開始と終了は通常残高への付与とは別に確認する。
   const trial = useMutation({
     mutationFn: (v: { salonId: string; on: boolean }) => api.setSalonCreditTrial(v),
     onSuccess: () => {
@@ -115,6 +202,7 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
               <>
                 <span className="min-w-0 flex-1 text-lg font-bold text-[var(--text)]">
                   {salon.name}
+                  {!salon.creditTrial && accounts.data && <span className="mt-1 block text-base font-normal text-[var(--dim)]">通常残高　{yen(accounts.data.accounts.find(a=>a.salonId===salon.id)?.balance ?? 0)}</span>}
                   {!salon.active && (
                     <span className="ml-2 text-base font-normal text-[var(--dim)]">
                       （停止中）
@@ -126,17 +214,23 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
                       className="ml-2 rounded-full px-2 py-0.5 text-sm font-bold"
                       style={{ background: "#FFFBEB", color: "#92400E", border: "1px solid #B45309" }}
                     >
-                      クレジットの試し（ダミー）
+                      お試し中
                     </span>
                   )}
                 </span>
+                {salon.active && !salon.creditTrial && <button type="button" className={primary} disabled={trial.isPending}
+                  onClick={()=>onGrant(salon.id)}>クレジットを付与</button>}
                 <button
                   type="button"
                   className={plain}
-                  disabled={trial.isPending}
-                  onClick={() => trial.mutate({ salonId: salon.id, on: !salon.creditTrial })}
+                  disabled={trial.isPending || (!salon.active && !salon.creditTrial)}
+                  onClick={() => {
+                    const message = salon.creditTrial ? "お試しを終了しますか？ お試し残高は失効し、通常残高に戻ります。"
+                      : "お試しを開始しますか？ 決済なしで1,000円分の試用残高を用意します。試用中は追加チャージも無料ですが、AIの利用料は発生します。";
+                    if (window.confirm(salon.name+"\n"+message)) trial.mutate({salonId:salon.id,on:!salon.creditTrial});
+                  }}
                 >
-                  {salon.creditTrial ? "試しをやめる（残高を0に）" : "クレジットを試す（ダミー1,000円）"}
+                  {salon.creditTrial ? "お試しを終了" : "お試し（1,000円分）"}
                 </button>
                 <button
                   type="button"
@@ -192,6 +286,8 @@ function Salons({ salons }: { salons: SalonRecord[] }) {
         </button>
       </form>
       {save.error && <Alert>{describeFirebaseError(save.error)}</Alert>}
+      {accounts.error && <Alert>{describeFirebaseError(accounts.error)}</Alert>}
+      {salons.some(s=>s.creditTrial) && <p>通常残高への付与は、お試しを終了してから行えます。</p>}
       {trial.error && <Alert>{describeFirebaseError(trial.error)}</Alert>}
     </section>
   );
@@ -643,6 +739,7 @@ export function ManageScreen(props: AdminProps) {
 
 function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
   const access = getAccess();
+  const [grantId,setGrantId]=useState<string | null>(null);
   const [tab, setTab] = useState<ManageTab>("customers");
   const salons = useQuery({
     queryKey: ["salons", "admin"],
@@ -652,6 +749,7 @@ function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
     queryKey: ["staff", "admin"],
     queryFn: () => api.listStaff(),
   });
+  const grantSalon=salons.data?.salons.find(s=>s.id===grantId && s.active && !s.creditTrial);
   const tabs: { id: ManageTab; label: string }[] = [
     { id: "customers", label: "お客様台帳" },
     { id: "ai" as const, label: "自社AI設定" },
@@ -688,9 +786,10 @@ function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
           ))}
         </div>
       )}
+      {grantSalon && <GrantDialog key={grantSalon.id} salon={grantSalon} close={()=>setGrantId(null)} />}
       {tab === "logs" && <AuditLogPanel onOpenCustomer={onOpenCustomer} />}
       {tab === "agreement" && <AiAgreementPanel />}
-      {tab === "credit" && <CreditPanel salons={salons.data?.salons ?? []} />}
+      {tab === "credit" && <CreditPanel salons={salons.data?.salons ?? []} onGrant={setGrantId} />}
       {tab === "ai" && <AiSettingsPanel salons={salons.data?.salons ?? []} onRegister={() => setTab("salons")} />}
       {tab === "customers" && <CustomerLedger onOpen={onOpenCustomer} onRegister={onRegisterCustomer} />}
       {(salons.error || staff.error) && (tab === "staff" || tab === "salons") && (
@@ -701,7 +800,7 @@ function AdminSettings({ onOpenCustomer, onRegisterCustomer }: AdminProps) {
       )}
       {tab === "salons" && salons.data && (
         <>
-          <Salons salons={salons.data.salons} />
+          <Salons salons={salons.data.salons} onGrant={setGrantId} />
           <Unassigned salons={salons.data.salons} />
         </>
       )}
