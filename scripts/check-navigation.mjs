@@ -46,6 +46,30 @@ try {
       assert.deepEqual(check, { rows:width < 1024 ? 2 : 1, overflow:[] }, role + " width " + width + " " + JSON.stringify(check));
     }
     console.log("layout check passed", role, widths.length, "widths");
+    if (role !== "staff") {
+      const settings = role === "admin" ? "管理" : "自店設定";
+      const targets = page.getByRole("group", {name:"観察の対象"});
+      await page.setViewportSize(role === "admin" ? {width:1366,height:900} : {width:820,height:1180});
+      for (const mode of ["一般", "研究"]) {
+        await button(mode).click();
+        // 先頭の血管は選択済み。各対象で別のボタンへの切替と再選択を確かめる。
+        for (const target of ["血管", "肌", "肌", "頭皮", "頭皮", "血管"]) {
+          await open(settings);
+          await page.getByRole("heading", {level:1, name:settings}).waitFor();
+          if (mode === "研究") {
+            await page.getByRole("tab", {name:role === "admin" ? "サロン" : "自店スタッフ", exact:true}).click();
+          }
+          const pick = targets.getByRole("button", {name:target, exact:true});
+          await pick.click();
+          await heading(target === "血管" ? "検査をはじめる" : target + "の検査");
+          assert.equal(await pick.getAttribute("aria-pressed"), "true");
+          assert.equal(await button(mode).getAttribute("aria-pressed"), "true");
+          assert.equal(await menu.locator('button[aria-current="page"]').textContent(), "検査をはじめる");
+        }
+      }
+      await button("一般").click();
+      console.log("settings navigation check passed", role, "3 targets, both modes, including reselection");
+    }
   }
   await page.setViewportSize({width:820,height:1180});
   await open("顧客カルテ");

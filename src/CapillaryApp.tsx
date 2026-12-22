@@ -1751,6 +1751,10 @@ export function CapillaryApp() {
   const changeTarget = (next: AppTarget) => {
     setTarget(next);
     remember(TARGET_KEY, next);
+    // 設定画面では、選択中の対象をもう一度押しても検査に移る。
+    if (view.kind === "manage" || view.kind === "salonSettings") {
+      go({ kind: "new" });
+    }
   };
 
   // 観察の入力・編集画面は分割レイアウトで画像を大きく見せるため幅を広げる。
