@@ -16,6 +16,7 @@ import { compareSites } from "./siteCompare";
 import { gradeLabel } from "./siteReportGuide";
 import {
   CaptureControls,
+  CaptureToolbar,
   CaptureIntro,
   CaptureMediaDisplay,
   saveDeviceId,
@@ -321,6 +322,7 @@ export function SiteExamScreen({
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">{exam.title}</h1>
         <ExamSteps active={step} />
+        {step === 0 && <CaptureToolbar cap={cap} />}
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -762,7 +764,7 @@ export function SiteExamScreen({
 function ExamSteps({ active }: { active: number }) {
   const steps = ["画像", "解析", "レポート"];
   return (
-    <ol aria-label="進み具合" className="flex items-center gap-1 sm:gap-2">
+    <ol aria-label="進み具合" className={`flex items-center gap-1 sm:gap-2 ${active === 0 ? "max-sm:order-1 max-sm:mx-auto" : ""}`}>
       {steps.map((label, i) => {
         const isActive = i === active;
         const isDone = i < active;
@@ -773,12 +775,12 @@ function ExamSteps({ active }: { active: number }) {
             className="flex items-center gap-1 sm:gap-2"
           >
             <span
+              className={active === 0 ? "px-3 max-sm:px-1 lg:max-xl:px-1" : "px-3"}
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 8,
                 minHeight: 40,
-                padding: "0 12px",
                 borderRadius: 9999,
                 whiteSpace: "nowrap",
                 fontSize: 16,
@@ -789,8 +791,8 @@ function ExamSteps({ active }: { active: number }) {
             >
               <span
                 aria-hidden
+                className={active === 0 ? "flex max-sm:hidden lg:max-xl:hidden" : "flex"}
                 style={{
-                  display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   width: 26,

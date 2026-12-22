@@ -34,6 +34,7 @@ import { FittedImage, MarkedImage } from "./MarkedImage";
 import { AiTierSelector, aiButtonLabel, useAiExam } from "./ProMode";
 import {
   CaptureControls,
+  CaptureToolbar,
   CaptureIntro,
   CaptureMediaDisplay,
   useCapturePanel,
@@ -526,6 +527,7 @@ export function SimpleNewScreen({
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">
           検査をはじめる
         </h1>
+        <CaptureToolbar cap={cap} />
         <button
           type="button"
           onClick={() => go({ kind: "list" })}

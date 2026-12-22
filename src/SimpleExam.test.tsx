@@ -19,7 +19,7 @@ vi.mock("./ProMode", () => ({
 }));
 vi.mock("./DensityFieldsPanel", () => ({ DensityFieldsPanel: () => null }));
 vi.mock("./CapturePanel", () => ({
-  useCapturePanel: (props: unknown)=>props, CaptureIntro: ()=>null, CaptureMediaDisplay: ()=>null,
+  useCapturePanel: (props: unknown)=>props, CaptureIntro: ()=>null, CaptureMediaDisplay: ()=>null, CaptureToolbar: ()=>null,
   CaptureControls: ({cap}: {cap:{onChange:(imgs:CapturedImage[], idx:number)=>void}})=>{
     const photos = ["one","two","two"].map((id,i):CapturedImage=>({previewUrl:"blob:"+i,dataBase64:id,mimeType:"image/jpeg"}));
     return <><button onClick={()=>cap.onChange(photos,1)}>写真を選択</button><button onClick={()=>cap.onChange(photos,0)}>代表を変更</button></>;

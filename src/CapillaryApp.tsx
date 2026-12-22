@@ -21,6 +21,7 @@ import type { StaffRole } from "./types/models";
 import { ManageScreen, SalonSettingsScreen, setSelfUid } from "./ManageScreen";
 import {
   CaptureControls,
+  CaptureToolbar,
   CaptureIntro,
   CaptureMediaDisplay,
   useCapturePanel,
@@ -927,6 +928,7 @@ function NewScreen({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">検査をはじめる</h1>
+        <CaptureToolbar cap={cap} />
         <button
           type="button"
           onClick={() => go({ kind: "list" })}

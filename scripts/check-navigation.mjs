@@ -22,6 +22,103 @@ try {
     await menu.locator('button[aria-current="page"]').filter({hasText:name}).waitFor();
   };
   const heading = name => page.getByRole("heading", {name, level:1, exact:true}).waitFor();
+  const tools = page.getByRole("group", {name:"撮影の調整"});
+  const adjust = name => tools.getByRole("button", {name, exact:true});
+  const checkToolbar = async (target, mode) => {
+    await tools.waitFor();
+    for (const width of [320,390,820,1024,1152,1280,1366]) {
+      await page.setViewportSize({width, height:width === 820 ? 1180 : 900});
+      const layout = await tools.evaluate(el => {
+        const buttons = [...el.querySelectorAll("button")].map(b => b.getBoundingClientRect());
+        const history = el.nextElementSibling.getBoundingClientRect();
+        const panel = el.getBoundingClientRect();
+        const video = document.querySelector("video[aria-label='スコープのライブプレビュー']").getBoundingClientRect();
+        return {
+          touch: buttons.length === 5 && buttons.every(b => b.width >= 44 && b.height >= 44 && b.left >= 0 && b.right <= innerWidth + 0.5),
+          aligned: innerWidth < 1024 || (panel.height <= 48 && panel.right <= history.left &&
+            panel.top >= history.top - 1 && panel.bottom <= history.bottom + 1 && panel.bottom <= video.top),
+        };
+      });
+      assert.deepEqual(layout, {touch:true, aligned:true}, target + mode + " toolbar " + width + " " + JSON.stringify(layout));
+    }
+  };
+  // このページ内の人工映像だけで、カメラ本体の調整とソフトウェア補正の両方を確認。
+  const checkCamera = async hardware => {
+    await page.evaluate(hw => {
+      navigator.mediaDevices.enumerateDevices = async () => [];
+      navigator.mediaDevices.getUserMedia = async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 640;
+        canvas.height = 480;
+        const ctx = canvas.getContext("2d");
+        const stream = canvas.captureStream(10);
+        const track = stream.getVideoTracks()[0];
+        const timer = setInterval(() => {
+          if (track.readyState === "ended") return clearInterval(timer);
+          ctx.fillStyle = "#234567";
+          ctx.fillRect(0, 0, 640, 480);
+        }, 100);
+        track.getCapabilities = () => hw
+          ? {zoom:{min:100,max:300,step:25}, brightness:{min:-64,max:64,step:1}}
+          : {zoom:{min:1,max:1,step:0}};
+        track.getSettings = () => hw ? {width:640,height:480,zoom:100,brightness:0} : {width:640,height:480};
+        window.adjustments = [];
+        track.applyConstraints = async input => { window.adjustments.push(input.advanced[0]); };
+        return stream;
+      };
+    }, hardware);
+    assert.equal(await adjust("拡大").isDisabled(), true);
+    await button("カメラを開始").click();
+    await button("カメラを止める").waitFor();
+    assert.equal(await adjust("縮小").isDisabled(), true);
+    const value = name => tools.getByLabel(name + "の現在値").textContent();
+    const preview = page.locator("video[aria-label='スコープのライブプレビュー']");
+    await adjust("拡大").click();
+    await adjust("明るくする").click();
+    assert.equal(await value("ズーム"), hardware ? "125" : "1.5倍");
+    assert.equal(await value("明るさ"), hardware ? "13" : "110%");
+    if (hardware) {
+      assert.deepEqual(await page.evaluate(() => window.adjustments), [{zoom:125}, {brightness:13}]);
+    } else {
+      assert.equal(await preview.evaluate(v => v.style.objectFit), "fill");
+      assert.equal(await preview.evaluate(v => v.style.filter), "brightness(1.1)");
+      for (let i=0; i<3; i++) await adjust("拡大").click();
+      assert.equal(await adjust("拡大").isDisabled(), true);
+      assert.equal(await value("ズーム"), "3.0倍");
+      await adjust("縮小").click();
+      assert.equal(await page.locator("#cap-zoom").inputValue(), "2.5");
+      await page.locator("#cap-zoom").evaluate(input => {
+        input.valueAsNumber = 1.7;
+        input.dispatchEvent(new Event("input", {bubbles:true}));
+      });
+      await tools.getByText("1.7倍", {exact:true}).waitFor();
+      // 枠の中に見えている範囲が、そのまま静止画になることも確認する。
+      const expected = await preview.evaluate(v => {
+        const box = v.parentElement;
+        return [Math.round(v.videoWidth * Math.min(1, box.clientWidth / parseFloat(v.style.width))),
+          Math.round(v.videoHeight * Math.min(1, box.clientHeight / parseFloat(v.style.height)))];
+      });
+      await button("撮影する（あと5枚）").click();
+      const photo = page.getByAltText("観察画像 1", {exact:true});
+      await photo.waitFor();
+      const actual = await photo.evaluate(async img => {
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      });
+      assert.deepEqual(actual, expected);
+      assert.ok(actual[0] < 640 || actual[1] < 480);
+      console.log("toolbar capture passed", actual);
+    }
+    await adjust("ズームを戻す").click();
+    assert.equal(await value("ズーム"), hardware ? "100" : "1.0倍");
+    assert.equal(await value("明るさ"), hardware ? "13" : "110%");
+    assert.equal(await preview.evaluate(v => v.style.objectFit), "");
+    await adjust("暗くする").click();
+    assert.equal(await value("明るさ"), hardware ? "0" : "100%");
+    await button("カメラを止める").click();
+    assert.equal(await adjust("拡大").isDisabled(), true);
+    console.log("camera toolbar passed", hardware ? "hardware steps" : "digital zoom, limits, sync, brightness");
+  };
   for (const role of ["manager","admin","staff"]) {
     await page.goto(origin + "/preview.html?role=" + role);
     await heading("検査履歴");
@@ -51,6 +148,7 @@ try {
       const targets = page.getByRole("group", {name:"観察の対象"});
       await page.setViewportSize(role === "admin" ? {width:1366,height:900} : {width:820,height:1180});
       for (const mode of ["一般", "研究"]) {
+        const checked = new Set();
         await button(mode).click();
         // 先頭の血管は選択済み。各対象で別のボタンへの切替と再選択を確かめる。
         for (const target of ["血管", "肌", "肌", "頭皮", "頭皮", "血管"]) {
@@ -62,6 +160,11 @@ try {
           const pick = targets.getByRole("button", {name:target, exact:true});
           await pick.click();
           await heading(target === "血管" ? "検査をはじめる" : target + "の検査");
+          await tools.waitFor();
+          if (role === "admin" && !checked.has(target)) {
+            await checkToolbar(target, mode);
+            checked.add(target);
+          }
           assert.equal(await pick.getAttribute("aria-pressed"), "true");
           assert.equal(await button(mode).getAttribute("aria-pressed"), "true");
           assert.equal(await menu.locator('button[aria-current="page"]').textContent(), "検査をはじめる");
@@ -82,6 +185,9 @@ try {
   await heading("顧客カルテ");
   await open("検査をはじめる");
   await heading("検査をはじめる");
+  await page.setViewportSize({width:1366, height:900});
+  await checkCamera(false);
+  await checkCamera(true);
   await button("検査履歴に戻る").click();
   await heading("検査履歴");
   await page.locator("main").getByRole("button",{name:"検査をはじめる",exact:true}).click();
