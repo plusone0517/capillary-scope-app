@@ -69,6 +69,7 @@ it.each(["サロン","クレジット"])("admin confirms the amount and the spec
   const grant = vi.spyOn(api,"grantSalonCredit").mockResolvedValue({balance:1120,duplicate:false});
   mount("admin");
   fireEvent.click(screen.getByRole("tab",{name:tab}));
+  if (tab === "サロン") fireEvent.click(screen.getByRole("button",{name:"登録済みサロン"}));
   const buttons=await screen.findAllByRole("button",{name:"クレジットを付与"});
   fireEvent.click(buttons[0]);
   const check=screen.getByText("付与内容を確認");
@@ -97,6 +98,7 @@ async function accountForm(rowIndex: number) {
   vi.spyOn(api,"listCreditAccounts").mockResolvedValue({accounts:[]});
   const ctx = mount("admin");
   fireEvent.click(screen.getByRole("tab",{name:"サロン"}));
+  fireEvent.click(screen.getByRole("button",{name:"登録済みサロン"}));
   const rows = await screen.findAllByTestId("salon-row");
   fireEvent.click(within(rows[rowIndex]!).getByRole("button",{name:"アカウント発行"}));
   // jsdomのバージョンによってはshowModalが無く、dialogは非表示のまま。
@@ -132,9 +134,11 @@ it("サロン一覧から選んだ店舗の責任者を確認後に一度だけ�
   await form.findByText("パスワード設定メールを送りました。");
   expect(create).toHaveBeenCalledTimes(1);
   expect(create).toHaveBeenCalledWith({displayName:"テスト担当",email:"salon@example.invalid",active:true,role:"manager",salonId:"B"});
-  expect(staff.mock.calls.length).toBeGreaterThan(1);
   fireEvent.click(form.getByText("閉じる"));
   expect(screen.queryByText("アカウント発行完了")).toBeNull();
+  staff.mockResolvedValue({staff:[{uid:"new",displayName:"テスト担当",email:"salon@example.invalid",role:"manager",salonId:"B",active:true}]});
+  fireEvent.click(screen.getByRole("tab",{name:"スタッフ"}));
+  expect((await screen.findByTestId("staff-row")).textContent).toContain("テスト担当");
 });
 
 it("スタッフを選んで発行し、送信だけ失敗した場合は同じアドレスへメールだけを再送する",async()=>{
@@ -195,4 +199,94 @@ it("登録済みのメールはエラーを示し再送しない", async()=>{
   await form.findByText(/すでにスタッフとして登録されています/);
   expect(form.queryByText("アカウント発行完了")).toBeNull();
   expect(mail).not.toHaveBeenCalled();
+});
+
+function openSalonTab() {
+  fireEvent.click(screen.getByRole("tab", {name:"サロン"}));
+}
+function expectOnlyRegistration() {
+  expect(screen.getByRole("button", {name:"新規登録"}).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByLabelText("新しいサロンの名前")).toBeTruthy();
+  expect(screen.queryByTestId("salon-row")).toBeNull();
+  expect(screen.queryByTestId("unassigned-count")).toBeNull();
+  expect(screen.queryByLabelText("入れるサロン")).toBeNull();
+  expect(document.body.textContent).not.toMatch(/店舗A|別の店舗|通常残高|サロンに入っていない記録|クレジットを付与/);
+}
+it("新規登録を開くと店舗・スタッフ・残高・未所属の一覧を取得しない", () => {
+  const balances = vi.spyOn(api,"listCreditAccounts");
+  const records = vi.spyOn(api,"countUnassigned");
+  const {salons, staff} = mount("admin");
+  openSalonTab();
+  expectOnlyRegistration();
+  for (const query of [salons, staff, balances, records]) expect(query).not.toHaveBeenCalled();
+});
+
+it("登録済みの一覧や未所属の選択肢を見たあとも新規登録に店舗情報が残らない", async () => {
+  const balances = vi.spyOn(api,"listCreditAccounts").mockResolvedValue({accounts:[{salonId:"A",balance:1000}]});
+  const records = vi.spyOn(api,"countUnassigned").mockResolvedValue({customers:2,records:10});
+  mount("admin");
+  openSalonTab();
+  fireEvent.click(screen.getByRole("button",{name:"登録済みサロン"}));
+  expect(await screen.findAllByTestId("salon-row")).toHaveLength(2);
+  await screen.findByText(/通常残高.*1,000円/);
+  expect(balances).toHaveBeenCalled();
+  expect(records).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("新しいサロンの名前")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"新規登録"}));
+  expectOnlyRegistration();
+  fireEvent.click(screen.getByRole("button",{name:"未所属の記録"}));
+  await screen.findByTestId("unassigned-count");
+  expect(screen.getByRole("option",{name:"店舗A"})).toBeTruthy();
+  expect(screen.queryByTestId("salon-row")).toBeNull();
+  expect(screen.queryByLabelText("新しいサロンの名前")).toBeNull();
+  fireEvent.click(screen.getByRole("tab",{name:"お客様台帳"}));
+  openSalonTab();
+  expectOnlyRegistration();
+});
+
+it("新規登録から他店を出さずに今作った店舗だけにアカウントを発行する", async () => {
+  const create = vi.spyOn(api,"saveSalon").mockResolvedValue({id:"new-id"});
+  const issue = vi.spyOn(api,"saveStaff").mockResolvedValue({uid:"new-user",created:true,mailSent:true});
+  const {salons,container} = mount("admin");
+  openSalonTab();
+  const input = screen.getByLabelText("新しいサロンの名前");
+  const submit = screen.getByRole("button",{name:"サロンを登録する"}) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(input,{target:{value:"  新しいお店  "}});
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByText("サロンを登録しました。");
+  expectOnlyRegistration();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(create).toHaveBeenCalledWith({name:"新しいお店"});
+  expect(salons).not.toHaveBeenCalled();
+  expect(issue).not.toHaveBeenCalled();
+  salons.mockResolvedValue({salons:[{id:"A",name:"店舗A",active:true},{id:"new-id",name:"新しいお店",active:true}]});
+  fireEvent.click(screen.getByRole("button",{name:"続けてアカウントを発行"}));
+  const form = within(container.querySelector("dialog")!);
+  expect(form.getByText("新しいお店")).toBeTruthy();
+  fireEvent.change(form.getByLabelText("お名前"),{target:{value:"新店担当"}});
+  fireEvent.change(form.getByLabelText("ログイン用メールアドレス"),{target:{value:"welcome@example.invalid"}});
+  fireEvent.click(form.getByText("発行内容を確認"));
+  fireEvent.click(form.getByText("発行して設定メールを送る"));
+  await form.findByText("アカウント発行完了");
+  expect(issue).toHaveBeenCalledWith(expect.objectContaining({salonId:"new-id",role:"manager"}));
+  fireEvent.click(form.getByText("閉じる"));
+  expectOnlyRegistration();
+  fireEvent.change(input,{target:{value:"次の店"}});
+  expect(screen.queryByText("続けてアカウントを発行")).toBeNull();
+  expect(screen.queryByText("新しいお店")).toBeNull();
+});
+
+it("登録エラーでも入力内容を残し、別店舗や発行ボタンを出さない", async () => {
+  vi.spyOn(api,"saveSalon").mockRejectedValue(new Error("登録できませんでした。"));
+  mount("admin");
+  openSalonTab();
+  const input = screen.getByLabelText("新しいサロンの名前") as HTMLInputElement;
+  fireEvent.change(input,{target:{value:"テスト店"}});
+  fireEvent.click(screen.getByRole("button",{name:"サロンを登録する"}));
+  expect((await screen.findByRole("alert")).textContent).toContain("登録できませんでした。");
+  expect(input.value).toBe("テスト店");
+  expectOnlyRegistration();
+  expect(screen.queryByText("続けてアカウントを発行")).toBeNull();
 });
