@@ -24,6 +24,26 @@ export type AnalyzedImageInput = {
   mimeType: "image/jpeg" | "image/png";
 };
 
+/** 代表写真を先頭にする。動画の切り出しと同一の静止画は二重に数えない。 */
+export function analysisTargets(
+  images: AnalyzedImageInput[], primaryIndex: number, frames: AnalyzedImageInput[],
+): AnalyzedImageInput[] {
+  const photos = images.slice();
+  if (photos[primaryIndex]) photos.unshift(...photos.splice(primaryIndex, 1));
+  const result: AnalyzedImageInput[] = [];
+  const seen = new Set<string>();
+  const take = (item?: AnalyzedImageInput) => {
+    if (!item || seen.has(item.dataBase64) || result.length >= 5) return;
+    result.push(item);
+    seen.add(item.dataBase64);
+  };
+  for (let i = 0; i < Math.max(photos.length, frames.length) && result.length < 5; i++) {
+    take(photos[i]);
+    take(frames[i]);
+  }
+  return result;
+}
+
 /** 集約後の候補1件。 */
 export type AggregatedCandidate = {
   /** 28種の正規コード。 */
@@ -53,7 +73,7 @@ export const MAX_DRAFT_PATTERNS = 4;
 
 /**
  * 画像ごとの候補一覧を集約する。
- * perImage は解析した順（動画フレーム→静止画の順）で渡すこと。
+ * perImage は解析した順（代表画像を優先）で渡すこと。
  */
 export function aggregateCandidates(
   perImage: { previewUrl: string; candidates: AiPatternCandidate[] }[],

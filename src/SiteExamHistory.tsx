@@ -7,7 +7,7 @@ import { useAccessLog } from "./useAccessLog";
 import { ReportDeliveryBox } from "./ReportDelivery";
 import { api, describeFirebaseError, type SiteExamRecord } from "./api";
 import { scalpItems, skinItems } from "./examItems";
-import { formatDateTime, useQrDataUrl } from "./ReportView";
+import { formatDateTime, useReportQr } from "./ReportView";
 import { scalpSites } from "./scalpSites";
 import { ReportStep } from "./SiteReport";
 import { skinSites } from "./skinSites";
@@ -65,47 +65,29 @@ export function SiteExamHistory({ customerId, subjectName }: { customerId: strin
           </li>
         ))}
       </ul>
-      {open && (
-        <ReportDeliveryBox customerId={customerId} reportKind={open.target} reportId={open.id} observedAt={open.observedAt} />
-      )}
-      {open && <OpenSiteExam key={open.id} exam={open} previous={previous} subjectName={subjectName} />}
+      {open && <OpenSiteExam customerId={customerId} key={open.id} exam={open} previous={previous} subjectName={subjectName} />}
     </section>
   );
 }
 
 /** お客様の画面で開いた回。QRコードを出すと、印刷にも載る。 */
-function OpenSiteExam({ exam, previous, subjectName }: { exam: SiteExamRecord; previous: SiteExamRecord | null; subjectName: string }) {
+function OpenSiteExam({ exam, previous, subjectName, customerId }: { customerId: string; exam: SiteExamRecord; previous: SiteExamRecord | null; subjectName: string }) {
   const [token, setToken] = useState<string | null>(() => api.cachedReportQr(exam.id));
   const issue = useMutation({
     mutationFn: () => api.issueReportQr({ reportId: exam.id }),
     onSuccess: (r) => setToken(r.token),
   });
-  const qrDataUrl = useQrDataUrl(exam.id, token);
+  const qr = {
+    ...useReportQr(exam.id, token),
+    draft: false,
+    busy: issue.isPending,
+    issue: () => issue.mutate(),
+    error: issue.error ? describeFirebaseError(issue.error) : null,
+  };
   return (
     <>
-      <SiteExamReport
-        exam={exam}
-        previous={previous}
-        subjectName={subjectName}
-        qrDataUrl={qrDataUrl}
-        actions={
-          !token && (
-            <button
-              type="button"
-              disabled={issue.isPending}
-              onClick={() => issue.mutate()}
-              className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base font-medium text-[var(--text)] disabled:opacity-40"
-            >
-              {issue.isPending ? "作成しています…" : "QRコードを付ける"}
-            </button>
-          )
-        }
-      />
-      {issue.error && (
-        <p role="alert" className="no-print text-lg font-medium text-[var(--alert)]">
-          {describeFirebaseError(issue.error)}
-        </p>
-      )}
+      <ReportDeliveryBox customerId={customerId} reportKind={exam.target} reportId={exam.id} observedAt={exam.observedAt} qr={qr} />
+      <SiteExamReport exam={exam} previous={previous} subjectName={subjectName} qrDataUrl={qr.dataUrl} />
     </>
   );
 }

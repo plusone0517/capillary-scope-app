@@ -2384,6 +2384,7 @@ export const api = {
    * claimError に理由を入れて返す（レポート画面は開ける）。
    */
   async finalizeObservation(args: { id: string }): Promise<{
+    reportId: string;
     receiveToken: string | null;
     claimError: string | null;
   }> {
@@ -2411,28 +2412,10 @@ export const api = {
     await writeAudit("report.finalize", "report", reportInfo.id, { patientId: data.patientId ?? null });
 
     try {
-      const issue = httpsCallable<
-        { reportId: string },
-        { claimId: string; token: string; expiresAt: string }
-      >(functions, "issueClaimToken");
-      const res = await issue({ reportId: reportInfo.id });
-      try {
-        window.sessionStorage.setItem(
-          CLAIM_TOKEN_KEY(reportInfo.id),
-          res.data.token,
-        );
-      } catch {
-        // 保存できなくても、この画面の表示には戻り値のトークンを使う。
-      }
-      return { receiveToken: res.data.token, claimError: null };
+      const { token } = await api.issueReportQr({ reportId: reportInfo.id });
+      return { reportId: reportInfo.id, receiveToken: token, claimError: null };
     } catch (e) {
-      return {
-        receiveToken: cachedClaimToken(reportInfo.id),
-        claimError:
-          e instanceof Error
-            ? e.message
-            : "受け取りQRの発行に失敗しました",
-      };
+      return { reportId: reportInfo.id, receiveToken: null, claimError: describeFirebaseError(e) };
     }
   },
 

@@ -1051,7 +1051,7 @@ export const api: typeof RealApi = {
     o.reportId = `rep-${o.id}`;
     o.finalizedAt = new Date().toISOString();
     o.receiveToken = "preview-token-for-ui-check";
-    return { receiveToken: o.receiveToken, claimError: null };
+    return { reportId: o.reportId, receiveToken: o.receiveToken, claimError: null };
   },
   async deleteObservation(args) {
     const i = store.findIndex((o) => o.id === args.id);

@@ -122,28 +122,38 @@ export function activeFlags(obs: Observation): ClinicalFlagKey[] {
   return flags;
 }
 
-export function useQrDataUrl(id: string, token: string | null): string | null {
-  const [dataUrl, setDataUrl] = useState<string | null>(null);
+export function useReportQr(id: string, token: string | null) {
+  const payload = id && token ? sharedReportUrl(window.location.origin, id, token) : "";
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ payload: string; url: string | null } | null>(null);
   useEffect(() => {
-    if (!token) {
-      setDataUrl(null);
+    if (!payload) {
+      setResult(null);
       return;
     }
     let cancelled = false;
-    // スマホのカメラで読むと、そのままレポートが開くアドレス（2026-12-12。その前は文字の並びで、読んでも開けなかった）。
-    const payload = sharedReportUrl(window.location.origin, id, token);
-    QRCode.toDataURL(payload, { width: 480, margin: 2, errorCorrectionLevel: "M" })
-      .then((url) => {
-        if (!cancelled) setDataUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setDataUrl(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, token]);
-  return dataUrl;
+    // 端末内で作成。余白を4セル確保し、画面でも印刷でも拡大できる形にする。
+    void Promise.resolve().then(() => QRCode.toString(payload, {
+      type: "svg", width: 480, margin: 4, errorCorrectionLevel: "M",
+    })).then(svg => {
+      if (!cancelled) setResult({ payload, url: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg) });
+    }).catch(() => {
+      if (!cancelled) setResult({ payload, url: null });
+    });
+    return () => { cancelled = true; };
+  }, [payload, attempt]);
+  // 別のレポートへ移った直後にも、古いQRは一瞬も出さない。
+  const current = result?.payload === payload ? result : null;
+  return {
+    dataUrl: current?.url ?? null,
+    failed: current?.url === null,
+    rendering: !!payload && !current,
+    retry: () => { setResult(null); setAttempt(n => n + 1); },
+  };
+}
+
+export function useQrDataUrl(id: string, token: string | null) {
+  return useReportQr(id, token).dataUrl;
 }
 
 export function ReportBody({
@@ -764,7 +774,7 @@ export function ReceiveQr({
           src={qrDataUrl}
           alt="レポートのQRコード"
           data-testid="report-qr"
-          className="h-40 w-40 rounded border border-[var(--border)] bg-white p-1"
+          className="h-auto w-56 max-w-full rounded border border-[var(--border)] bg-white p-1"
         />
       ) : (
         <p className="text-lg text-[var(--dim)]">QRコードを作成しています…</p>
@@ -773,6 +783,7 @@ export function ReceiveQr({
         <h2 className="text-lg font-bold text-[var(--heading)]">レポートのQRコード</h2>
         <button
           type="button"
+          disabled={!qrDataUrl}
           onClick={() => printReport("large")}
           className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base font-medium text-[var(--text)]"
         >

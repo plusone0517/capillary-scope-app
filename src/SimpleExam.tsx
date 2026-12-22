@@ -5,10 +5,7 @@
 // 流れ／色の印象、臨床フラグの手入力、まとめ欄といった細かい入力は
 // 研究用モード（従来のフォーム）でのみ扱う。
 //
-// AI解析は主役として大きく置く：動画があれば等間隔に最大4フレームを
-// 切り出し、静止画も加えて（合計最大5枚）1枚ずつ解析し、結果を集約する
-// （src/aiAnalysis.ts）。集約結果は所見のパターン選択の下書きとして入り、
-// スタッフは外す／足すことができるが、基本はAIの結果で進む。
+// 選んだ代表画像を先頭に、静止画と動画の異なる画像を最大5枚解析する。
 
 import { WordingCheck } from "./WordingCheck";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
@@ -51,6 +48,7 @@ import {
 } from "./camera";
 import {
   aggregateCandidates,
+  analysisTargets,
   selectDraftCodes,
   type AggregatedCandidate,
   type AnalyzedImageInput,
@@ -68,8 +66,6 @@ const confidenceLabels: Record<AiPatternCandidate["confidence"], string> = {
   low: "低",
 };
 
-/** AI解析で対象にする画像の総数の上限（動画フレーム最大4＋静止画）。 */
-const MAX_ANALYZE_IMAGES = 5;
 /** 動画から切り出すフレーム数の上限。 */
 const MAX_VIDEO_FRAMES = 4;
 
@@ -149,6 +145,7 @@ export function SimpleNewScreen({
   const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(
     null,
   );
+  const [imageNotes, setImageNotes] = useState<string[]>([]);
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [aggregated, setAggregated] = useState<AggregatedCandidate[]>([]);
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
@@ -195,36 +192,29 @@ export function SimpleNewScreen({
     if (!canUseAi(consent)) return;
     if (aiPhase === "working") return;
     setError(null);
+    setAiPhase("working");
+    setImageNotes([]);
     setAiNote(null);
     setAiCompare(null);
     setCompareUrl(null);
     setCompareError(null);
 
-    // 解析対象の組み立て：動画フレーム（最大4枚）を先に、静止画を続けて、
-    // 合計最大5枚まで。
-    const targets: AnalyzedImageInput[] = [];
+    const frames: AnalyzedImageInput[] = [];
     if (video) {
       try {
         // 動画の中で鮮明な場面を選んで解析する（選べないときは等間隔に切り出す）。
-        const frames = await captureSharpestFramesFromVideoUrl(
+        const extracted = await captureSharpestFramesFromVideoUrl(
           video.previewUrl,
           MAX_VIDEO_FRAMES,
         )
           .then((r) => r.frames.map((f) => f.image))
           .catch(() => captureFramesFromVideoUrl(video.previewUrl, MAX_VIDEO_FRAMES));
-        targets.push(...frames);
+        frames.push(...extracted);
       } catch {
         // フレーム切り出しに失敗したら、静止画だけで続ける。
       }
     }
-    for (const img of images) {
-      if (targets.length >= MAX_ANALYZE_IMAGES) break;
-      targets.push({
-        previewUrl: img.previewUrl,
-        dataBase64: img.dataBase64,
-        mimeType: img.mimeType,
-      });
-    }
+    const targets = analysisTargets(images, primaryIndex, frames);
     if (targets.length === 0) {
       setAiPhase("error");
       setAiNote(
@@ -243,7 +233,7 @@ export function SimpleNewScreen({
       return;
     }
 
-    setAiPhase("working");
+    const readings: string[] = [];
     setAiProgress({ done: 0, total: targets.length });
     const perImage: { previewUrl: string; candidates: AiPatternCandidate[] }[] =
       [];
@@ -253,6 +243,9 @@ export function SimpleNewScreen({
     let meta: AiAnalysisMeta | null = null;
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i];
+      const photoIndex = images.findIndex(img => img.previewUrl === target.previewUrl);
+      const label = photoIndex < 0 ? "動画の場面 " + (frames.indexOf(target) + 1)
+        : (photoIndex === primaryIndex ? "代表写真 " : "写真 ") + (photoIndex + 1);
       try {
         const res = await api.analyzeImagePatterns({
           image: { dataBase64: target.dataBase64, mimeType: target.mimeType },
@@ -265,6 +258,9 @@ export function SimpleNewScreen({
           return;
         }
         if (!meta && (res.promptVersion || res.model)) meta = { promptVersion: res.promptVersion, model: res.model };
+        const qualityLabel = res.quality === "poor" ? "不鮮明のため除外"
+          : res.quality === "partial" ? "一部のみ読み取り" : "解析済み";
+        readings.push([label + "（" + qualityLabel + "）", res.qualityNote, ...(res.quality === "poor" ? [] : res.observations ?? [])].filter(Boolean).join(" "));
         if (res.quality === "poor") {
           unclear += 1;
           continue;
@@ -276,9 +272,12 @@ export function SimpleNewScreen({
         });
       } catch {
         failures += 1;
+        readings.push(label + "（解析に失敗）");
+      } finally {
+        setAiProgress({ done: i + 1, total: targets.length });
       }
-      setAiProgress({ done: i + 1, total: targets.length });
     }
+    setImageNotes(readings);
     setAiProgress(null);
     // 高機能：前回の代表画像と、今回の代表画像を見比べる（前回の記録があるときだけ）。
     const current = images[primaryIndex];
@@ -554,7 +553,7 @@ export function SimpleNewScreen({
             <button
               type="button"
               disabled={
-                aiPhase === "working" || (images.length === 0 && !video) || !canUseAi(consent) || !aiExam.available
+                aiPhase === "working" || writing || create.isPending || (images.length === 0 && !video) || !canUseAi(consent) || !aiExam.available
               }
               onClick={() => void handleAnalyze()}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white shadow-[var(--shadow-card)] disabled:opacity-40"
@@ -585,6 +584,14 @@ export function SimpleNewScreen({
             {aiPhase === "done" && aiNote && (
               <p className="text-base text-[var(--dim)]">{aiNote}</p>
             )}
+            {imageNotes.length > 0 && (
+              <details className="text-base text-[var(--text)]" open={imageNotes.some(line => !line.includes("（解析済み）"))}>
+                <summary className="cursor-pointer font-bold">画像ごとの読み取り結果（{imageNotes.length}枚）</summary>
+                <ul className="mt-2 space-y-2">
+                  {imageNotes.map((line, i) => <li key={i}>{line}</li>)}
+                </ul>
+              </details>
+            )}
             {aiPhase === "done" && aggregated.length === 0 && (
               <p className="text-lg text-[var(--text)]">
                 AIは形を判定できませんでした。下の「28種から選ぶ」で選んでください。
@@ -594,7 +601,7 @@ export function SimpleNewScreen({
             {aiPhase === "done" && aggregated.length > 0 && (
               <div className="flex flex-col gap-4">
                 <p className="text-base text-[var(--text)]">
-                  AIの判定です。違うところだけ直してください。
+                  AIが挙げた候補です。画像と照らし合わせて、残す形を選んでください。
                 </p>
                 {representativeUrl && (
                   <AnnotatedImage
@@ -778,7 +785,7 @@ export function SimpleNewScreen({
             <button
               type="button"
               data-testid="draft-run"
-              disabled={!canUseAi(consent) || !aiExam.available || writing || selectedPatterns.length === 0}
+              disabled={!canUseAi(consent) || !aiExam.available || writing || aiPhase === "working" || selectedPatterns.length === 0}
               onClick={() => void writeReport()}
               className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
             >
@@ -833,7 +840,7 @@ export function SimpleNewScreen({
           <div className="sticky bottom-0 z-20 order-7 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
             <button
               type="button"
-              disabled={create.isPending}
+              disabled={create.isPending || aiPhase === "working" || writing}
               onClick={handleSave}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >

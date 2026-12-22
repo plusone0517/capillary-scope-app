@@ -13,7 +13,7 @@ import {
   type ReportDelivery,
   type ReportKind,
 } from "./customer";
-import { formatDate, formatDateTime } from "./ReportView";
+import { formatDate, formatDateTime, ReceiveQr, type useReportQr } from "./ReportView";
 
 const card =
   "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]";
@@ -60,12 +60,37 @@ function DeliveryLine({ d, onRemove, busy }: { d: ReportDelivery; onRemove: () =
 }
 
 /** レポートの画面に置く「お渡しの記録」。保存済みのレポートで、お客様が分かっているときだけ出す。 */
+type DeliveryQr = ReturnType<typeof useReportQr> & {
+  draft: boolean;
+  busy: boolean;
+  issue: () => void;
+  error?: string | null;
+};
+
+export function DeliveryQrPanel({ qr }: { qr: DeliveryQr }) {
+  if (qr.dataUrl) return <ReceiveQr qrDataUrl={qr.dataUrl} />;
+  if (qr.busy || qr.rendering) return <p role="status">QRコードを作成しています…</p>;
+  return (
+    <div className="no-print flex flex-wrap items-center gap-2">
+      {(qr.error || qr.failed) && <p role="alert" className="text-[var(--alert)]">
+        {qr.failed ? "QRコードを表示できませんでした。" : qr.error}
+      </p>}
+      <button type="button" className={primary} onClick={qr.failed ? qr.retry : qr.issue}>
+        {qr.failed ? "表示を再試行する" : qr.draft ? "レポートを確定してQRを表示" : "QRコードを発行する"}
+      </button>
+      {!qr.failed && !qr.draft && <p className="text-base text-[var(--dim)]">発行すると以前の未使用のQRは無効になります。</p>}
+    </div>
+  );
+}
+
 export function ReportDeliveryBox({
   customerId,
   reportKind,
   reportId,
   observedAt,
+  qr,
 }: {
+  qr: DeliveryQr;
   customerId: string;
   reportKind: ReportKind;
   reportId: string;
@@ -99,6 +124,7 @@ export function ReportDeliveryBox({
     return () => window.removeEventListener("afterprint", after);
   }, []);
 
+  const canRecord = !add.isPending && (method !== "qr" || !!qr.dataUrl);
   const mine = (customer.data?.customer?.deliveries ?? []).filter((d) => d.reportId === reportId);
 
   return (
@@ -115,12 +141,13 @@ export function ReportDeliveryBox({
         )}
       </div>
 
+      {!open && !qr.draft && <DeliveryQrPanel qr={qr} />}
       {open && (
         <form
           className="flex flex-col gap-3 rounded-[var(--radius)] bg-[var(--paper)] p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            add.mutate();
+            if (canRecord) add.mutate();
           }}
         >
           {printed && (
@@ -144,6 +171,12 @@ export function ReportDeliveryBox({
               </button>
             ))}
           </fieldset>
+          {method === "qr" && (
+            <div className="flex flex-col gap-2">
+              <DeliveryQrPanel qr={qr} />
+              {qr.dataUrl && <p>お客様のスマートフォンでレポートが開いたら、下のボタンで記録してください。</p>}
+            </div>
+          )}
           <label className="flex flex-col gap-1 text-base text-[var(--dim)]">
             メモ（任意）
             <input
@@ -156,8 +189,8 @@ export function ReportDeliveryBox({
             />
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" className={primary} disabled={add.isPending}>
-              {add.isPending ? "記録しています…" : "この内容で記録する"}
+            <button type="submit" className={primary} disabled={!canRecord}>
+              {add.isPending ? "記録しています…" : method === "qr" ? "QRでのお渡しを記録する" : "この内容で記録する"}
             </button>
             <button
               type="button"
