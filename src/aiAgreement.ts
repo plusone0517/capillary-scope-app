@@ -10,6 +10,7 @@ import type { PatternReview } from "./patternReview";
 export const LEGACY_VERSION = "前の版";
 
 export type CapillaryAgreement = {
+  model: string;
   version: string;
   /** AIを使って保存した記録の数。 */
   records: number;
@@ -36,15 +37,19 @@ const byVersion = (a: string, b: string) =>
   a === LEGACY_VERSION ? 1 : b === LEGACY_VERSION ? -1 : b.localeCompare(a);
 
 export function capillaryAgreement(reviews: PatternReview[]): CapillaryAgreement[] {
-  const groups = new Map<string, PatternReview[]>();
+  const groups = new Map<string, { version: string; model: string; rs: PatternReview[] }>();
   for (const r of reviews) {
     if (!r?.aiApplied) continue;
-    const v = r.promptVersion || LEGACY_VERSION;
-    groups.set(v, [...(groups.get(v) ?? []), r]);
+    const version = typeof r.promptVersion === "string" && r.promptVersion || LEGACY_VERSION;
+    const model = typeof r.model === "string" && r.model.trim() || "モデル記録なし";
+    const key = JSON.stringify([version, model]);
+    const group = groups.get(key) ?? { version, model, rs: [] as PatternReview[] };
+    group.rs.push(r);
+    groups.set(key, group);
   }
-  return [...groups.entries()]
-    .sort(([a], [b]) => byVersion(a, b))
-    .map(([version, rs]) => {
+  return [...groups.values()]
+    .sort((a, b) => a.version === b.version ? a.model.localeCompare(b.model) : byVersion(a.version, b.version))
+    .map(({ version, model, rs }) => {
       let ai = 0;
       let kept = 0;
       let added = 0;
@@ -61,6 +66,7 @@ export function capillaryAgreement(reviews: PatternReview[]): CapillaryAgreement
       }
       return {
         version,
+        model,
         records: rs.length,
         keptRate: ai > 0 ? kept / ai : null,
         coveredRate: kept + added > 0 ? kept / (kept + added) : null,

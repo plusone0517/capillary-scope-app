@@ -145,7 +145,10 @@ export function SimpleNewScreen({
   const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(
     null,
   );
-  const [imageNotes, setImageNotes] = useState<string[]>([]);
+  const [imageNotes, setImageNotes] = useState<{text: string; warning: boolean}[]>([]);
+  const [analyzedSource, setAnalyzedSource] = useState<string | null>(null);
+  const source = JSON.stringify([primaryIndex, images.map(img => img.previewUrl), video?.previewUrl]);
+  const changedSinceAnalysis = analyzedSource !== null && analyzedSource !== source;
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [aggregated, setAggregated] = useState<AggregatedCandidate[]>([]);
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
@@ -194,6 +197,7 @@ export function SimpleNewScreen({
     setError(null);
     setAiPhase("working");
     setImageNotes([]);
+    setAiProgress(null);
     setAiNote(null);
     setAiCompare(null);
     setCompareUrl(null);
@@ -233,7 +237,7 @@ export function SimpleNewScreen({
       return;
     }
 
-    const readings: string[] = [];
+    const readings: typeof imageNotes = [];
     setAiProgress({ done: 0, total: targets.length });
     const perImage: { previewUrl: string; candidates: AiPatternCandidate[] }[] =
       [];
@@ -260,7 +264,10 @@ export function SimpleNewScreen({
         if (!meta && (res.promptVersion || res.model)) meta = { promptVersion: res.promptVersion, model: res.model };
         const qualityLabel = res.quality === "poor" ? "不鮮明のため除外"
           : res.quality === "partial" ? "一部のみ読み取り" : "解析済み";
-        readings.push([label + "（" + qualityLabel + "）", res.qualityNote, ...(res.quality === "poor" ? [] : res.observations ?? [])].filter(Boolean).join(" "));
+        readings.push({
+          text: [label + "（" + qualityLabel + "）", res.qualityNote, ...(res.quality === "poor" ? [] : res.observations ?? [])].filter(Boolean).join(" "),
+          warning: res.quality === "poor" || res.quality === "partial",
+        });
         if (res.quality === "poor") {
           unclear += 1;
           continue;
@@ -272,7 +279,7 @@ export function SimpleNewScreen({
         });
       } catch {
         failures += 1;
-        readings.push(label + "（解析に失敗）");
+        readings.push({text: label + "（解析に失敗）", warning: true});
       } finally {
         setAiProgress({ done: i + 1, total: targets.length });
       }
@@ -322,6 +329,7 @@ export function SimpleNewScreen({
     }
 
     const result = aggregateCandidates(perImage);
+    setAnalyzedSource(source);
     setAggregated(result);
     // 集約結果の上位を、AIの判定として初めの選択に入れる。スタッフは違うところだけ直す。
     const aiCodes = selectDraftCodes(result);
@@ -422,7 +430,7 @@ export function SimpleNewScreen({
         imageCounts: images.map((img) => fieldCounts[img.previewUrl] ?? null),
         ...flagsFromPatterns(selectedPatterns),
         patterns: selectedPatterns,
-        patternReview: aiPatterns ? patternReviewOf(aiPatterns, selectedPatterns, aiMeta) : undefined,
+        patternReview: aiPatterns && !changedSinceAnalysis ? patternReviewOf(aiPatterns, selectedPatterns, aiMeta) : undefined,
         aiCompare: aiCompare && compareUrl === images[primaryIndex]?.previewUrl ? aiCompare : undefined,
         summaryNote: summaryText.trim() || undefined,
         adviceMemo: adviceText.trim() || undefined,
@@ -584,11 +592,16 @@ export function SimpleNewScreen({
             {aiPhase === "done" && aiNote && (
               <p className="text-base text-[var(--dim)]">{aiNote}</p>
             )}
+            {changedSinceAnalysis && aiPhase !== "working" && (
+              <p role="alert" className="text-base font-bold text-[var(--alert)]">
+                画像または代表写真が変わりました。前の画像の所見が残っているので、再解析するか選択内容を確認してください。
+              </p>
+            )}
             {imageNotes.length > 0 && (
-              <details className="text-base text-[var(--text)]" open={imageNotes.some(line => !line.includes("（解析済み）"))}>
+              <details className="text-base text-[var(--text)]" open={imageNotes.some(line => line.warning)}>
                 <summary className="cursor-pointer font-bold">画像ごとの読み取り結果（{imageNotes.length}枚）</summary>
                 <ul className="mt-2 space-y-2">
-                  {imageNotes.map((line, i) => <li key={i}>{line}</li>)}
+                  {imageNotes.map((line, i) => <li key={i}>{line.text}</li>)}
                 </ul>
               </details>
             )}
@@ -854,7 +867,7 @@ export function SimpleNewScreen({
             className="order-3 lg:h-full"
             afterImages={<VideoStillNote still={still} className="lg:shrink-0" />}
             stageNode={
-              aiPhase === "done" && representativeUrl && annotationItems.length > 0 ? (
+              aiPhase === "done" && !changedSinceAnalysis && representativeUrl && annotationItems.length > 0 ? (
                 <FittedImage>
                   {(maxHeight) => (
                     <MarkedImage
