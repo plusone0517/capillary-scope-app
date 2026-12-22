@@ -157,7 +157,11 @@ export type ObservationVideoRecord = {
   durationSec: number | null;
 };
 
+import { cleanLinks, type FieldLink } from "./fieldReview";
+
 export type ObservationRecord = {
+  fieldLinks?: FieldLink[];
+  segmentsPx?: number[];
   id: string;
   patientId: string;
   /** 確定レポートのID（未確定は null）。受け取りQRはこのIDとトークンで作る。 */
@@ -503,6 +507,7 @@ export type ObservationInput = {
 };
 
 export type CreateObservationArgs = ObservationInput & {
+  fieldLinks?: FieldLink[];
   images: (ImageInput & { sourceKey?: string; patternFrame?: number; tipReading?: TipReading })[];
   /** 画像ごとの視野の記録（images と同じ並び。数えていない画像は null）。 */
   imageCounts?: (FieldCount | null)[];
@@ -1119,6 +1124,8 @@ async function buildRecord(
       : null,
     images,
     patternMatches,
+    fieldLinks: cleanLinks(obs.fieldLinks, images.map(img=>img.id)),
+    segmentsPx: obs.flowVelocity?.segmentsPx,
     patternFrames,
     video,
     ...flow,
@@ -2168,6 +2175,7 @@ export const api = {
       const counts = countsByKey(imageKeys, args.imageCounts);
       await setDoc(obsRef, {
         ...observationDataFromInput(args, patientId),
+        fieldLinks: cleanLinks(args.fieldLinks, args.images.map(i=>i.sourceKey ?? ""), imageKeys),
         patternMatches: args.consent?.aiAnalysis === "granted"
           ? cleanMatches(args.patternMatches, args.patterns, args.images.map(i => i.sourceKey ?? ""), imageKeys)
           : [],
@@ -2310,7 +2318,8 @@ export const api = {
     // 先にドキュメントを更新してから実体を消す（更新が失敗したときに、
     // ドキュメントが消えたファイルを指したままになるのを避ける）。
     const patternMatches = cleanMatches(data.patternMatches, data.patterns, next.map(m => m.storagePath));
-    await updateDoc(ref, { images: next, patternMatches, ...countUpdate, updatedAt: serverTimestamp() });
+    await updateDoc(ref, { images: next, patternMatches,
+      fieldLinks: cleanLinks(data.fieldLinks, next.map(i=>i.storagePath)), ...countUpdate, updatedAt: serverTimestamp() });
     await deleteStorageQuietly(target.storagePath);
     imageOwnerCache.delete(args.imageId);
     return { ok: true };
@@ -2377,6 +2386,7 @@ export const api = {
   },
 
   async saveFlowMeasurement(args: {
+    segmentsPx?: number[];
     id: string;
     calibrationUmPerPx: number | null;
     speedPxPerSec: number;
@@ -2389,6 +2399,7 @@ export const api = {
         value: args.speedMmPerSec ?? args.speedPxPerSec,
         unit: args.speedMmPerSec != null ? "mm_per_sec" : "px_per_sec",
         method: args.method,
+        ...(args.segmentsPx ? {segmentsPx:args.segmentsPx} : {}),
         note: encodeFlowNote(args.calibrationUmPerPx, args.speedPxPerSec),
       },
       updatedAt: serverTimestamp(),

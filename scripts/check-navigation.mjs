@@ -265,6 +265,44 @@ try {
     }
     await page.emulateMedia({media:"screen"});
     if (mode === "研究") {
+      const view = report.getByTestId("scope-viewer");
+      await view.waitFor();
+      await button("スライダーで比較").click();
+      await page.getByLabel("前回と今回の境目").fill("62");
+      await button("比較画像を拡大").click();
+      await view.getByText("1.5倍").waitFor();
+      await button("左右に並べる").click();
+      const panes = view.getByTestId("scope-pane");
+      assert.equal(await panes.count(),2);
+      const rect = await panes.first().boundingBox();
+      await panes.first().scrollIntoViewIfNeeded();
+      const box = await panes.first().boundingBox();
+      await page.mouse.move(box.x+box.width/2, box.y+box.height/2);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width/2+24, box.y+box.height/2+12,{steps:5});
+      await page.mouse.up();
+      const positions = await view.locator(".sv-move").evaluateAll(nodes=>nodes.map(el=>el.style.transform));
+      assert.equal(positions[0],positions[1]);
+      assert.ok(!positions[0].startsWith("translate(0%, 0%)") && rect.width>0);
+      await report.getByRole("button",{name:/^No.1 正常$/}).click();
+      assert.equal(await view.getByTestId("matched-point").count(),2);
+      for(const width of [360,820,1366]){
+        await page.setViewportSize({width,height:900});
+        assert.ok(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"comparison overflow "+width);
+        const marker = await view.getByTestId("matched-point").last().boundingBox();
+        const photo = await panes.last().locator("img").boundingBox();
+        assert.ok(Math.abs((marker.x+marker.width/2-photo.x)/photo.width-.35)<.015);
+        assert.ok(Math.abs((marker.y+marker.height/2-photo.y)/photo.height-.45)<.015);
+      }
+      await page.evaluate(()=>{window.print=()=>{window.printed=document.getElementById("scope-digest").cloneNode(true)}});
+      await button("要約版を印刷（A4・3ページ）").click();
+      await page.waitForFunction(()=>window.printed);
+      await page.evaluate(()=>{document.body.append(window.printed);document.documentElement.dataset.print="digest"});
+      const pdf = await page.pdf({preferCSSPageSize:true,printBackground:true});
+      const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
+      assert.equal(pages,3,"digest PDF page count");
+      await page.evaluate(()=>{window.printed.remove();delete document.documentElement.dataset.print});
+      console.log("comparison drag, zoom, wipe, 28-pattern positions and three-page print passed");
       await button("編集する").click();
       await page.evaluate(() => {
         const answer = {configured:true,quality:"partial",candidates:[

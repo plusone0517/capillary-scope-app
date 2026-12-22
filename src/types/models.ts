@@ -112,6 +112,7 @@ export interface MediaRef {
 
 /** 血流速度の参考値（試作計測）。較正がある場合のみ mm/sec を入れる。 */
 export interface FlowVelocity {
+  segmentsPx?: number[];
   /** 計測値。mm/sec（較正あり）または px/sec（較正なし）。 */
   value: number;
   unit: "mm_per_sec" | "px_per_sec";
@@ -196,6 +197,7 @@ export interface Observation {
    */
   densityFields?: unknown;
   patternMatches?: unknown;
+  fieldLinks?: unknown;
   /** 流れの印象コード（good / slow / stagnant）。 */
   flowImpression: string;
   /** 色の印象コード（bright_red / dark_red / pale）。 */

@@ -29,7 +29,9 @@ import {
   UNCONFIRMED_CONSENT,
   type ConsentState,
 } from "./consent";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useConditions, useFieldGuide } from "./FieldGuide";
+import { measurements } from "./fieldReview";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type AiPatternCandidate, type StoredAiCompare } from "./api";
 import { AiCompareNotes } from "./AiCompare";
 import { FittedImage, MarkedImage } from "./MarkedImage";
@@ -151,7 +153,8 @@ export function SimpleNewScreen({
   );
   const [imageNotes, setImageNotes] = useState<{text: string; warning: boolean}[]>([]);
   const [analyzedSource, setAnalyzedSource] = useState<string | null>(null);
-  const source = JSON.stringify([primaryIndex, images.map(img => img.previewUrl), video?.previewUrl]);
+  const conditions = useConditions();
+  const source = JSON.stringify([conditions.fields.finger, primaryIndex, images.map(img => img.previewUrl), video?.previewUrl]);
   const [analyzedCustomer, setAnalyzedCustomer] = useState<string | null>(null);
   const changedSinceAnalysis = analyzedSource !== null && (analyzedSource !== source ||
     (analyzedCustomer !== null && analyzedCustomer !== customer?.id));
@@ -174,27 +177,12 @@ export function SimpleNewScreen({
   const [aiCompare, setAiCompare] = useState<StoredAiCompare | null>(null);
   const [compareUrl, setCompareUrl] = useState<string | null>(null);
   const [compareError, setCompareError] = useState<string | null>(null);
-  // このお客様の前回の観察（形と代表画像）。前回との関係を文章の下書きに渡し、高機能では画像を見比べる。
-  const previous = useQuery({
-    queryKey: ["previous-capillary", customer?.id ?? null],
-    enabled: Boolean(customer),
-    staleTime: 0,
-    queryFn: async () => {
-      const { observations } = await api.getCustomer({ id: customer!.id });
-      const last = observations[0];
-      if (!last) return null;
-      const { observation } = await api.getObservation({ id: last.id });
-      if (!observation) return null;
-      const primary = observation.images.find((i) => i.isPrimary) ?? observation.images[0];
-      return {
-        id: observation.id,
-        observedAt: observation.observedAt,
-        patterns: observation.patterns,
-        imagePath: primary?.id ?? null,
-      };
-    },
-  });
-  const prev = previous.data ?? null;
+  const alignment = useFieldGuide(customer?.id, conditions.fields.finger, images.map(i=>i.previewUrl), cap.cameraOn);
+  const prev = alignment.prev;
+  const draftContext = JSON.stringify([source, customer?.id, conditions.fields, prev?.id,
+    alignment.links, fieldCounts, selectedPatterns, consent]);
+  const latestContext = useRef(draftContext);
+  latestContext.current = draftContext;
 
   const readingFor = (key: string): TipReading | undefined =>
     poorImages.has(key) ? { kind: "unclear" } : tipReadings[key];
@@ -322,7 +310,8 @@ export function SimpleNewScreen({
     setAiProgress(null);
     // 高機能：前回の代表画像と、今回の代表画像を見比べる（前回の記録があるときだけ）。
     const current = images[primaryIndex];
-    if (stillCurrent() && perImage.length > 0 && aiExam.effectiveTier === "pro" && prev?.imagePath && current) {
+    if (stillCurrent() && perImage.length > 0 && aiExam.effectiveTier === "pro" && prev?.imagePath && current &&
+        !poor.has(current.previewUrl) && prev.consent?.aiAnalysis === "granted") {
       try {
         const before = await api.fetchStoredImageInput(prev.imagePath);
         if (stillCurrent() && before.dataBase64) {
@@ -401,9 +390,29 @@ export function SimpleNewScreen({
       return;
     }
     try {
+      if (draftContext !== latestContext.current) {
+        await aiExam.release(proExamId, false);
+        setWriteError("撮影内容が変わりました。確認してから文章を作成してください。");
+        return;
+      }
       const flags = flagsFromPatterns(selectedPatterns);
+      const past = prev ? measurements(prev) : null;
+      const matchedPrimary = alignment.links.some(p => p.before === prev?.imagePath && p.after === images[primaryIndex]?.previewUrl);
+      const evidence = alignment.links.flatMap(pair => {
+        const a = past?.get(pair.before);
+        const b = fieldCounts[pair.after];
+        if (!a || b?.status !== "counted" || a.lengthMm.toFixed(2) !== b.measurement.lengthMm.toFixed(2) ||
+          !a.calibrationSource || !b.measurement.calibrationSource || a.calibrationSource === "saved" ||
+          b.measurement.calibrationSource === "saved" || !prev ||
+          conditions.fields.roomTempC !== prev.roomTempC || conditions.fields.restMinutes !== prev.restMinutes ||
+          !conditions.fields.restrictionsOk || !prev.restrictionsOk ||
+          a.frame?.cameraZoom !== b.measurement.frame?.cameraZoom || a.frame?.fraction !== b.measurement.frame?.fraction) return [];
+        return ["位置確認済みの今回の画像" + (1+images.findIndex(i=>i.previewUrl === pair.after)) +
+          "で見えた本数は前回" + a.densityPerMm + "本/mm、今回" + b.measurement.densityPerMm + "本/mm"];
+      });
+      if (!evidence.length) evidence.push("同じ場所・条件での本数比較は未確認。増減は述べず今回の観察だけを記載");
       const res = await api.draftReportText({
-        finger: "left_ring",
+        finger: conditions.fields.finger,
         densityPerMm:
           summarizeFields(
             images.map((img) => img.previewUrl),
@@ -417,15 +426,19 @@ export function SimpleNewScreen({
         flagLoss: flags.flagLoss,
         flagRamified: flags.flagRamified,
         changeVsPrev: null,
-        changeNote: changeNoteOf(prev?.patterns ?? null, selectedPatterns),
-        compareNotes:
-          !changedSinceAnalysis && aiCompare?.comparable && compareUrl === images[primaryIndex]?.previewUrl
-            ? [...aiCompare.changes.map((c) => c.text), aiCompare.same].filter(Boolean)
-            : [],
+        changeNote: prev ? [
+          changeNoteOf(prev.patterns, selectedPatterns),
+          ...evidence,
+        ].filter(Boolean).join("。") : null,
+        compareNotes: prev && matchedPrimary && !changedSinceAnalysis && aiCompare?.comparable &&
+          aiCompare.previousId === prev.id && compareUrl === images[primaryIndex]?.previewUrl
+          ? [...aiCompare.changes.map(c=>c.text), aiCompare.same].filter(Boolean) : [],
         proExamId,
       });
       await aiExam.release(proExamId, res.configured);
-      if (!res.configured) {
+      if (draftContext !== latestContext.current) {
+        setWriteError("撮影内容が変わったため、文章を反映しませんでした。");
+      } else if (!res.configured) {
         setWriteError("AIはまだ設定されていません。");
       } else {
         setSummaryText(res.summary);
@@ -452,9 +465,8 @@ export function SimpleNewScreen({
         subjectName: customer?.displayName ?? "",
         subjectId: customer?.localCode ?? undefined,
         observedAt: new Date().toISOString(),
-        // 一般検査では標準の指（左手・薬指）で記録する。
-        finger: "left_ring",
-        restrictionsOk: false,
+        ...conditions.fields,
+        fieldLinks: alignment.links,
         consent,
         // 数えた視野の平均を、今回の本数にする。
         densityPerMm:
@@ -602,6 +614,10 @@ export function SimpleNewScreen({
             />
           </section>
           <CaptureIntro support={cap.support} className="order-2" />
+          <div className="order-4 grid gap-2">
+            {conditions.panel}
+            {alignment.panel}
+          </div>
           <CaptureControls cap={cap} className="order-4" />
           <section aria-label="AI解析" className="order-5 flex flex-col gap-2">
             <h2 className="text-xl font-bold text-[var(--text)]">2. AI解析</h2>
@@ -913,6 +929,7 @@ export function SimpleNewScreen({
         </div>
         <div className="contents lg:order-2 lg:block lg:min-h-0">
           <CaptureMediaDisplay
+            alignment={alignment.overlay}
             cap={cap}
             className="order-3 lg:h-full"
             afterImages={<VideoStillNote still={still} className="lg:shrink-0" />}

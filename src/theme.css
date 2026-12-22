@@ -5,6 +5,7 @@
    テーマ色はこの :root の CSS 変数で一元管理し、各画面は var() 経由で参照する。 */
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
+@import "./scopeReport.css";
 
 @theme {
   --text-xs: 12px;

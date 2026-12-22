@@ -982,7 +982,9 @@ export function CaptureMediaDisplay({
   captureDisabled = false,
   stageImage,
   stageNode,
+  alignment,
 }: {
+  alignment?: { url: string; opacity: number };
   /** カメラが止まっているあいだ、枠いっぱいに出すもの（血管：AIの印つきの画像）。stageImage より優先。 */
   stageNode?: ReactNode;
   /** カメラが止まっているあいだ、枠に大きく出す画像（肌・頭皮：いま見ている場所の画像）。 */
@@ -1250,6 +1252,11 @@ export function CaptureMediaDisplay({
             style={videoStyle}
             className="absolute inset-0 h-full w-full object-contain"
           />
+          {cameraOn && alignment && <>
+            <img src={alignment.url} alt="前回の写真を重ねて表示中" data-testid="scope-overlay"
+              style={{opacity:alignment.opacity}} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
+            <span className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/75 px-3 py-1 text-base text-white">前回の写真を重ねて表示中</span>
+          </>}
           {!cameraOn &&
             (stageNode ? (
               <div data-testid="stage-node" className="absolute inset-0 flex">

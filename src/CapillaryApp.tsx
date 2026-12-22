@@ -29,6 +29,7 @@ import {
 } from "./CapturePanel";
 import { CompareScreen } from "./CompareView";
 import { FlowMeasure } from "./FlowMeasure";
+import { useFieldGuide } from "./FieldGuide";
 import { SimpleNewScreen } from "./SimpleExam";
 import { SiteExamScreen } from "./SkinExam";
 import { TrialDataScreen } from "./TrialData";
@@ -880,6 +881,8 @@ function NewScreen({
     failureHint: "AI候補・自動計測を使う場合は、静止画も撮影してください。",
   });
 
+  const alignment = useFieldGuide(form.customer?.id, form.finger, images.map(i=>i.previewUrl), cap.cameraOn, form.observedAtLocal);
+
   const create = useMutation({
     mutationFn: async () => {
       const keys = images.map((img) => img.previewUrl);
@@ -890,6 +893,7 @@ function NewScreen({
       );
       return api.createObservation({
         ...payload,
+        fieldLinks: alignment.links,
         // 画像ごとの視野の記録（画像の並び順）。
         imageCounts: keys.map((key) => form.densityFields[key] ?? null),
         images: images.map((img) => ({
@@ -956,6 +960,7 @@ function NewScreen({
             id="obs-step-capture"
             className="order-1 scroll-mt-32 lg:scroll-mt-4"
           />
+          {alignment.panel && <div className="order-3">{alignment.panel}</div>}
           <CaptureControls cap={cap} className="order-3" />
           <div id="obs-step-findings" className="order-4 scroll-mt-32 lg:scroll-mt-4">
             <FindingsForm
@@ -1014,6 +1019,7 @@ function NewScreen({
         </div>
         <div className="contents lg:order-2 lg:block lg:min-h-0">
           <CaptureMediaDisplay
+            alignment={alignment.overlay}
             cap={cap}
             className="order-2 lg:h-full"
             afterImages={<VideoStillNote still={still} className="lg:shrink-0" />}
@@ -1069,7 +1075,8 @@ export function ReportScreen({
     queryFn: () => api.getObservation({ id: prevId ?? "" }),
     enabled: prevId != null,
   });
-  const prevObs = prevDetail.data?.observation ?? null;
+  const prior = prevDetail.data?.observation;
+  const prevObs = prior && prior.patientId === obs?.patientId ? prior : null;
 
   const finalize = useMutation({
     mutationFn: async () => {
@@ -1211,7 +1218,7 @@ export function ReportScreen({
           obs={obs}
           prev={prevObs}
           history={(history.data?.observations ?? [])
-            .filter((o) => o.observedAt <= obs.observedAt)
+            .filter(o => o.observedAt < obs.observedAt || (o.observedAt === obs.observedAt && o.id <= obs.id))
             .map((o) => ({ id: o.id, observedAt: o.observedAt, value: o.densityPerMm }))}
           qrDataUrl={qr.dataUrl}
           trialMode={mode === "research"}

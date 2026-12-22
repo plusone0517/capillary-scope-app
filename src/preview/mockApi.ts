@@ -3,6 +3,7 @@
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
 import type { AiProvider, OwnAi, SalonAiView } from "../api";
+import { cleanLinks } from "../fieldReview";
 import { cleanMatches } from "../reportMatches";
 import { STEP_LABEL, STEP_PRICE_YEN } from "../credit";
 import type { AuditLogRecord } from "../auditLog";
@@ -892,6 +893,7 @@ export const api: typeof RealApi = {
         summary: args.summaryNote ?? "今回の観察では、左手・薬指の毛細血管を確認しました。",
         referralGiven: args.referralGiven,
         aiCompare: args.aiCompare ?? null,
+        fieldLinks: cleanLinks(args.fieldLinks, args.images.map(i=>i.sourceKey ?? ""), args.images.map((_,i)=>id+"/img-"+i)),
         patternMatches: cleanMatches(args.patternMatches, args.patterns, args.images.map(i => i.sourceKey ?? ""),
           args.images.map((_, i) => `${id}/img-${i}`)),
         patternFrames: args.images.flatMap((img, i) => img.patternFrame ? [{
@@ -1002,11 +1004,13 @@ export const api: typeof RealApi = {
     o.flowSpeedMmPerSec = args.speedMmPerSec;
     o.calibrationUmPerPx = args.calibrationUmPerPx;
     o.flowSpeedMethod = args.method;
+    o.segmentsPx = args.segmentsPx;
     return { ok: true };
   },
   async clearFlowMeasurement(args) {
     const o = find(args.id);
     o.flowSpeedPxPerSec = null;
+    o.segmentsPx = undefined;
     o.flowSpeedMmPerSec = null;
     return { ok: true };
   },
