@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { execFileSync } from "node:child_process";
+execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs","run","src/fieldReview.test.ts"], {stdio:"inherit"});
 
 const server = await createServer({
   configFile: "vite.preview.config.ts", logLevel: "error",
@@ -43,7 +45,7 @@ try {
     }
   };
   // このページ内の人工映像だけで、カメラ本体の調整とソフトウェア補正の両方を確認。
-  const checkCamera = async hardware => {
+  const installCamera = async hardware => {
     await page.evaluate(hw => {
       navigator.mediaDevices.enumerateDevices = async () => [];
       navigator.mediaDevices.getUserMedia = async () => {
@@ -67,6 +69,9 @@ try {
         return stream;
       };
     }, hardware);
+  };
+  const checkCamera = async hardware => {
+    await installCamera(hardware);
     assert.equal(await adjust("拡大").isDisabled(), true);
     await button("カメラを開始").click();
     await button("カメラを止める").waitFor();
@@ -240,6 +245,21 @@ try {
     });
     await page.getByTestId("field-row").filter({hasText:"先端候補 3本"}).waitFor();
     if (mode === "研究") {
+      const guide=page.getByTestId("field-guide");
+      await guide.locator("summary").click();
+      await installCamera(false);
+      await button("カメラを開始").click();
+      await button("カメラを止める").waitFor();
+      await button("カメラに重ねる").click();
+      const overlay=page.getByTestId("scope-overlay");
+      await overlay.waitFor();
+      assert.equal(await overlay.evaluate(img=>img.style.opacity),"0.35");
+      await guide.locator('input[type="range"]').fill("55");
+      assert.equal(await overlay.evaluate(img=>img.style.opacity),"0.55");
+      await button("カメラを止める").click();
+      await overlay.waitFor({state:"detached"});
+      await guide.getByLabel("今回の画像1と同じ場所").selectOption({index:1});
+      await guide.locator("summary").filter({hasText:"1組"}).click();
       await page.getByRole("button",{name:/画像1.*の本数を数える/}).click();
       await button("この結果を記録する").click();
       await page.getByTestId("field-summary").filter({hasText:"3 本/mm"}).waitFor();
@@ -267,6 +287,9 @@ try {
     if (mode === "研究") {
       const view = report.getByTestId("scope-viewer");
       await view.waitFor();
+      await report.getByTestId("three-visits").waitFor();
+      await report.getByText("撮影位置を確認済み",{exact:false}).first().waitFor();
+      console.log("previous overlay, confirmation and three visits passed");
       await button("スライダーで比較").click();
       await page.getByLabel("前回と今回の境目").fill("62");
       await button("比較画像を拡大").click();

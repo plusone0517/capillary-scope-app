@@ -112,3 +112,11 @@
  .digest-foot img {width:32mm;height:32mm;}
  .digest-foot p {font-size:11pt;}
 }
+
+.sv-ruler {grid-column:2/-1; padding:0 10px;}
+.sv-track {margin:30px 0;position:relative; height:4px; background:var(--border); border-inline:1px solid var(--heading);}
+.sv-track > div {position:absolute;height:100%;background:var(--accent);}
+.sv-track > span {position:absolute;background:var(--heading);width:8px;height:8px;border-radius:50%; top:-2px;transform:translateX(-50%);}
+.sv-track b {position:absolute;left:50%;transform:translateX(-50%);font-size:14px;font-variant-numeric:tabular-nums}
+.sv-ruler small{display:block;font-size:14px;text-align:right;color:var(--dim);}
+@media screen and (max-width:630px){.sv-ruler { grid-column:1/-1; }}

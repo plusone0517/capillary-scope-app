@@ -64,7 +64,7 @@ export function geometry(m: DensityMeasurement) {
   const spacing = ordered.length === m.count && gaps.every(g => g.um > 0 && Number.isFinite(g.um))
     ? stats(gaps.map(g => g.um)) : null;
   const largest = spacing && spacing.max > spacing.min ? gaps.filter(g => Math.round(g.um) === spacing.max) : [];
-  return { width, spacing, widest: largest.length === 1 ? largest[0] : null };
+  return { width, spacing, positions:spacing ? ordered : [], widest: largest.length === 1 ? largest[0] : null };
 }
 
 export function linkedFields(a: Visit, b: Visit) {
@@ -99,10 +99,10 @@ export function comparison(a: Visit, b: Visit) {
   const assessment = !same ? "撮影条件が異なるため、各回の記録を別々にご覧ください。" :
     !pairs.length ? "撮影位置は未確認です。写真ごとに見える範囲が異なる場合があります。" :
     "同じ場所と確認した写真が" + pairs.length + "組あります。" +
-    (all ? "" : "比較できる組だけに本数の差を表示します。");
+    (all ? "" : verified.length ? "比較できる組だけに本数の差を表示します。" : "本数の差を出すには両方の計測条件を確認してください。");
   return { pairs, assessment, all, missing,
     densityDelta: same && !missing.length && all,
-    speedDelta: same && !missing.length && !!a.flowSpeedMethod && a.flowSpeedMethod === b.flowSpeedMethod &&
+    speedDelta: same && !missing.length && all && !!a.flowSpeedMethod && a.flowSpeedMethod === b.flowSpeedMethod &&
       a.calibrationUmPerPx != null && a.calibrationUmPerPx > 0 && a.calibrationUmPerPx === b.calibrationUmPerPx };
 }
 

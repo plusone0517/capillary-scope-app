@@ -170,19 +170,28 @@ export function FieldGeometry({obs}:{obs:Visit}) {
   const rows=obs.images.flatMap((img,i)=>{
     const m=fields.get(img.id);
     if(!m) return [];
-    const {spacing,width,widest}=geometry(m);
-    return spacing || width ? [{m,spacing,width,widest,i}] : [];
+    const {spacing,width,widest,positions}=geometry(m);
+    return spacing || width ? [{m,spacing,width,widest,positions,i}] : [];
   });
   if (!rows.length) return null;
   const metric=(s:ReturnType<typeof geometry>["width"])=>s && <>{s.mean} µm{s.min!==s.max && <small>（{s.min}〜{s.max}）</small>}</>;
   return <div className="sv-geometry" data-testid="field-geometry">
     <p className="r-num">血管の並びとループの幅</p>
     <p className="r-small">数えた線に沿った先端どうしの間隔と、折り返しのすぐ下で測ったループ全体の外幅です。括弧内は最小値から最大値です。</p>
-    {rows.map(({m,spacing,width,widest,i})=><div className="sv-reading" key={i}>
+    {rows.map(({m,spacing,width,widest,positions,i})=><div className="sv-reading" key={i}>
       <b>画像{i+1}</b>
       <span>平均間隔<strong>{metric(spacing) ?? "―"}</strong></span>
       <span>平均外幅{width ? "・"+width.n+"/"+m.count+"本" : ""}<strong>{metric(width) ?? "―"}</strong></span>
-      {widest && <p className="sv-note">{widest.from}番と{widest.to}番の間が最も広く、{spacing!.max} µmでした。</p>}
+      {spacing && <div className="sv-ruler" role="img" aria-label={"画像"+(i+1)+"の計測線上の先端位置。左から"+positions.map(p=>p.number+"番").join("、")}>
+        <div className="sv-track">
+          {widest && <div style={{left:widest.start*100+"%",width:(widest.end-widest.start)*100+"%"}}/>}
+          {positions.map((p,index)=><span key={p.number} style={{left:p.t*100+"%"}}>
+            {positions.length<=16 && <b style={{top:index%2===0 ? -23 : 9}}>{p.number}</b>}
+          </span>)}
+        </div>
+        <small>計測線の始点から終点まで　{m.lengthMm.toFixed(2)} mm</small>
+      </div>}
+      {widest && <p className="sv-note">図の青い区間（{widest.from}番と{widest.to}番の間）が最も広く、{spacing!.max} µmでした。</p>}
       {m.calibrationSource==="saved" && <p className="sv-note">前に合わせた目盛りによる参考値です。</p>}
     </div>)}
   </div>;

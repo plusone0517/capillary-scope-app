@@ -548,8 +548,7 @@ function ListScreen({
   const sameSubject =
     selA != null &&
     selB != null &&
-    selA.subjectName === selB.subjectName &&
-    (selA.subjectId ?? null) === (selB.subjectId ?? null);
+    !!selA.patientId && selA.patientId === selB.patientId;
 
   const toggleSelect = (id: string) => {
     if (selectedIds.includes(id)) {
@@ -845,7 +844,9 @@ function NewScreen({
 }) {
   const queryClient = useQueryClient();
   const [analyzing, setAnalyzing] = useState(false);
-  const [form, setForm] = useState<FindingsState>(() => emptyFindings(nowLocalInput()));
+  // datetime-local displays whole minutes. Preserve the original seconds for chronological sorting.
+  const [startedAt] = useState(() => new Date().toISOString());
+  const [form, setForm] = useState<FindingsState>(() => emptyFindings(isoToLocalInput(startedAt)));
   const aiExam = useAiExam("capillary");
   usePreselectedCustomer(customerId, (customer) =>
     setForm((f) => ({
@@ -881,7 +882,8 @@ function NewScreen({
     failureHint: "AI候補・自動計測を使う場合は、静止画も撮影してください。",
   });
 
-  const alignment = useFieldGuide(form.customer?.id, form.finger, images.map(i=>i.previewUrl), cap.cameraOn, form.observedAtLocal);
+  const observationTime = form.observedAtLocal === isoToLocalInput(startedAt) ? startedAt : form.observedAtLocal;
+  const alignment = useFieldGuide(form.customer?.id, form.finger, images.map(i=>i.previewUrl), cap.cameraOn, observationTime);
 
   const create = useMutation({
     mutationFn: async () => {
@@ -893,6 +895,7 @@ function NewScreen({
       );
       return api.createObservation({
         ...payload,
+        observedAt: new Date(observationTime).toISOString(),
         fieldLinks: alignment.links,
         // 画像ごとの視野の記録（画像の並び順）。
         imageCounts: keys.map((key) => form.densityFields[key] ?? null),
@@ -1345,6 +1348,8 @@ function EditScreen({
         keys,
         (stored.find((img) => img.isPrimary) ?? stored[0])?.id ?? null,
       );
+      const original = detail.data?.observation?.observedAt;
+      if (original && f.observedAtLocal === isoToLocalInput(original)) payload.observedAt = original;
       const args: UpdateArgs = {
         id,
         ...payload,

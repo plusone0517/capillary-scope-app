@@ -33,14 +33,19 @@ export function Overview({obs,prev}:Pick<Props,"obs"|"prev">) {
   const lead=obs.densityPerMm!=null ?
     (n>1 ? n+"か所の平均で" : "")+"1mmあたり"+obs.densityPerMm+"本を確認しました" :
     obs.images.length ? "今回の観察写真は"+obs.images.length+"枚です" : "今回の観察記録";
-  const common=prev && prev.finger===obs.finger ? obs.patterns.filter(c=>prev.patterns.includes(c)) : [];
+  const common=prev && prev.finger===obs.finger ? obs.patterns.filter(c=>!!capillaryPatternByCode[c] && prev.patterns.includes(c)) : [];
+  const range=Array.from(measurements(obs).entries()).map(([key,m])=>({
+    photo:1+obs.images.findIndex(i=>i.id===key),value:m.densityPerMm
+  })).sort((a,b)=>a.value-b.value);
+  const spread=n>1 && range[0].value!==range[n-1].value ?
+    "画像"+range[0].photo+"では"+range[0].value+"本/mm、画像"+range[n-1].photo+"では"+range[n-1].value+"本/mmでした。" : "";
   const summary = common.length ? "前回と今回の両方で、"+common.slice(0,2).map(name).join("、")+
     (common.length>2?"など":"")+"に近い形が記録されています。" :
     hits.length ? "28型のうち、"+hits.slice(0,2).map(name).join("、")+(hits.length>2?"など":"")+"の照合写真があります。" :
     n>0 ? "写真の番号は、実際に数えた先端の位置を示します。" : "";
   return <div className="sv-summary" data-testid="visit-overview">
     <strong>{lead}</strong>
-    {summary && <p className="r-body">{summary}</p>}
+    {(spread || summary) && <p className="r-body">{spread}{summary}</p>}
     {prev && <p className="r-small">{comparison(prev,obs).assessment}</p>}
   </div>;
 }

@@ -430,7 +430,7 @@ export function ReportBody({
           <p className="r-body">画像は登録されていません。</p>
         )}
 
-        <PhotoDetail key={obs.id} obs={obs}/>
+        <PhotoDetail key={"photo-"+obs.id} obs={obs}/>
         {obs.video?.url && (
           <div className="no-print">
             <h2 className="r-sec">今回の観察動画</h2>
