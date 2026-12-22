@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { execFileSync } from "node:child_process";
+execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs","run","src/fieldReview.test.ts"], {stdio:"inherit"});
 
 const server = await createServer({
   configFile: "vite.preview.config.ts", logLevel: "error",
@@ -43,7 +45,7 @@ try {
     }
   };
   // このページ内の人工映像だけで、カメラ本体の調整とソフトウェア補正の両方を確認。
-  const checkCamera = async hardware => {
+  const installCamera = async hardware => {
     await page.evaluate(hw => {
       navigator.mediaDevices.enumerateDevices = async () => [];
       navigator.mediaDevices.getUserMedia = async () => {
@@ -67,6 +69,9 @@ try {
         return stream;
       };
     }, hardware);
+  };
+  const checkCamera = async hardware => {
+    await installCamera(hardware);
     assert.equal(await adjust("拡大").isDisabled(), true);
     await button("カメラを開始").click();
     await button("カメラを止める").waitFor();
@@ -240,6 +245,21 @@ try {
     });
     await page.getByTestId("field-row").filter({hasText:"先端候補 3本"}).waitFor();
     if (mode === "研究") {
+      const guide=page.getByTestId("field-guide");
+      await guide.locator("summary").click();
+      await installCamera(false);
+      await button("カメラを開始").click();
+      await button("カメラを止める").waitFor();
+      await button("カメラに重ねる").click();
+      const overlay=page.getByTestId("scope-overlay");
+      await overlay.waitFor();
+      assert.equal(await overlay.evaluate(img=>img.style.opacity),"0.35");
+      await guide.locator('input[type="range"]').fill("55");
+      assert.equal(await overlay.evaluate(img=>img.style.opacity),"0.55");
+      await button("カメラを止める").click();
+      await overlay.waitFor({state:"detached"});
+      await guide.getByLabel("今回の画像1と同じ場所").selectOption({index:1});
+      await guide.locator("summary").filter({hasText:"1組"}).click();
       await page.getByRole("button",{name:/画像1.*の本数を数える/}).click();
       await button("この結果を記録する").click();
       await page.getByTestId("field-summary").filter({hasText:"3 本/mm"}).waitFor();
@@ -265,6 +285,53 @@ try {
     }
     await page.emulateMedia({media:"screen"});
     if (mode === "研究") {
+      const view = report.getByTestId("scope-viewer");
+      await view.waitFor();
+      await report.getByTestId("three-visits").waitFor();
+      await report.getByText("撮影位置を確認済み",{exact:false}).first().waitFor();
+      console.log("previous overlay, confirmation and three visits passed");
+      await button("スライダーで比較").click();
+      await page.getByLabel("前回と今回の境目").fill("62");
+      await button("比較画像を拡大").click();
+      await view.getByText("1.5倍").waitFor();
+      await button("左右に並べる").click();
+      const panes = view.getByTestId("scope-pane");
+      assert.equal(await panes.count(),2);
+      const rect = await panes.first().boundingBox();
+      await panes.first().scrollIntoViewIfNeeded();
+      const box = await panes.first().boundingBox();
+      await page.mouse.move(box.x+box.width/2, box.y+box.height/2);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width/2+24, box.y+box.height/2+12,{steps:5});
+      await page.mouse.up();
+      const positions = await view.locator(".sv-move").evaluateAll(nodes=>nodes.map(el=>el.style.transform));
+      assert.equal(positions[0],positions[1]);
+      assert.ok(!positions[0].startsWith("translate(0%, 0%)") && rect.width>0);
+      await report.getByRole("button",{name:/^No.1 正常$/}).click();
+      assert.equal(await view.getByTestId("matched-point").count(),2);
+      for(const width of [360,820,1366]){
+        await page.setViewportSize({width,height:900});
+        assert.ok(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"comparison overflow "+width);
+        const marker = await view.getByTestId("matched-point").last().boundingBox();
+        const photo = await panes.last().locator("img").boundingBox();
+        assert.ok(Math.abs((marker.x+marker.width/2-photo.x)/photo.width-.35)<.015);
+        assert.ok(Math.abs((marker.y+marker.height/2-photo.y)/photo.height-.45)<.015);
+      }
+      await page.evaluate(()=>{window.print=()=>{window.printed=true}});
+      await button("要約版を印刷（A4・3ページ）").click();
+      await page.waitForFunction(()=>window.printed);
+      await page.emulateMedia({media:"print"});
+      await page.locator("#scope-digest").waitFor();
+      assert.equal(await page.locator("#scope-digest .digest-page").count(),3);
+      console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
+      assert.equal(await report.isVisible(),false);
+      const pdf = await page.pdf({preferCSSPageSize:true,printBackground:true});
+      const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
+      assert.equal(pages,3,"digest PDF page count");
+      await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
+      await page.locator("#scope-digest").waitFor({state:"detached"});
+      await page.emulateMedia({media:"screen"});
+      console.log("comparison drag, zoom, wipe, 28-pattern positions and three-page print passed");
       await button("編集する").click();
       await page.evaluate(() => {
         const answer = {configured:true,quality:"partial",candidates:[

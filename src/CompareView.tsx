@@ -3,6 +3,8 @@
 // 比較表（密度と血流速度は差分を大きく表示）。撮影条件が違う場合は注意を出す。
 // 数値の変化は事実の表示に留め、良し悪しの判定文は書かない。
 
+import { VisitComparison } from "./ScopeViewer";
+import { comparison } from "./fieldReview";
 import { useRef, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
@@ -21,7 +23,6 @@ import {
   patternBaseline,
   patternDiff,
   patternNamesOf,
-  primaryImageOf,
   type Observation,
 } from "./compare";
 import {
@@ -39,7 +40,7 @@ function MediaSide({
   label: string;
   videoRef: RefObject<HTMLVideoElement>;
 }) {
-  const img = primaryImageOf(obs);
+
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <p className="flex flex-wrap items-center gap-2">
@@ -48,17 +49,7 @@ function MediaSide({
         </span>
         <span className="text-base text-[var(--dim)]">{formatDateTime(obs.observedAt)}</span>
       </p>
-      {img ? (
-        <img
-          src={img.url}
-          alt={`${label}の代表画像`}
-          className="aspect-[4/3] w-full rounded-[var(--radius)] border border-[var(--border)] object-cover"
-        />
-      ) : (
-        <span className="flex aspect-[4/3] w-full items-center justify-center rounded-[var(--radius)] bg-[var(--paper)] text-base text-[var(--dim)]">
-          画像なし
-        </span>
-      )}
+
       {obs.video ? (
         <video
           ref={videoRef}
@@ -152,7 +143,7 @@ export function CompareScreen({
   const o2 = qAfter.data?.observation ?? null;
 
   if (qBefore.isPending || qAfter.isPending) return <LoadingState />;
-  if (qBefore.error || qAfter.error || !o1 || !o2)
+  if (qBefore.error || qAfter.error || !o1 || !o2 || !o1.patientId || o1.patientId !== o2.patientId || o1.id === o2.id)
     return (
       <div className="flex flex-col gap-4">
         <p role="alert" className="text-lg text-[var(--alert)]">
@@ -180,12 +171,13 @@ export function CompareScreen({
   const trialName = after.trialName ?? before.trialName;
   const trialGroup = after.trialGroup ?? before.trialGroup;
 
+  const criteria = comparison(before, after);
   const densityDiff =
-    before.densityPerMm != null && after.densityPerMm != null
-      ? `${formatSigned(after.densityPerMm - before.densityPerMm, 1)} 本`
+    criteria.densityDelta && before.densityPerMm != null && after.densityPerMm != null
+      ? `${formatSigned(after.densityPerMm - before.densityPerMm, 1)} 本/mm`
       : null;
   const speedDiff =
-    before.flowSpeedMmPerSec != null && after.flowSpeedMmPerSec != null
+    criteria.speedDelta && before.flowSpeedMmPerSec != null && after.flowSpeedMmPerSec != null
       ? `${formatSigned(after.flowSpeedMmPerSec - before.flowSpeedMmPerSec, 2)} mm/秒`
       : null;
 
@@ -294,10 +286,11 @@ export function CompareScreen({
           両方の動画を同時に再生する
         </button>
       )}
-      <div className="grid gap-5 sm:grid-cols-2">
+      <VisitComparison key={before.id+":"+after.id} before={before} after={after}/>
+      {(before.video || after.video) && <div className="grid gap-5 sm:grid-cols-2">
         <MediaSide obs={before} label="ビフォア（前回）" videoRef={beforeVideoRef} />
         <MediaSide obs={after} label="アフター（今回）" videoRef={afterVideoRef} />
-      </div>
+      </div>}
 
       {trialMode && (
         <section
@@ -389,8 +382,8 @@ export function CompareScreen({
         <h2 className="text-xl font-bold text-[var(--text)]">形のパターンの変化</h2>
         {baseline === "both" ? (
           <>
-            <PatternChips title="アフターで新たに見られた形" names={pd.added} />
-            <PatternChips title="ビフォアのみで見られた形" names={pd.removed} />
+            <PatternChips title="アフターのみで記録した形" names={pd.added} />
+            <PatternChips title="ビフォアのみで記録した形" names={pd.removed} />
             <PatternChips title="両方で見られた形" names={pd.kept} />
           </>
         ) : baseline === "before_missing" ? (

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // QRで開くレポートの画面を、確認用のデータで実際に描画して確かめる。
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./firebase", () => ({ auth:{}, db:{}, storage:{}, functions:{} }));
@@ -79,4 +79,36 @@ describe("QRで開くレポートの画面", () => {
     render(<SharedReportPage pathname="/r/rep-4" hash="" />);
     expect(screen.getByRole("alert").textContent).toContain("開けません");
   });
+});
+
+it("許可した動画だけをタップ後に読み込み、閉じたら一時URLを破棄",async()=>{
+  const report=await api.openSharedReport({reportId:"rep-4",token:TOKEN});
+  if(report.kind!=="capillary") throw new Error("fixture");
+  const open=vi.spyOn(api,"openSharedReport").mockResolvedValue({...report,videoAvailable:true,
+    expiresAt:new Date(Date.now()+100000).toISOString()});
+  const load=vi.spyOn(api,"loadReportVideo").mockResolvedValue(new Blob(["sample"],{type:"video/mp4"}));
+  const create=vi.fn(()=>"blob:test");
+  const revoke=vi.fn();
+  const prior=URL.createObjectURL, clear=URL.revokeObjectURL;
+  URL.createObjectURL=create;
+  URL.revokeObjectURL=revoke;
+  try {
+    const view=render(<SharedReportPage pathname="/r/rep-4" hash={"#t="+TOKEN}/>);
+    const play=await screen.findByText("今回の動画を見る");
+    expect(load).not.toHaveBeenCalled();
+    fireEvent.click(play);
+    expect((await screen.findByLabelText("今回の観察動画")).getAttribute("src")).toBe("blob:test");
+    expect(load.mock.calls[0][0]).toEqual({reportId:"rep-4",token:TOKEN});
+    fireEvent.click(screen.getByText("動画を閉じる"));
+    await waitFor(()=>expect(revoke).toHaveBeenCalledWith("blob:test"));
+    view.unmount();
+    open.mockResolvedValue({...report,videoAvailable:false});
+    render(<SharedReportPage pathname="/r/rep-4" hash={"#t="+TOKEN}/>);
+    await screen.findByText(/まで開けます/);
+    expect(screen.queryByText("今回の動画を見る")).toBeNull();
+  } finally {
+    URL.createObjectURL=prior;
+    URL.revokeObjectURL=clear;
+    vi.restoreAllMocks();
+  }
 });

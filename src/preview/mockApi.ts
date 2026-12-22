@@ -3,6 +3,7 @@
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
 import type { AiProvider, OwnAi, SalonAiView } from "../api";
+import { cleanLinks } from "../fieldReview";
 import { cleanMatches } from "../reportMatches";
 import { STEP_LABEL, STEP_PRICE_YEN } from "../credit";
 import type { AuditLogRecord } from "../auditLog";
@@ -892,6 +893,7 @@ export const api: typeof RealApi = {
         summary: args.summaryNote ?? "今回の観察では、左手・薬指の毛細血管を確認しました。",
         referralGiven: args.referralGiven,
         aiCompare: args.aiCompare ?? null,
+        fieldLinks: cleanLinks(args.fieldLinks, args.images.map(i=>i.sourceKey ?? ""), args.images.map((_,i)=>id+"/img-"+i)),
         patternMatches: cleanMatches(args.patternMatches, args.patterns, args.images.map(i => i.sourceKey ?? ""),
           args.images.map((_, i) => `${id}/img-${i}`)),
         patternFrames: args.images.flatMap((img, i) => img.patternFrame ? [{
@@ -1002,11 +1004,13 @@ export const api: typeof RealApi = {
     o.flowSpeedMmPerSec = args.speedMmPerSec;
     o.calibrationUmPerPx = args.calibrationUmPerPx;
     o.flowSpeedMethod = args.method;
+    o.segmentsPx = args.segmentsPx;
     return { ok: true };
   },
   async clearFlowMeasurement(args) {
     const o = find(args.id);
     o.flowSpeedPxPerSec = null;
+    o.segmentsPx = undefined;
     o.flowSpeedMmPerSec = null;
     return { ok: true };
   },
@@ -1041,11 +1045,13 @@ export const api: typeof RealApi = {
       reportId: args.reportId,
       expiresAt,
       importedAt: null,
-      observation: o,
-      previous,
+      observation: {...o,video:null},
+      previous:previous ? {...previous,video:null} : null,
       history: mine.map((x) => ({ id: x.id, observedAt: x.observedAt, value: x.densityPerMm })),
     };
   },
+  cachedVideoFlag(){return false;},
+  async loadReportVideo(){ throw new Error("確認用の動画がありません。"); },
   async issueReportQr() {
     await wait(200);
     return { token: "preview-token-for-ui-check", expiresAt: new Date(Date.now() + 90 * 86400000).toISOString() };

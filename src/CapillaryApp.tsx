@@ -29,6 +29,7 @@ import {
 } from "./CapturePanel";
 import { CompareScreen } from "./CompareView";
 import { FlowMeasure } from "./FlowMeasure";
+import { useFieldGuide } from "./FieldGuide";
 import { SimpleNewScreen } from "./SimpleExam";
 import { SiteExamScreen } from "./SkinExam";
 import { TrialDataScreen } from "./TrialData";
@@ -547,8 +548,7 @@ function ListScreen({
   const sameSubject =
     selA != null &&
     selB != null &&
-    selA.subjectName === selB.subjectName &&
-    (selA.subjectId ?? null) === (selB.subjectId ?? null);
+    !!selA.patientId && selA.patientId === selB.patientId;
 
   const toggleSelect = (id: string) => {
     if (selectedIds.includes(id)) {
@@ -844,7 +844,9 @@ function NewScreen({
 }) {
   const queryClient = useQueryClient();
   const [analyzing, setAnalyzing] = useState(false);
-  const [form, setForm] = useState<FindingsState>(() => emptyFindings(nowLocalInput()));
+  // datetime-local displays whole minutes. Preserve the original seconds for chronological sorting.
+  const [startedAt] = useState(() => new Date().toISOString());
+  const [form, setForm] = useState<FindingsState>(() => emptyFindings(isoToLocalInput(startedAt)));
   const aiExam = useAiExam("capillary");
   usePreselectedCustomer(customerId, (customer) =>
     setForm((f) => ({
@@ -880,6 +882,9 @@ function NewScreen({
     failureHint: "AI候補・自動計測を使う場合は、静止画も撮影してください。",
   });
 
+  const observationTime = form.observedAtLocal === isoToLocalInput(startedAt) ? startedAt : form.observedAtLocal;
+  const alignment = useFieldGuide(form.customer?.id, form.finger, images.map(i=>i.previewUrl), cap.cameraOn, observationTime);
+
   const create = useMutation({
     mutationFn: async () => {
       const keys = images.map((img) => img.previewUrl);
@@ -890,6 +895,8 @@ function NewScreen({
       );
       return api.createObservation({
         ...payload,
+        observedAt: new Date(observationTime).toISOString(),
+        fieldLinks: alignment.links,
         // 画像ごとの視野の記録（画像の並び順）。
         imageCounts: keys.map((key) => form.densityFields[key] ?? null),
         images: images.map((img) => ({
@@ -956,6 +963,7 @@ function NewScreen({
             id="obs-step-capture"
             className="order-1 scroll-mt-32 lg:scroll-mt-4"
           />
+          {alignment.panel && <div className="order-3">{alignment.panel}</div>}
           <CaptureControls cap={cap} className="order-3" />
           <div id="obs-step-findings" className="order-4 scroll-mt-32 lg:scroll-mt-4">
             <FindingsForm
@@ -1014,6 +1022,7 @@ function NewScreen({
         </div>
         <div className="contents lg:order-2 lg:block lg:min-h-0">
           <CaptureMediaDisplay
+            alignment={alignment.overlay}
             cap={cap}
             className="order-2 lg:h-full"
             afterImages={<VideoStillNote still={still} className="lg:shrink-0" />}
@@ -1069,18 +1078,24 @@ export function ReportScreen({
     queryFn: () => api.getObservation({ id: prevId ?? "" }),
     enabled: prevId != null,
   });
-  const prevObs = prevDetail.data?.observation ?? null;
+  const prior = prevDetail.data?.observation;
+  const prevObs = prior && prior.patientId === obs?.patientId ? prior : null;
 
+  const [selectedVideo,setSelectedVideo] = useState("");
+  const clip = obs?.video?.storagePath;
+  const includeVideoPath = clip && selectedVideo === clip ? clip : undefined;
   const finalize = useMutation({
     mutationFn: async () => {
       if (obs?.status === "finalized" && obs.reportId) {
-        const { token } = await api.issueReportQr({ reportId: obs.reportId });
-        return { reportId: obs.reportId, receiveToken: token, claimError: null };
+        const { token,includesVideo } = await api.issueReportQr({ reportId: obs.reportId, ...(includeVideoPath ? {includeVideoPath} : {}) });
+        return { reportId: obs.reportId, receiveToken: token, includesVideo, claimError: null };
       }
-      return api.finalizeObservation({ id });
+      return api.finalizeObservation(includeVideoPath ? {id,includeVideoPath} : {id});
     },
     onMutate: () => setActionError(null),
     onSuccess: (res) => {
+      setSelectedVideo("");
+      if (includeVideoPath && !res.includesVideo && res.receiveToken) setActionError("動画を追加できなかったため、写真のみで発行しました。");
       queryClient.setQueryData<Awaited<ReturnType<typeof api.getObservation>>>(["observation", id], old =>
         old?.observation ? { observation: { ...old.observation, status: "finalized", reportId: res.reportId, receiveToken: res.receiveToken } } : old,
       );
@@ -1091,8 +1106,10 @@ export function ReportScreen({
   });
   const reportId = obs?.status === "finalized" ? obs.reportId ?? "" : "";
   const token = reportId && finalize.data?.reportId === reportId ? finalize.data.receiveToken : obs?.receiveToken;
+  const issuedWithVideo = !!token && (finalize.data?.reportId === reportId ?
+    finalize.data.includesVideo === true : api.cachedVideoFlag(reportId));
   const qr = {
-    ...useReportQr(reportId, token ?? null),
+    ...useReportQr(reportId, finalize.isPending ? null : token ?? null),
     draft: obs?.status !== "finalized",
     busy: finalize.isPending,
     issue: () => finalize.mutate(),
@@ -1202,6 +1219,20 @@ export function ReportScreen({
         </p>
       )}
 
+      {clip && <div className="no-print grid gap-2 border-l-4 border-[var(--accent)] bg-white px-4 py-3">
+        {token && <strong>発行済みのQR　{issuedWithVideo ? "今回の動画あり" : "動画なし"}</strong>}
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
+          <input type="checkbox" checked={!!includeVideoPath} disabled={finalize.isPending}
+            onChange={e=>setSelectedVideo(e.target.checked ? clip : "")}/>
+          {token ? "再発行するQR" : "発行するQR"}に今回の動画を含める
+        </label>
+        {includeVideoPath && <p>有効期間中、QRを持つ人はログインせずに今回の動画を再生できます。音声や映り込みもご確認ください。</p>}
+        {token && <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="min-h-12 rounded border border-[var(--accent)] px-4 font-bold text-[var(--accent)]"
+            disabled={finalize.isPending} onClick={()=>finalize.mutate()}>動画{includeVideoPath?"あり":"なし"}でQRを再発行</button>
+          <span>再発行すると以前の未使用のQRは無効になります。</span>
+        </div>}
+      </div>}
       {obs.patientId ? (
         <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} />
       ) : !qr.draft && <DeliveryQrPanel qr={qr} />}
@@ -1211,7 +1242,7 @@ export function ReportScreen({
           obs={obs}
           prev={prevObs}
           history={(history.data?.observations ?? [])
-            .filter((o) => o.observedAt <= obs.observedAt)
+            .filter(o => o.observedAt < obs.observedAt || (o.observedAt === obs.observedAt && o.id <= obs.id))
             .map((o) => ({ id: o.id, observedAt: o.observedAt, value: o.densityPerMm }))}
           qrDataUrl={qr.dataUrl}
           trialMode={mode === "research"}
@@ -1338,6 +1369,8 @@ function EditScreen({
         keys,
         (stored.find((img) => img.isPrimary) ?? stored[0])?.id ?? null,
       );
+      const original = detail.data?.observation?.observedAt;
+      if (original && f.observedAtLocal === isoToLocalInput(original)) payload.observedAt = original;
       const args: UpdateArgs = {
         id,
         ...payload,

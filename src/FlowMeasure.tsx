@@ -17,20 +17,7 @@ import { LoadingState } from "./States";
 
 type Point = { x: number; y: number };
 
-type Kymograph = {
-  data: Float32Array; // width * frames、グレースケール 0..255
-  width: number;
-  frames: number;
-  fps: number;
-  durationSec: number;
-  /**
-   * 解析用ピクセル1つが、元の動画の何ピクセルにあたるか（元の幅÷解析幅）。
-   * 傾き（解析ピクセル/フレーム）を元の動画のピクセル基準に戻すために使う。
-   * 校正値（μm/px）は元の動画のピクセルあたりの値なので、速度も
-   * 元のピクセル基準でないと mm/秒への換算がずれる。
-   */
-  pxScale: number;
-};
+import { estimateSlope, flowText, segmentSpeeds, type Kymograph } from "./flowSegments";
 
 type Props = {
   observationId: string;
@@ -98,75 +85,7 @@ async function toLocalUrl(url: string): Promise<string> {
   }
 }
 
-/** 縞の整合（時空間画像を傾けて重ねたときのプロファイルの分散）が最大になる傾きを探す。 */
-function estimateSlope(kymo: Kymograph): number | null {
-  const { data, width: w, frames: h } = kymo;
-  if (w < 8 || h < 8) return null;
 
-  const score = (s: number): number => {
-    // 傾きが大きい候補では、変位が線の長さを超える前の時間窓だけを使う
-    // （窓が短すぎる候補は評価しない）。
-    const tMax =
-      Math.abs(s) < 0.001
-        ? h
-        : Math.min(h, Math.floor((w * 0.9) / Math.abs(s)));
-    if (tMax < 20) return -1;
-    const prof = new Float32Array(w);
-    const cnt = new Float32Array(w);
-    for (let t = 0; t < tMax; t++) {
-      const offset = s * t;
-      const rowBase = t * w;
-      for (let x = 0; x < w; x++) {
-        const srcX = x + offset;
-        if (srcX < 0 || srcX > w - 1) continue;
-        const x0 = Math.floor(srcX);
-        const fx = srcX - x0;
-        const a = data[rowBase + x0] ?? 0;
-        const b = data[rowBase + Math.min(x0 + 1, w - 1)] ?? 0;
-        prof[x] = (prof[x] ?? 0) + a * (1 - fx) + b * fx;
-        cnt[x] = (cnt[x] ?? 0) + 1;
-      }
-    }
-    let n = 0;
-    let mean = 0;
-    for (let x = 0; x < w; x++) {
-      const c = cnt[x] ?? 0;
-      if (c > tMax * 0.5) {
-        mean += (prof[x] ?? 0) / c;
-        n++;
-      }
-    }
-    if (n < 4) return -1;
-    mean /= n;
-    let variance = 0;
-    for (let x = 0; x < w; x++) {
-      const c = cnt[x] ?? 0;
-      if (c > tMax * 0.5) {
-        const d = (prof[x] ?? 0) / c - mean;
-        variance += d * d;
-      }
-    }
-    return variance / n;
-  };
-
-  let best = 0;
-  let bestScore = -1;
-  for (let s = -12; s <= 12.0001; s += 0.25) {
-    const sc = score(s);
-    if (sc > bestScore) {
-      bestScore = sc;
-      best = s;
-    }
-  }
-  for (let s = best - 0.25; s <= best + 0.2501; s += 0.02) {
-    const sc = score(s);
-    if (sc > bestScore) {
-      bestScore = sc;
-      best = s;
-    }
-  }
-  return best;
-}
 
 export function FlowMeasure({
   observationId,
@@ -188,6 +107,7 @@ export function FlowMeasure({
   const [frameReady, setFrameReady] = useState(false);
   const [linePoints, setLinePoints] = useState<Point[]>([]);
   const [buildProgress, setBuildProgress] = useState(0);
+  const [segments, setSegments] = useState<number[]>();
   const [kymo, setKymo] = useState<Kymograph | null>(null);
   const [manualMode, setManualMode] = useState(false);
   const [manualPoints, setManualPoints] = useState<Point[]>([]);
@@ -381,6 +301,7 @@ export function FlowMeasure({
     setError(null);
     setPhase("building");
     setBuildProgress(0);
+    setSegments(undefined);
     setSlope(null);
     setManualPoints([]);
 
@@ -400,6 +321,7 @@ export function FlowMeasure({
     }
 
     const rows: Float32Array[] = [];
+    const timestamps: number[] = [];
     let prevRow: Float32Array | null = null;
     try {
       for (let i = 0; i < sampleCount; i++) {
@@ -442,6 +364,7 @@ export function FlowMeasure({
         }
         if (!duplicate) {
           rows.push(row);
+          timestamps.push(t);
           prevRow = row;
         }
         if (i % 15 === 0) {
@@ -473,6 +396,7 @@ export function FlowMeasure({
       pxScale: video.videoWidth > 0 && w > 0 ? video.videoWidth / w : 1,
     };
     setKymo(built);
+    setSegments(segmentSpeeds(built, timestamps));
     setPhase("kymo");
     const auto = estimateSlope(built);
     if (auto != null && Number.isFinite(auto)) {
@@ -506,6 +430,7 @@ export function FlowMeasure({
         speedPxPerSec,
         speedMmPerSec,
         method: slopeMethod,
+        segmentsPx: slopeMethod === "auto" ? segments : undefined,
       });
     },
     onSuccess: () => {
@@ -687,6 +612,9 @@ export function FlowMeasure({
                 傾きがまだ決まっていません。自動推定がうまくいかない場合は、手動モードで縞に沿って2点を打ってください。
               </p>
             )}
+            {slopeMethod==="auto" && speedPxPerSec!=null && <p className="mt-2 text-base">
+              {flowText(segments,calibNum) ?? "区間ごとの速度は十分に読み取れませんでした。"}
+            </p>}
             <label className="mt-3 flex flex-col gap-1 text-base font-medium text-[var(--text)]">
               校正値：1ピクセルあたりの長さ（μm/px）
               <input

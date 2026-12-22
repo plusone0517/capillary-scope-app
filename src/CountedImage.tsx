@@ -8,7 +8,9 @@ export function CountedImage({
   src,
   alt,
   measurement,
+  children,
 }: {
+  children?: React.ReactNode;
   src: string;
   alt: string;
   /** 数えた記録（この画像で数えたもの）。無ければ画像だけ。 */
@@ -110,6 +112,7 @@ export function CountedImage({
           <ScaleBarMark imageWidthPx={w} imageHeightPx={h} umPerPx={measurement.umPerPx} />
         </svg>
       )}
+      {children}
     </figure>
   );
 }

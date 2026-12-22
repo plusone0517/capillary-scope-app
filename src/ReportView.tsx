@@ -29,6 +29,10 @@ patternNumberByCode,
 type ClinicalFlagKey,
 } from "./patterns";
 import { consentMethodText, consentReportRows } from "./consentText";
+import { VisitComparison, PhotoDetail, FieldGeometry } from "./ScopeViewer";
+import { comparison, milestones } from "./fieldReview";
+import { Overview, ThreeVisits, PrintDigest } from "./ReportDigest";
+import { flowText } from "./flowSegments";
 import { CountDetails, PatternEvidence } from "./ReportEvidence";
 import { CountedImage } from "./CountedImage";
 import { fromStoredFields, representativeMeasurement, summarizeFields } from "./densityFields";
@@ -60,7 +64,6 @@ formatSpeed,
 patternBaseline,
 patternDiff,
 patternNamesOf,
-primaryImageOf,
 } from "./compare";
 import {
 interventionLine,
@@ -159,7 +162,7 @@ export function useQrDataUrl(id: string, token: string | null) {
 
 export function ReportBody({
   obs,
-  prev,
+  prev: supplied,
   qrDataUrl,
   trialMode = false,
   history,
@@ -173,6 +176,7 @@ export function ReportBody({
   /** 研究用モードのときだけ、試験名・群・実施内容を表示する。 */
   trialMode?: boolean;
 }) {
+  const prev = supplied && supplied.patientId === obs.patientId && supplied.id !== obs.id ? supplied : null;
   const flags = activeFlags(obs);
   const primary = obs.images.find((i) => i.isPrimary) ?? obs.images[0];
   const others = obs.images.filter((i) => i !== primary);
@@ -180,20 +184,21 @@ export function ReportBody({
   // 前回との比較（ビフォアアフター）欄の材料。prev がなければ欄ごと出さない。
   const prevWarnings = prev ? conditionWarnings(prev, obs) : [];
   const prevPd = prev ? patternDiff(prev, obs) : null;
-  const prevPrimary = prev ? primaryImageOf(prev) : null;
+  const criteria = prev ? comparison(prev,obs) : null;
+  const steps = milestones(history ?? [],prev,obs);
   const compareRows: { label: string; value: string }[] = [];
   if (prev && prevPd) {
     compareRows.push({
       label: DENSITY_LABEL,
       value:
-        prevWarnings.length === 0 && prev.densityPerMm != null && obs.densityPerMm != null
+        criteria?.densityDelta && prev.densityPerMm != null && obs.densityPerMm != null
           ? `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}（${formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）`
           : `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}`,
     });
     compareRows.push({
       label: "血流速度（参考値）",
       value:
-        prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null
+        criteria?.speedDelta && prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null
           ? `${formatSpeed(prev)} → ${formatSpeed(obs)}（${formatSigned(obs.flowSpeedMmPerSec - prev.flowSpeedMmPerSec, 2)} mm/秒）`
           : `${formatSpeed(prev)} → ${formatSpeed(obs)}`,
     });
@@ -206,14 +211,14 @@ export function ReportBody({
       value: `${colorLabel(prev.color)} → ${colorLabel(obs.color)}`,
     });
     // 形の比較は、両回に形の記録があるときだけ増減として表示する。
-    // 片方に記録がない回との差を「新たに見られた形」と表示しない。
+    // 片方に記録がない回との差を「今回のみ記録した形」と表示しない。
     const baseline = patternBaseline(prev, obs);
     const shapeParts: string[] = [];
     if (baseline === "both") {
       if (prevPd.added.length > 0)
         shapeParts.push(`新たに見られた形：${prevPd.added.join("、")}`);
       if (prevPd.removed.length > 0)
-        shapeParts.push(`前回のみ見られた形：${prevPd.removed.join("、")}`);
+        shapeParts.push(`前回のみ記録した形：${prevPd.removed.join("、")}`);
     }
     compareRows.push({
       label: "形の変化",
@@ -226,7 +231,7 @@ export function ReportBody({
               ? "形の記録がありません"
               : shapeParts.length > 0
                 ? shapeParts.join("／")
-                : "前回と同じ形でした",
+                : "前回と同じ種類の形を記録しました",
     });
     compareRows.push({
       label: "臨床フラグ",
@@ -289,6 +294,7 @@ export function ReportBody({
     density: obs.densityPerMm,
     prevDensity: prev?.densityPerMm ?? null,
     comparable: prevWarnings.length === 0,
+    comparisonUnverified: !!prev && prevWarnings.length===0 && !criteria?.densityDelta,
   });
 
   // ⑨撮影の条件：比べるときの前提になる記録。
@@ -385,6 +391,7 @@ export function ReportBody({
       </div>
 
       <div className="px-5 py-4 sm:px-7">
+        <PrintDigest key={obs.id} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
         {guideAtTop && guideBlock}
 
         <h2 className="r-sec" style={guideAtTop ? undefined : { marginTop: 0 }}>
@@ -395,6 +402,7 @@ export function ReportBody({
           {CAPILLARY_INTRO}
         </p>
 
+        <Overview obs={obs} prev={prev} />
         <h2 className="r-sec">今回の観察画像</h2>
         {primary ? (
           <div className="flex flex-col gap-3">
@@ -422,7 +430,8 @@ export function ReportBody({
           <p className="r-body">画像は登録されていません。</p>
         )}
 
-        {obs.video && (
+        <PhotoDetail key={"photo-"+obs.id} obs={obs}/>
+        {obs.video?.url && (
           <div className="no-print">
             <h2 className="r-sec">今回の観察動画</h2>
             <video
@@ -444,7 +453,7 @@ export function ReportBody({
             <CapillaryGradeChart
               now={{ patterns: obs.patterns, flagCount: flags.length, density: obs.densityPerMm }}
               previous={
-                prev
+                prev && criteria?.densityDelta
                   ? { patterns: prev.patterns, flagCount: activeFlags(prev).length, density: prev.densityPerMm }
                   : null
               }
@@ -478,7 +487,7 @@ export function ReportBody({
               )
             )}
             <CountDetails obs={obs} fields={fieldCounts} summary={fieldSummary} valid={fieldsValid} pending={pendingTips} />
-            {prev && prevWarnings.length === 0 && prev.densityPerMm != null && obs.densityPerMm != null && (
+            {prev && criteria?.densityDelta && prev.densityPerMm != null && obs.densityPerMm != null && (
               <p className="r-small">
                 前回 {prev.densityPerMm} 本/mm（{formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）
               </p>
@@ -498,7 +507,8 @@ export function ReportBody({
                   <span className="r-num"> ピクセル/秒</span>
                 </p>
               )}
-              {prev && prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null && (
+              {obs.flowSpeedMethod === "auto" && <p className="r-small">{flowText(obs.segmentsPx,obs.calibrationUmPerPx)}</p>}
+              {prev && criteria?.speedDelta && prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null && (
                 <p className="r-small">
                   前回 {prev.flowSpeedMmPerSec.toFixed(2)} mm/秒（
                   {formatSigned(obs.flowSpeedMmPerSec - prev.flowSpeedMmPerSec, 2)} mm/秒）
@@ -507,6 +517,7 @@ export function ReportBody({
             </div>
           )}
         </div>
+        <FieldGeometry obs={obs}/>
         {impressions.length > 0 && (
           <dl className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2">
             {impressions.map((f) => (
@@ -525,6 +536,7 @@ export function ReportBody({
           <p className="r-small mt-2">臨床フラグ：なし</p>
         )}
 
+        <ThreeVisits steps={steps} />
         {showTrend && (
           <div className="r-keep">
             <h2 className="r-sec">本数の推移</h2>
@@ -535,29 +547,7 @@ export function ReportBody({
         {prev && (
           <>
             <h2 className="r-sec">前回との比較（ビフォアアフター）</h2>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { o: prev, img: prevPrimary, label: "ビフォア（前回）" },
-                { o: obs, img: primary ?? null, label: "アフター（今回）" },
-              ].map((side) => (
-                <figure key={side.label} className="flex min-w-0 flex-col gap-1">
-                  {side.img ? (
-                    <img
-                      src={side.img.url}
-                      alt={`${side.label}の代表画像`}
-                      className="r-compare-img aspect-[4/3] w-full rounded-[var(--radius)] object-cover"
-                    />
-                  ) : (
-                    <span className="flex aspect-[4/3] w-full items-center justify-center rounded-[var(--radius)] bg-[var(--paper)] text-sm text-[var(--dim)]">
-                      画像なし
-                    </span>
-                  )}
-                  <figcaption className="r-small">
-                    {side.label}：{formatDate(side.o.observedAt)}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
+            <VisitComparison key={prev.id+":"+obs.id} before={prev} after={obs}/>
             {prevWarnings.length > 0 ? (
               <p className="r-small mt-2 font-bold text-[var(--alert)]">
                 撮影条件が前回と異なるため、数値の単純比較はできません。{prevWarnings.join(" ")}
@@ -567,7 +557,8 @@ export function ReportBody({
                 {prev ? conditionSummaryText(prev, obs) : null}
               </p>
             )}
-            {obs.aiCompare && obs.aiCompare.previousId === prev.id && (
+            {obs.aiCompare && obs.aiCompare.previousId === prev.id &&
+              prev.finger === obs.finger && prevWarnings.length===0 && (
               <AiCompareBlock compare={obs.aiCompare} currentSrc={primary?.url ?? null} />
             )}
             <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">

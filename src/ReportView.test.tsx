@@ -43,6 +43,15 @@ function obs(over: Partial<ObservationRecord> = {}): ObservationRecord {
   return record;
 }
 
+function linked(over: Partial<ObservationRecord> = {}) {
+  return obs({...over, fieldLinks:[{previousId:"o-1", before:"img-1", after:"img-1"}]});
+}
+function prior(density: number, patterns=["normal","tortuous"]) {
+  return obs({ id:"o-1", observedAt:"2026-08-28T01:30:00.000Z", patterns, densityPerMm:density,
+    densityMeasurement:{...measurement, count:4, points:[...measurement.points,{x:0.6,y:0.32}],
+      densityPerMm:density, lengthMm:4/density} });
+}
+
 function obsBase(over: Partial<ObservationRecord> = {}): ObservationRecord {
   return {
     id: "o-2",
@@ -133,8 +142,12 @@ describe("レポートの標準の並び", () => {
   });
 
   it("今回の評価：形の整いと本数を A〜F で出し、前回からの変化を添える", () => {
-    const prev = obs({ id: "o-1", observedAt: "2026-08-28T01:30:00.000Z", densityPerMm: 7.2, patterns: ["normal"] });
-    render(<ReportBody obs={obs({ densityPerMm: 6.4, patterns: ["sugar_excess"] })} prev={prev} />);
+    const prev = prior(7.2,["normal"]);
+    const sameRange = {...measurement, lengthMm:5, count:36, densityPerMm:7.2,
+      points:Array.from({length:36},(_,i)=>({x:0.26+i*0.013,y:0.32}))};
+    prev.densityFields = [{imageKey:"img-1",status:"counted",measurement:sameRange}];
+    render(<ReportBody obs={linked({ densityPerMm: 6.4, patterns: ["sugar_excess"],
+      densityMeasurement:{...sameRange,count:32,densityPerMm:6.4,points:sameRange.points.slice(0,32)} })} prev={prev} />);
     const chart = screen.getByTestId("capillary-grade-chart");
     const rows = Array.from(chart.querySelectorAll('[data-testid="site-grade-row"]'));
     expect(rows.map((r) => r.querySelector('[data-testid="site-grade-letter"]')!.textContent)).toEqual(["C", "C"]);
@@ -165,8 +178,8 @@ describe("レポートの標準の並び", () => {
   });
 
   it("本数は大きく出し、数えた本数・範囲・前回との差（事実だけ）を添える", () => {
-    const prev = obs({ id: "o-1", observedAt: "2026-08-28T01:30:00.000Z", densityPerMm: 4, densityMeasurement: null });
-    render(<ReportBody obs={obs()} prev={prev} />);
+    const prev = prior(4);
+    render(<ReportBody obs={linked()} prev={prev} />);
     const card = screen.getAllByText("本数（1mmあたり）")[0].closest("div")!;
     expect(card.textContent).toContain("3 本/mm");
     expect(card.textContent).toContain("数えた本数 3本／範囲 1.00 mm");
@@ -307,8 +320,8 @@ describe("レポートの書き方（結論から読める）", () => {
   });
 
   it("前回があるときは、本数の差を事実として書く", () => {
-    const prev = obs({ id: "o-1", observedAt: "2026-08-28T01:30:00.000Z", densityPerMm: 4, densityMeasurement: null });
-    render(<ReportBody obs={obs()} prev={prev} />);
+    const prev = prior(4);
+    render(<ReportBody obs={linked()} prev={prev} />);
     expect(screen.getByTestId("report-guide").textContent).toContain(
       "本数は1mmあたり3本で、前回の4本から1本減りました。",
     );

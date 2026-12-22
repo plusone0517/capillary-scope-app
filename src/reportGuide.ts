@@ -318,6 +318,7 @@ export type ReportGuideInput = {
   prevDensity: number | null;
   /** 撮影の条件が前回とそろっているか（そろっていないときは、差を書かない）。 */
   comparable: boolean;
+  comparisonUnverified?: boolean;
 };
 
 export type ReportGuide = {
@@ -338,6 +339,8 @@ function densitySentence(input: ReportGuideInput): string {
     return "本数は今回数えていません。次回は本数も数えて、比べる基準にします。";
   if (prevDensity == null)
     return `本数は1mmあたり${num(density)}本でした。次回から、この数字と比べます。`;
+  if (input.comparisonUnverified)
+    return "今回確認した本数は1mmあたり" + num(density) + "本です。次回は同じ位置と撮影条件で確認しましょう。";
   if (!comparable)
     return `本数は1mmあたり${num(density)}本でした（前回は${num(prevDensity)}本。撮影の条件が前回と異なります）。`;
   const diff = Math.round((density - prevDensity) * 10) / 10;
