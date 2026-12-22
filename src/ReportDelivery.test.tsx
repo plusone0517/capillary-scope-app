@@ -100,3 +100,26 @@ it("動画から保存した同じ画像や再取り込みを重複して解析�
   const same = {...img("a"),previewUrl:"blob:second"};
   expect(analysisTargets([img("a"),same],1,[img("a"),img("b")])).toEqual([same,img("b")]);
 });
+
+it("今回の動画のみ発行時に選択し、再発行時にはオフへ戻す",async()=>{
+  const base = (await api.getObservation({id:"obs-5"})).observation!;
+  const storagePath="capillary/preview/obs-5/videos/video-temp.mp4";
+  vi.spyOn(api,"getObservation").mockImplementation(async({id})=>id==="obs-5" ?
+    { observation:{...base,receiveToken:null, video:{storagePath,url:"blob:clip",mimeType:"video/mp4",durationSec:5}} } :
+    {observation:null});
+  const issue=vi.spyOn(api,"issueReportQr").mockResolvedValue({
+    token:"preview-token-for-ui-check",expiresAt:"2027-01-12",includesVideo:true,
+  });
+  const {box}=await openQr("obs-5");
+  const choice=screen.getByRole("checkbox",{name:/今回の動画を含める/}) as HTMLInputElement;
+  expect(choice.checked).toBe(false);
+  fireEvent.click(choice);
+  expect(issue).not.toHaveBeenCalled();
+  fireEvent.click(box.getByText("QRコードを発行する"));
+  await box.findByTestId("report-qr");
+  expect(issue).toHaveBeenCalledWith({reportId:"rep-5",includeVideoPath:storagePath});
+  expect(screen.getByText(/発行済みのQR.*今回の動画あり/)).toBeTruthy();
+  expect(choice.checked).toBe(false);
+  fireEvent.click(screen.getByText("動画なしでQRを再発行"));
+  await waitFor(()=>expect(issue).toHaveBeenLastCalledWith({reportId:"rep-5"}));
+});

@@ -317,12 +317,10 @@ try {
         assert.ok(Math.abs((marker.x+marker.width/2-photo.x)/photo.width-.35)<.015);
         assert.ok(Math.abs((marker.y+marker.height/2-photo.y)/photo.height-.45)<.015);
       }
-      await page.evaluate(()=>{window.print=()=>{window.printed=document.getElementById("scope-digest").cloneNode(true)}});
+      await page.evaluate(()=>{window.print=()=>{window.printed=true}});
       await button("要約版を印刷（A4・3ページ）").click();
       await page.waitForFunction(()=>window.printed);
-      await page.locator("#scope-digest").waitFor({state:"detached"});
       await page.emulateMedia({media:"print"});
-      await page.evaluate(()=>{document.body.append(window.printed);document.documentElement.dataset.print="digest"});
       await page.locator("#scope-digest").waitFor();
       assert.equal(await page.locator("#scope-digest .digest-page").count(),3);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
@@ -330,7 +328,8 @@ try {
       const pdf = await page.pdf({preferCSSPageSize:true,printBackground:true});
       const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
       assert.equal(pages,3,"digest PDF page count");
-      await page.evaluate(()=>{window.printed.remove();delete document.documentElement.dataset.print});
+      await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
+      await page.locator("#scope-digest").waitFor({state:"detached"});
       await page.emulateMedia({media:"screen"});
       console.log("comparison drag, zoom, wipe, 28-pattern positions and three-page print passed");
       await button("編集する").click();

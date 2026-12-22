@@ -26,6 +26,24 @@ const db = {doc, collection, runTransaction: fn => fn({
   update:(ref,v)=>data.set(ref.key,{...data.get(ref.key),...v})
 })};
 require.cache[require.resolve("firebase-admin/firestore")].exports = {...fs, getFirestore:()=>db};
+const storage = require("firebase-admin/storage");
+const clipPath = "capillary/p/o/videos/video-abc.mp4";
+const sample = Buffer.from("sample video bytes");
+let version = "975";
+const store = {bucket:()=>({
+  file:(path,options)=>({
+    async getMetadata(){
+      assert.equal(path,clipPath);
+      return [{generation:version,contentType:"video/mp4",size:String(sample.length)}];
+    },
+    async download({start,end}){
+      assert.equal(path,clipPath);
+      assert.equal(options.generation,version);
+      return [sample.subarray(start,end+1)];
+    }
+  })
+})};
+require.cache[require.resolve("firebase-admin/storage")].exports = {...storage, getStorage:()=>store};
 const app = require("../lib/index");
 const issue = (uid, reportId="r") => app.issueClaimToken.run({auth:{uid},data:{reportId}});
 const open = (token,reportId="r")=>app.openSharedReport.run({data:{token,reportId}});
@@ -75,4 +93,39 @@ test("former or unrelated store history is absent from QR output",async()=>{
     data.set("observations/"+i,{patientId:"p",salonIds,recordedAt:fs.Timestamp.fromMillis(5),images:[]});
   const result=await open((await issue("a")).token);
   assert.deepEqual(result.history.map(x=>x.id),["own","o"]);
+});
+
+test("QR playback is opt-in, pinned and stops on expiry, replacement, reassignment and reissue",async()=>{
+  const current = data.get("observations/o");
+  Object.assign(current,{status:"finalized",videos:[{storagePath:clipPath,contentType:"video/mp4"}]});
+  data.set("observations/old",{...current,recordedAt:fs.Timestamp.fromMillis(1),
+    videos:[{storagePath:clipPath.replace("/o/","/old/"),contentType:"video/mp4"}]});
+  const allow=(path=clipPath)=>app.issueClaimToken.run({auth:{uid:"a"},data:{reportId:"r",includeVideoPath:path}});
+  const play=(token,videoOffset=0)=>app.openSharedReport.run({data:{token,reportId:"r",videoOffset}});
+  const ordinary=await issue("a");
+  assert.equal((await open(ordinary.token)).videoAvailable,false);
+  await assert.rejects(play(ordinary.token));
+  await assert.rejects(allow(clipPath.replace("/o/","/old/")),denied);
+  const selected=await allow();
+  const result=await open(selected.token);
+  assert.equal(result.videoAvailable,true);
+  assert.deepEqual(result.observation.data.videos,[]);
+  assert.deepEqual(result.previous.data.videos,[]);
+  assert.ok(!JSON.stringify(result).includes("/videos/"));
+  assert.equal((await play(selected.token)).data,sample.toString("base64"));
+  await assert.rejects(play(selected.token,1));
+  current.salonIds=["B"];
+  await assert.rejects(play(selected.token));
+  current.salonIds=["A"];
+  version="976";
+  await assert.rejects(play(selected.token));
+  const another=await allow();
+  await assert.rejects(play(selected.token));
+  const c=data.get("claims/"+another.claimId);
+  c.expiresAt=fs.Timestamp.fromMillis(1);
+  await assert.rejects(play(another.token));
+  const final=await allow();
+  assert.equal((await play(final.token)).mime,"video/mp4");
+  await issue("a");
+  await assert.rejects(play(final.token));
 });

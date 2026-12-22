@@ -64,6 +64,7 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
     <div className="digest-head"><LogoMark size={36}/><b>毛細血管観察レポート</b><span>メディプロ医薬　{page} / 3</span></div>
     <div className="digest-id"><span>{obs.subjectName} 様</span><span>{date(obs.observedAt)}　{fingerLabel(obs.finger)}</span></div>
     <h1>{title}</h1>
+    {obs.subjectName.includes("（ダミー）") && <b>表示確認用の架空の記録です。</b>}
   </>;
   const image=(p:typeof primary | null,caption:string)=><div>
     <b>{caption}　{p?.title}</b>
@@ -142,15 +143,26 @@ export function PrintDigest(props:Props) {
     if (!open || !root.current) return;
     let stopped=false;
     const images=Array.from(root.current.querySelectorAll("img"));
-    const timer=window.setTimeout(()=>{if (!stopped) setOpen(false);},20000);
+    const done=()=>{
+      if (document.documentElement.dataset.print==="digest") delete document.documentElement.dataset.print;
+      if (!stopped) setOpen(false);
+    };
+    let timer=window.setTimeout(done,20000);
     void Promise.all([document.fonts.ready,...images.map(img=>img.decode().catch(()=>{}))]).then(()=>{
       if (stopped) return;
       clearTimeout(timer);
       document.documentElement.dataset.print="digest";
+      window.addEventListener("afterprint",done,{once:true});
+      timer=window.setTimeout(done,120000);
       try { window.print(); }
-      finally { delete document.documentElement.dataset.print; setOpen(false); }
+      catch { done(); }
     });
-    return ()=>{stopped=true;clearTimeout(timer);};
+    return ()=>{
+      stopped=true;
+      clearTimeout(timer);
+      window.removeEventListener("afterprint",done);
+      done();
+    };
   },[open]);
   return <div className="no-print mb-3 flex justify-end">
     <button type="button" className="min-h-12 rounded border border-[var(--accent)] px-4 text-base font-bold text-[var(--accent)]"
