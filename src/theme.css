@@ -140,6 +140,23 @@
 .r-guide { font-size: 28px; font-weight: 700; line-height: 1.35; }
 .r-level { font-size: 16px; font-weight: 700; line-height: 1.4; background: #fff; border-radius: 999px; padding: 2px 14px; white-space: nowrap; }
 
+.r-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.65fr);
+  gap: 1rem;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+@media screen and (max-width: 800px), print {
+  .r-match { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .r-match > div { grid-column: 1 / -1; }
+}
+@media print {
+  #report-print .r-match { break-inside: avoid; }
+  #report-print .r-match img { max-height: 36mm; }
+  #report-print .r-match figure > :last-child { height: 36mm; }
+}
+
 /* ===== 印刷：レポートだけをA4で出す =====
    文字は大きめにする（受け取る方が読みやすい大きさ。本文 19.5pt・行間 1.9、
    小さめの要素も 18pt）。1枚に収めることより読みやすさを優先し、複数ページになる。

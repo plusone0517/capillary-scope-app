@@ -3,6 +3,7 @@
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
 // サンプルの対象者・画像はすべて架空のもの。
 import type { AiProvider, OwnAi, SalonAiView } from "../api";
+import { cleanMatches } from "../reportMatches";
 import { STEP_LABEL, STEP_PRICE_YEN } from "../credit";
 import type { AuditLogRecord } from "../auditLog";
 import { getAccess } from "../access";
@@ -891,9 +892,15 @@ export const api: typeof RealApi = {
         summary: args.summaryNote ?? "今回の観察では、左手・薬指の毛細血管を確認しました。",
         referralGiven: args.referralGiven,
         aiCompare: args.aiCompare ?? null,
+        patternMatches: cleanMatches(args.patternMatches, args.patterns, args.images.map(i => i.sourceKey ?? ""),
+          args.images.map((_, i) => `${id}/img-${i}`)),
+        patternFrames: args.images.flatMap((img, i) => img.patternFrame ? [{
+          id: `${id}/img-${i}`, url: `data:${img.mimeType};base64,${img.dataBase64}`, number: img.patternFrame,
+        }] : []),
         images:
           args.images.length > 0
-            ? args.images.map((img, i) => ({
+            ? args.images.filter(img => !img.patternFrame).map((img, i) => ({
+                tipReading: img.tipReading,
                 id: `${id}/img-${i}`,
                 url: `data:${img.mimeType};base64,${img.dataBase64}`,
                 isPrimary: i === (args.primaryIndex ?? 0),
@@ -934,6 +941,8 @@ export const api: typeof RealApi = {
       o.consent = normalizeConsent(args.consent);
       o.consentRecord = { formVersion: CONSENT_FORM_VERSION, recordedAt: new Date().toISOString() };
     }
+    o.patternMatches = cleanMatches(args.patternMatches ?? o.patternMatches, args.patterns,
+      [...o.images, ...(o.patternFrames ?? [])].map(img => img.id));
     if (args.densityMeasurement !== undefined) o.densityMeasurement = args.densityMeasurement;
     if (args.densityFields !== undefined) o.densityFields = args.densityFields ?? [];
     return { ok: true };

@@ -7,6 +7,8 @@
 //
 // 選んだ代表画像を先頭に、静止画と動画の異なる画像を最大5枚解析する。
 
+import type { TipReading } from "./tipReading";
+import { matchedFrames, selectedMatches } from "./reportMatches";
 import { WordingCheck } from "./WordingCheck";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
 import { patternReviewOf, type AiAnalysisMeta } from "./patternReview";
@@ -108,6 +110,7 @@ export function SimpleNewScreen({
   usePreselectedCustomer(customerId, setCustomer);
   const [consent, setConsent] = useState<ConsentState>(UNCONFIRMED_CONSENT);
   // 画像（視野）ごとの、本数を数えた記録・評価できないとした記録（鍵は画像のプレビューURL）。
+  const [tipReadings, setTipReadings] = useState<Record<string, TipReading>>({});
   const [fieldCounts, setFieldCounts] = useState<FieldCounts>({});
   const [images, setImages] = useState<CapturedImage[]>([]);
   const [primaryIndex, setPrimaryIndex] = useState(0);
@@ -151,6 +154,9 @@ export function SimpleNewScreen({
   const source = JSON.stringify([primaryIndex, images.map(img => img.previewUrl), video?.previewUrl]);
   const changedSinceAnalysis = analyzedSource !== null && analyzedSource !== source;
   const [aiNote, setAiNote] = useState<string | null>(null);
+  const [poorImages, setPoorImages] = useState<Set<string>>(new Set());
+  const [sourceFrames, setSourceFrames] = useState<AnalyzedImageInput[]>([]);
+  const [partialImages, setPartialImages] = useState<Set<string>>(new Set());
   const [aggregated, setAggregated] = useState<AggregatedCandidate[]>([]);
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
   // AIが初めに選んだ形（スタッフがどこを直したかを比べ、保存のときに残す）。
@@ -182,6 +188,9 @@ export function SimpleNewScreen({
     },
   });
   const prev = previous.data ?? null;
+
+  const readingFor = (key: string): TipReading | undefined =>
+    poorImages.has(key) ? { kind: "unclear" } : tipReadings[key];
 
   const togglePattern = (code: string) => {
     setSelectedPatterns((current) =>
@@ -239,6 +248,8 @@ export function SimpleNewScreen({
     }
 
     const readings: typeof imageNotes = [];
+    const partial = new Set<string>();
+    const poor = new Set<string>();
     setAiProgress({ done: 0, total: targets.length });
     const perImage: { previewUrl: string; candidates: AiPatternCandidate[] }[] =
       [];
@@ -270,9 +281,11 @@ export function SimpleNewScreen({
           warning: res.quality === "poor" || res.quality === "partial",
         });
         if (res.quality === "poor") {
+          poor.add(target.previewUrl);
           unclear += 1;
           continue;
         }
+        if (res.quality === "partial") partial.add(target.previewUrl);
         perImage.push({
           previewUrl: target.previewUrl,
           // サーバー側で正規コードへの照合は済んでいるが、表示側でも守る。
@@ -286,6 +299,7 @@ export function SimpleNewScreen({
       }
     }
     setImageNotes(readings);
+    setPoorImages(poor);
     setAiProgress(null);
     // 高機能：前回の代表画像と、今回の代表画像を見比べる（前回の記録があるときだけ）。
     const current = images[primaryIndex];
@@ -332,6 +346,8 @@ export function SimpleNewScreen({
     const result = aggregateCandidates(perImage);
     setAnalyzedSource(source);
     setAggregated(result);
+    setSourceFrames(frames);
+    setPartialImages(partial);
     // 集約結果の上位を、AIの判定として初めの選択に入れる。スタッフは違うところだけ直す。
     const aiCodes = selectDraftCodes(result);
     setSelectedPatterns(aiCodes);
@@ -407,7 +423,11 @@ export function SimpleNewScreen({
 
   const create = useMutation({
     mutationFn: async () => {
+      const matches = aiPhase === "done" && !changedSinceAnalysis && canUseAi(consent)
+        ? selectedMatches(aggregated, selectedPatterns, partialImages) : [];
+      const frameImages = video ? matchedFrames(sourceFrames, matches) : [];
       return api.createObservation({
+        patternMatches: matches,
         customerId: customer?.id,
         subjectName: customer?.displayName ?? "",
         subjectId: customer?.localCode ?? undefined,
@@ -436,10 +456,16 @@ export function SimpleNewScreen({
         summaryNote: summaryText.trim() || undefined,
         adviceMemo: adviceText.trim() || undefined,
         referralGiven: false,
-        images: images.map((img) => ({
-          dataBase64: img.dataBase64,
-          mimeType: img.mimeType,
-        })),
+        images: [
+          ...images.map(img => ({
+            tipReading: readingFor(img.previewUrl),
+            sourceKey: img.previewUrl, dataBase64: img.dataBase64, mimeType: img.mimeType,
+          })),
+          ...frameImages.map(img => ({
+            sourceKey: img.previewUrl, dataBase64: img.dataBase64, mimeType: img.mimeType,
+            patternFrame: img.patternFrame,
+          })),
+        ],
         primaryIndex: images.length > 0 ? primaryIndex : undefined,
         video: video
           ? {
@@ -790,9 +816,11 @@ export function SimpleNewScreen({
                 url: img.previewUrl,
                 frame: img.frame ?? null,
                 isPrimary: i === primaryIndex,
+                tipReading: readingFor(img.previewUrl),
               }))}
               value={fieldCounts}
               onChange={setFieldCounts}
+              onRead={(key, result) => setTipReadings(old => ({ ...old, [key]: result }))}
             />
           </section>
           <section aria-label="レポートの文章" data-testid="report-text" className="order-5 flex flex-col gap-3">

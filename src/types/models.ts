@@ -105,6 +105,9 @@ export interface MediaRef {
   sizeBytes: number;
   /** 代表画像かどうか（画像のみ）。 */
   isPrimary?: boolean;
+  /** 照合に使った動画の静止画。写真の視野とは分ける。 */
+  patternFrame?: number;
+  tipReading?: import("../tipReading").TipReading;
 }
 
 /** 血流速度の参考値（試作計測）。較正がある場合のみ mm/sec を入れる。 */
@@ -192,6 +195,7 @@ export interface Observation {
    * 形は src/densityFields.ts の StoredDensityField[]。旧データには無い。
    */
   densityFields?: unknown;
+  patternMatches?: unknown;
   /** 流れの印象コード（good / slow / stagnant）。 */
   flowImpression: string;
   /** 色の印象コード（bright_red / dark_red / pale）。 */

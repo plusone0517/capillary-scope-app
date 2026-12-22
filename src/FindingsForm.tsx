@@ -1,6 +1,8 @@
 // 所見入力フォーム（撮影の型どおりの項目）。
 // 新規作成と編集で共用する。値の保持は親コンポーネント側。
 
+import type { TipReading } from "./tipReading";
+import type { PatternMatch } from "./reportMatches";
 import { WordingCheck } from "./WordingCheck";
 import type { AiStep } from "./credit";
 import { PatternReviewNote, PatternSourceMark } from "./PatternReviewNote";
@@ -56,6 +58,7 @@ export function emptyIntervention(): InterventionDraft {
 export type FindingsState = {
   /** AIが初めに選んだ形（このフォームで「AIに判定させる」を使ったときだけ。保存はしない、比べるためのもの）。 */
   aiPatterns?: string[] | null;
+  patternMatches?: PatternMatch[];
   /** そのときのAIの解析の版とモデル（patternReview に一緒に残す）。 */
   aiMeta?: AiAnalysisMeta | null;
   /** 選んだ顧客。保存時はこの顧客のIDで記録する（氏名での突き合わせはしない）。 */
@@ -201,6 +204,7 @@ export function FindingsForm({
   aiImageUrl = null,
   measureImageUrl = null,
   measureImages = [],
+  onRead,
   calibrationUmPerPx = null,
   onDraftReport,
   aiTierSlot,
@@ -230,6 +234,7 @@ export function FindingsForm({
   measureImageUrl?: string | null;
   /** 本数を数える対象の画像（この観察の画像すべて、並び順）。 */
   measureImages?: FieldImage[];
+  onRead?: (key: string, reading: TipReading) => void;
   /** 保存済みの較正値（μm/px）。自動計測パネルの初期値にする。 */
   calibrationUmPerPx?: number | null;
   /**
@@ -314,7 +319,8 @@ export function FindingsForm({
         return;
       }
       // サーバー側で正規コードへの照合は済んでいるが、表示側でも守る。
-      const found = res.candidates.filter((c) => capillaryPatternByCode[c.code]);
+      const source = measureImages.find(img => img.isPrimary) ?? measureImages[0];
+      const found = res.quality === "poor" ? [] : res.candidates.filter((c) => capillaryPatternByCode[c.code]);
       setAiCandidates(found);
       setAiQuality(res.quality === "poor" || res.quality === "partial" ? { level: res.quality, note: res.qualityNote ?? "" } : null);
       // AIの判定を初めの選択として入れる（スタッフが先に選んだ形は残す）。スタッフは違うところだけ直す。
@@ -324,6 +330,9 @@ export function FindingsForm({
         ...value,
         patterns: [...value.patterns, ...codes.filter((c) => !value.patterns.includes(c))],
         aiPatterns: codes,
+        patternMatches: source ? found.map(c => ({
+          ...c, imageKey: source.key, hitFrames: 1, totalFrames: 1, partial: res.quality === "partial",
+        })) : [],
         aiMeta: res.promptVersion || res.model ? { promptVersion: res.promptVersion, model: res.model } : null,
       });
       setAiStatus("done");
@@ -560,6 +569,7 @@ export function FindingsForm({
         </label>
         <DensityFieldsPanel
           images={measureImages}
+          onRead={onRead}
           value={value.densityFields}
           onChange={(next) => {
             const keys = measureImages.map((img) => img.key);

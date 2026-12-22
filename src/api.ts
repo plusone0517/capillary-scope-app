@@ -29,6 +29,8 @@
 
 import { capillaryGradeLines } from "./capillaryGrades";
 import type { PatternReview } from "./patternReview";
+import type { TipReading } from "./tipReading";
+import { cleanMatches, type PatternMatch } from "./reportMatches";
 import type { SiteAgreementInput } from "./aiAgreement";
 import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
 import { summarizeVisits, type CustomerVisitSummary, type VisitEvent } from "./visits";
@@ -143,6 +145,7 @@ export type ObservationImageRecord = {
   id: string;
   url: string;
   isPrimary: boolean;
+  tipReading?: TipReading;
 };
 
 export type ObservationVideoRecord = {
@@ -191,6 +194,8 @@ export type ObservationRecord = {
   status: string;
   finalizedAt: string | null;
   images: ObservationImageRecord[];
+  patternFrames?: { id: string; url: string; number: number }[];
+  patternMatches?: PatternMatch[];
   video: ObservationVideoRecord | null;
   calibrationUmPerPx: number | null;
   flowSpeedPxPerSec: number | null;
@@ -447,6 +452,7 @@ export type InterventionInput = {
 };
 
 export type ObservationInput = {
+  patternMatches?: PatternMatch[];
   /** 28種の形を、AIの判定からスタッフがどう直したか（AIを使ったときだけ。patternReview.ts）。 */
   patternReview?: PatternReview | null;
   /** 高機能で、前回の画像と見比べた結果（見比べた回だけ）。 */
@@ -497,7 +503,7 @@ export type ObservationInput = {
 };
 
 export type CreateObservationArgs = ObservationInput & {
-  images: ImageInput[];
+  images: (ImageInput & { sourceKey?: string; patternFrame?: number; tipReading?: TipReading })[];
   /** 画像ごとの視野の記録（images と同じ並び。数えていない画像は null）。 */
   imageCounts?: (FieldCount | null)[];
   primaryIndex?: number;
@@ -1031,8 +1037,12 @@ async function buildRecord(
   const study = studyToCompat(obs.study ?? null);
 
   const images: ObservationImageRecord[] = [];
+  const patternFrames: NonNullable<ObservationRecord["patternFrames"]> = [];
+  const patternMatches = cleanMatches(obs.patternMatches, obs.patterns ?? [],
+    (obs.images ?? []).map(img => img.storagePath));
   for (const media of obs.images ?? []) {
-    imageOwnerCache.set(media.storagePath, id);
+    if (media.patternFrame && !patternMatches.some(m => m.imageKey === media.storagePath)) continue;
+    if (!media.patternFrame) imageOwnerCache.set(media.storagePath, id);
     // 1ファイルだけ URL が取れなくても、レポート全体を開けるようにする
     // （URL が空の画像は表示側で「画像なし」と同じ扱いになる）。
     let url = "";
@@ -1041,10 +1051,15 @@ async function buildRecord(
     } catch {
       url = "";
     }
+    if (media.patternFrame) {
+      patternFrames.push({ id: media.storagePath, url, number: media.patternFrame });
+      continue;
+    }
     images.push({
       id: media.storagePath,
       url,
       isPrimary: media.isPrimary ?? false,
+      tipReading: media.tipReading,
     });
   }
   const firstVideo = ctx.withVideo ? (obs.videos ?? [])[0] : undefined;
@@ -1103,6 +1118,8 @@ async function buildRecord(
       ? reportInfo.report.finalizedAt.toDate().toISOString()
       : null,
     images,
+    patternMatches,
+    patternFrames,
     video,
     ...flow,
     ...study,
@@ -1278,7 +1295,7 @@ function consentDocFromState(state: ConsentState): DocumentData {
 
 /** 観察の文書から、視野の記録を取り出す（旧い観察は、数えた1枚を代表画像の視野として扱う）。 */
 function storedFieldsOf(obs: Observation): StoredDensityField[] {
-  const images = obs.images ?? [];
+  const images = (obs.images ?? []).filter(m => !m.patternFrame);
   const primary = images.find((m) => m.isPrimary) ?? images[0];
   const legacy = normalizeMeasurement(obs.densityMeasurement);
   return fieldsOfObservation({
@@ -1288,6 +1305,13 @@ function storedFieldsOf(obs: Observation): StoredDensityField[] {
       legacy && legacy.densityPerMm === (obs.densityPerMm ?? null) ? legacy : null,
     primaryImageKey: primary?.storagePath ?? null,
   });
+}
+
+// 動画を差し替え・削除したとき、旧動画の照合画像と座標も一緒に外す。
+function withoutPatternFrames(data: Observation): DocumentData {
+  const images = (data.images ?? []).filter(m => !m.patternFrame);
+  if (images.length === (data.images ?? []).length) return {};
+  return { images, patternMatches: cleanMatches(data.patternMatches, data.patterns, images.map(m => m.storagePath)) };
 }
 
 function observationDataFromInput(
@@ -1393,7 +1417,7 @@ async function toListItem(
   patient: Patient | null,
 ): Promise<ObservationListItem> {
   const primary =
-    (obs.images ?? []).find((m) => m.isPrimary) ?? (obs.images ?? [])[0];
+    (obs.images ?? []).find((m) => m.isPrimary) ?? (obs.images ?? []).find(m => !m.patternFrame);
   let primaryImageUrl: string | null = null;
   if (primary) {
     imageOwnerCache.set(primary.storagePath, id);
@@ -2131,7 +2155,10 @@ export const api = {
     try {
       for (const [i, image] of args.images.entries()) {
         const media = await uploadImage(patientId, obsRef.id, image, i);
-        images.push({ ...media, isPrimary: i === primaryIndex });
+        images.push(image.patternFrame
+          ? { ...media, patternFrame: image.patternFrame, isPrimary: false }
+          : { ...media, isPrimary: i === primaryIndex,
+              ...(image.tipReading ? { tipReading: image.tipReading } : {}) });
       }
       if (args.video) {
         videos.push(await uploadVideo(patientId, obsRef.id, args.video));
@@ -2141,6 +2168,9 @@ export const api = {
       const counts = countsByKey(imageKeys, args.imageCounts);
       await setDoc(obsRef, {
         ...observationDataFromInput(args, patientId),
+        patternMatches: args.consent?.aiAnalysis === "granted"
+          ? cleanMatches(args.patternMatches, args.patterns, args.images.map(i => i.sourceKey ?? ""), imageKeys)
+          : [],
         salonIds: await salonIdsOfPatient(patientId),
         densityFields: toStoredFields(imageKeys, counts),
         consent: consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT),
@@ -2180,6 +2210,12 @@ export const api = {
     }
     // 画像・動画・血流速度・状態はこの更新では触らない（試用版と同じ分担）。
     const update = observationDataFromInput(args, patientId);
+    // 編集でAIを使わなければ、残した型と現存する画像の組だけを引き継ぐ。
+    if (data.patternMatches || args.patternMatches !== undefined) {
+      update.patternMatches = normalizeConsent(args.consent ?? data.consent).aiAnalysis === "granted"
+        ? cleanMatches(args.patternMatches ?? data.patternMatches, args.patterns, data.images.map(m => m.storagePath))
+        : [];
+    }
     // 同意は、欄が渡され、かつ内容が変わったときだけ書き換える
     // （記録日時・記録者・同意書の版を、内容が同じ再保存で上書きしない）。
     if (
@@ -2200,7 +2236,8 @@ export const api = {
   }): Promise<{ imageId: string }> {
     const { ref, data } = await getObservationDoc(args.observationId);
     const existing = data.images ?? [];
-    if (existing.length >= 5) {
+    const photoCount = existing.filter(m => !m.patternFrame).length;
+    if (photoCount >= 5) {
       throw new Error("画像は1回の観察で最大5枚までです");
     }
     const media = await uploadImage(
@@ -2209,12 +2246,12 @@ export const api = {
       args.image,
       existing.length,
     );
-    const makePrimary = args.makePrimary || existing.length === 0;
-    const next: MediaRef[] = existing.map((m) => ({
+    const makePrimary = args.makePrimary || photoCount === 0;
+    let next: MediaRef[] = existing.map((m) => ({
       ...m,
       isPrimary: makePrimary ? false : (m.isPrimary ?? false),
     }));
-    next.push({ ...media, isPrimary: makePrimary });
+    next = [...next.filter(m => !m.patternFrame), { ...media, isPrimary: makePrimary }, ...next.filter(m => m.patternFrame)];
     await updateDoc(ref, { images: next, updatedAt: serverTimestamp() });
     imageOwnerCache.set(media.storagePath, args.observationId);
     return { imageId: media.storagePath };
@@ -2240,7 +2277,8 @@ export const api = {
       (m) => m.storagePath !== args.imageId,
     );
     if (target.isPrimary && next.length > 0) {
-      next = next.map((m, i) => ({ ...m, isPrimary: i === 0 }));
+      const first = next.find(m => !m.patternFrame);
+      next = next.map(m => ({ ...m, isPrimary: m === first }));
     }
     // 消す画像で本数を数えていたら、その視野を外して、平均を出し直す。
     const fields = storedFieldsOf(data);
@@ -2261,7 +2299,8 @@ export const api = {
     }
     // 先にドキュメントを更新してから実体を消す（更新が失敗したときに、
     // ドキュメントが消えたファイルを指したままになるのを避ける）。
-    await updateDoc(ref, { images: next, ...countUpdate, updatedAt: serverTimestamp() });
+    const patternMatches = cleanMatches(data.patternMatches, data.patterns, next.map(m => m.storagePath));
+    await updateDoc(ref, { images: next, patternMatches, ...countUpdate, updatedAt: serverTimestamp() });
     await deleteStorageQuietly(target.storagePath);
     imageOwnerCache.delete(args.imageId);
     return { ok: true };
@@ -2274,7 +2313,7 @@ export const api = {
     const { ref, data } = await getObservationDoc(args.observationId);
     const next = (data.images ?? []).map((m) => ({
       ...m,
-      isPrimary: m.storagePath === args.imageId,
+      isPrimary: !m.patternFrame && m.storagePath === args.imageId,
     }));
     await updateDoc(ref, { images: next, updatedAt: serverTimestamp() });
     return { ok: true };
@@ -2286,6 +2325,7 @@ export const api = {
   }): Promise<{ ok: true }> {
     const { ref, data } = await getObservationDoc(args.observationId);
     const oldVideos = data.videos ?? [];
+    const frames = (data.images ?? []).filter(m => m.patternFrame);
     // 新しい動画を先にアップロードし、ドキュメントを差し替えてから
     // 旧動画の実体を消す（途中で失敗しても旧動画が壊れないようにする）。
     const media = await uploadVideo(
@@ -2297,6 +2337,7 @@ export const api = {
       // 動画を差し替えたら、旧動画で測った速度は無効になるため消す（試用版と同じ）。
       await updateDoc(ref, {
         videos: [media],
+        ...withoutPatternFrames(data),
         flowVelocity: null,
         updatedAt: serverTimestamp(),
       });
@@ -2304,7 +2345,7 @@ export const api = {
       await deleteStorageQuietly(media.storagePath);
       throw e;
     }
-    for (const old of oldVideos) {
+    for (const old of [...oldVideos, ...frames]) {
       await deleteStorageQuietly(old.storagePath);
     }
     return { ok: true };
@@ -2315,10 +2356,11 @@ export const api = {
     // removeImage と同じく、先にドキュメントを更新してから実体を消す。
     await updateDoc(ref, {
       videos: [],
+      ...withoutPatternFrames(data),
       flowVelocity: null,
       updatedAt: serverTimestamp(),
     });
-    for (const old of data.videos ?? []) {
+    for (const old of [...(data.videos ?? []), ...(data.images ?? []).filter(m => m.patternFrame)]) {
       await deleteStorageQuietly(old.storagePath);
     }
     return { ok: true };

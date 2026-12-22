@@ -7,6 +7,9 @@ import { normalizeConsent, UNCONFIRMED_CONSENT } from "./consent";
 import { consentReportRows } from "./consentText";
 import { CountedImage } from "./CountedImage";
 import type { DensityMeasurement } from "./densityCount";
+import { cleanMatches, matchedFrames, selectedMatches } from "./reportMatches";
+import { aggregateCandidates } from "./aiAnalysis";
+import { readTips } from "./tipReading";
 import { ReportBody } from "./ReportView";
 
 afterEach(cleanup);
@@ -189,6 +192,8 @@ describe("レポートの標準の並び", () => {
     const card = screen.getByText("本数（1mmあたり）").closest("div")!;
     expect(card.textContent).toContain("3.5 本/mm");
     expect(card.textContent).toContain("2か所で数えた平均（3、4 本/mm）");
+    expect(card.textContent).toContain("画像ごとに3〜4 本/mm");
+    expect(card.textContent).toContain("画像2　1.00 mmで4本");
     expect(card.textContent).not.toContain("数えた本数");
     // 観察画像（代表画像）には、その画像で数えた位置を重ねる。
     expect(screen.getByText(/番号の点/)).toBeTruthy();
@@ -450,5 +455,67 @@ describe("数えた位置の重ね表示", () => {
     render(<CountedImage src="blob:one" alt="代表の観察画像" measurement={null} />);
     load(screen.getByAltText("代表の観察画像"), 800, 450);
     expect(screen.queryByRole("img", { name: /数えた位置/ })).toBeNull();
+  });
+});
+
+describe("実画像と28型の照合", () => {
+  const matches = selectedMatches(aggregateCandidates([
+    { previewUrl:"blob:photo", candidates:[
+      {code:"normal", confidence:"medium", reason:"最初の候補", location:{x:40,y:20}},
+      {code:"tortuous", confidence:"medium", reason:"外した候補"},
+    ] },
+    { previewUrl:"blob:frame", candidates:[
+      {code:"normal", confidence:"high", reason:"中央に折り返しが並ぶ", location:{x:61,y:38}},
+    ] },
+  ]), ["normal"], new Set(["blob:frame"]));
+
+  it("最も確かだった場面を一度だけ保存し、同じ場面にだけ印を重ねる", () => {
+    const frame = {previewUrl:"blob:frame", dataBase64:"AA", mimeType:"image/jpeg" as const};
+    expect(matchedFrames([frame], [...matches, ...matches])).toHaveLength(1);
+    const saved = cleanMatches(matches, ["normal"], ["blob:photo","blob:frame"], ["img-1","still-2"]);
+    expect(saved).toHaveLength(1);
+    expect(JSON.stringify(saved)).not.toContain("blob:");
+    render(<ReportBody obs={obs({patternMatches:saved, patternFrames:[{id:"still-2",url:"blob:exact",number:2}]})} />);
+    const result = screen.getByTestId("pattern-evidence");
+    expect(result.textContent).toContain("動画の場面 2（一部のみ）");
+    expect(result.textContent).toContain("2枚のうち2枚");
+    expect(result.textContent).toContain("中央に折り返しが並ぶ");
+    expect(result.textContent).not.toMatch(/外した候補|最初の候補/);
+    expect(result.querySelector("img")?.src).toBe("blob:exact");
+    const dot = screen.getByTestId("pattern-location");
+    expect([dot.style.left, dot.style.top]).toEqual(["61%", "38%"]);
+  });
+
+  it("削除した画像、解除した型、不正な位置は使わず、位置不明の理由は残す", () => {
+    expect(cleanMatches(matches, [], ["blob:frame"])).toEqual([]);
+    expect(cleanMatches(matches, ["normal"], ["blob:other"])).toEqual([]);
+    const saved = cleanMatches([{...matches[0], location:{x:-1,y:38}}], ["normal"], ["blob:frame"], ["img-1"]);
+    render(<ReportBody obs={obs({patternMatches:saved})} />);
+    expect(screen.queryByTestId("pattern-location")).toBeNull();
+    expect(screen.getByText("中央に折り返しが並ぶ")).toBeTruthy();
+  });
+
+  it("自動の先端候補は、計測値・評価に混ぜず、評価できない画像の候補を隠す", () => {
+    render(<ReportBody obs={obs({densityPerMm:null, densityMeasurement:null, patterns:[],
+      images:[{id:"a",url:"blob:a",isPrimary:true,tipReading:{kind:"image",count:9}},
+        {id:"b",url:"blob:b",isPrimary:false,tipReading:{kind:"scale",count:5,lengthMm:1}}],
+      densityFields:[{imageKey:"b",status:"not_evaluable"}]})} />);
+    expect(document.body.textContent).toContain("先端候補 9本（目盛り未確認）");
+    expect(document.body.textContent).not.toContain("先端候補 5本");
+    expect(document.body.textContent).not.toContain("9 本/mm");
+    expect(screen.queryByTestId("capillary-grade-chart")).toBeNull();
+  });
+
+  it("目盛りなし・あり・不鮮明を区別して中央の範囲だけを数える", () => {
+    const width=800, height=450, data=new Uint8ClampedArray(width*height*4);
+    const img={width,height,data};
+    for(let i=0;i<data.length;i+=4) data.set([140,150,165,255],i);
+    expect(readTips(img)).toEqual({kind:"unclear"});
+    for(let x=100;x<=700;x+=100) for(let y=120;y<=300;y++) for(let dx=-7;dx<=7;dx++) {
+      if(y>=127 || dx*dx+(y-127)**2<=49) data.set([125,70,130,255],(y*width+x+dx)*4);
+    }
+    expect(readTips(img)).toEqual({kind:"image",count:7});
+    for(let x=217;x<=583;x++) for(const y of [50,51]) data.set([10,10,10,255],(y*width+x)*4);
+    expect(readTips(img)).toMatchObject({kind:"scale",count:3});
   });
 });

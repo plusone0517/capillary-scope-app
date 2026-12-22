@@ -14,7 +14,6 @@ import {
   densityPerMm,
   distancePx,
   isWithinRange,
-  lineAlongRow,
   loadCalibration,
   moveLine,
   nearestPointIndex,
@@ -33,6 +32,7 @@ import {
   saveScaleLabelMm,
   type ScaleBar,
 } from "./scaleDetect";
+import { tipLine } from "./tipReading";
 import { detectLoopTips, TIP_DETECT_VERSION, type TipDetection } from "./tipDetect";
 import {
   assessImageQuality,
@@ -137,9 +137,7 @@ export function DensityCounter({
       carriedProposal.current = null;
       setProposals(det.tips);
       // 線は、いちばん上の先端よりさらに少し上に置く（点が線に重ならないように）。
-      const row = det.row;
-      const above = Math.max(0, ...det.tips.map((t) => row.slope * t.x + row.intercept - t.y));
-      setLine(lineAlongRow(row, w, h, um, above + (w / 400) * 7));
+      setLine(tipLine(det, w, h, um));
     } else {
       setProposals([]);
       setLine(defaultLine(w, h, um));

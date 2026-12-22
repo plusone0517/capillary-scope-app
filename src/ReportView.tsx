@@ -29,6 +29,7 @@ patternNumberByCode,
 type ClinicalFlagKey,
 } from "./patterns";
 import { consentMethodText, consentReportRows } from "./consentText";
+import { CountDetails, PatternEvidence } from "./ReportEvidence";
 import { CountedImage } from "./CountedImage";
 import { fromStoredFields, representativeMeasurement, summarizeFields } from "./densityFields";
 import { TrendChart } from "./TrendChart";
@@ -185,7 +186,7 @@ export function ReportBody({
     compareRows.push({
       label: DENSITY_LABEL,
       value:
-        prev.densityPerMm != null && obs.densityPerMm != null
+        prevWarnings.length === 0 && prev.densityPerMm != null && obs.densityPerMm != null
           ? `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}（${formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）`
           : `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}`,
     });
@@ -395,6 +396,7 @@ export function ReportBody({
         {primary ? (
           <div className="flex flex-col gap-3">
             <CountedImage src={primary.url} alt="代表の観察画像" measurement={measurement} />
+            {others.length > 0 && <p className="r-small">画像{obs.images.indexOf(primary) + 1}（代表）</p>}
             {measurement && (
               <p className="r-small">
                 番号の点：白い線（{measurement.lengthMm.toFixed(2)} mm）の範囲で数えた先端
@@ -402,14 +404,14 @@ export function ReportBody({
             )}
             {others.length > 0 && (
               <div className="no-print grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {others.map((img, i) => (
-                  <img
-                    key={img.id}
-                    src={img.url}
-                    alt={`観察画像 ${i + 2}`}
-                    className="aspect-[4/3] w-full rounded-[var(--radius)] object-cover"
-                  />
-                ))}
+                {others.map((img) => {
+                  const field = fieldCounts[img.id];
+                  return <div key={img.id}>
+                    <CountedImage src={img.url} alt={`観察画像 ${obs.images.indexOf(img) + 1}`}
+                      measurement={fieldsValid && field?.status === "counted" ? field.measurement : null} />
+                    <p className="r-small">画像{obs.images.indexOf(img) + 1}</p>
+                  </div>;
+                })}
               </div>
             )}
           </div>
@@ -472,7 +474,8 @@ export function ReportBody({
                 </p>
               )
             )}
-            {prev && prev.densityPerMm != null && obs.densityPerMm != null && (
+            <CountDetails obs={obs} fields={fieldCounts} summary={fieldSummary} valid={fieldsValid} />
+            {prev && prevWarnings.length === 0 && prev.densityPerMm != null && obs.densityPerMm != null && (
               <p className="r-small">
                 前回 {prev.densityPerMm} 本/mm（{formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）
               </p>
@@ -590,6 +593,8 @@ export function ReportBody({
               const pattern = capillaryPatternByCode[code];
               if (!pattern) return null;
               const shape = shapeGuideByCode[code];
+              const matched = obs.patternMatches?.some(m => m.code === code &&
+                (obs.images.some(img => img.id === m.imageKey) || obs.patternFrames?.some(img => img.id === m.imageKey)));
               return (
                 <article
                   key={code}
@@ -609,12 +614,13 @@ export function ReportBody({
                       </span>
                     )}
                   </div>
+                  {matched && <PatternEvidence obs={obs} code={code} name={pattern.name} />}
                   <div className="r-pattern-body flex flex-col gap-3 px-4 py-3 sm:flex-row">
-                    <PatternDiagram
+                    {!matched && <PatternDiagram
                       code={code}
                       title={`${pattern.name}の模式図`}
                       className="r-pattern-fig h-28 w-full shrink-0 rounded border border-[var(--border)] sm:w-52"
-                    />
+                    />}
                     <div className="r-pattern-text flex flex-col gap-1">
                       {shape ? (
                         <>

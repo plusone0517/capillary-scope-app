@@ -3,6 +3,7 @@
 // 対応環境は Windows PC（Chrome/Edge）と iPad（Safari）。
 
 import { useEffect, useRef, useState } from "react";
+import type { TipReading } from "./tipReading";
 import { useAccessLog } from "./useAccessLog";
 import { ReportDeliveryBox, DeliveryQrPanel } from "./ReportDelivery";
 import { AiTierSelector, aiButtonLabel, CreditReturnNotice, useAiExam, withAiExam } from "./ProMode";
@@ -452,6 +453,7 @@ function findingsToPayload(
     flagLoss: f.flags.loss,
     flagRamified: f.flags.ramified,
     patterns: f.patterns as CreateArgs["patterns"],
+    patternMatches: f.patternMatches?.filter(m => f.patterns.includes(m.code) && imageKeys.includes(m.imageKey)),
     patternReview: f.aiPatterns ? patternReviewOf(f.aiPatterns, f.patterns, f.aiMeta) : undefined,
     changeVsPrev: f.changeVsPrev
       ? (f.changeVsPrev as NonNullable<CreateArgs["changeVsPrev"]>)
@@ -852,6 +854,7 @@ function NewScreen({
     })),
   );
   const [images, setImages] = useState<CapturedImage[]>([]);
+  const [tipReadings, setTipReadings] = useState<Record<string, TipReading>>({});
   const [primaryIndex, setPrimaryIndex] = useState(0);
   const [video, setVideo] = useState<CapturedVideo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -889,6 +892,8 @@ function NewScreen({
         // 画像ごとの視野の記録（画像の並び順）。
         imageCounts: keys.map((key) => form.densityFields[key] ?? null),
         images: images.map((img) => ({
+          sourceKey: img.previewUrl,
+          tipReading: tipReadings[img.previewUrl],
           dataBase64: img.dataBase64,
           mimeType: img.mimeType,
         })),
@@ -959,7 +964,9 @@ function NewScreen({
               measureImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
               }
+              onRead={(key, reading) => setTipReadings(old => ({ ...old, [key]: reading }))}
               measureImages={images.map((img, i) => ({
+                tipReading: tipReadings[img.previewUrl],
                 key: img.previewUrl,
                 url: img.previewUrl,
                 frame: img.frame ?? null,
@@ -1548,6 +1555,7 @@ function EditScreen({
                   ?.url ?? null
               }
               measureImages={obs.images.map((img) => ({
+                tipReading: img.tipReading,
                 key: img.id,
                 url: img.url,
                 isPrimary: img.isPrimary,
