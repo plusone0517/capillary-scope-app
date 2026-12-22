@@ -282,6 +282,7 @@ export type AuditAction =
   | "staff.update"
   | "customer.share"
   | "salon.assignUnassigned"
+  | "salon.creditGrant"
   | "salon.aiKey"
   | "salon.aiSettings"
   | "salon.aiKeyRemove"

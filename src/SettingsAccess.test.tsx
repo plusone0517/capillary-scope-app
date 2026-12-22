@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAccess } from "./access";
 import type { StaffRole } from "./types/models";
@@ -61,4 +61,34 @@ it("company admin retains the administration page and no shop settings",()=>{
   expect(screen.getByRole("heading",{name:"管理"})).toBeTruthy();
   for (const name of ["自社AI設定","サロン","スタッフ","操作ログ"]) expect(screen.getByRole("tab",{name})).toBeTruthy();
   expect(screen.queryByText("自店AI設定")).toBeNull();
+});
+
+it.each(["サロン","クレジット"])("admin confirms the amount and the specific store before a grant via %s",async tab=>{
+  vi.spyOn(api,"listCreditAccounts").mockResolvedValue({accounts:[{salonId:"A",balance:120}]});
+  vi.spyOn(api,"listCreditLedger").mockResolvedValue({entries:[]});
+  const grant = vi.spyOn(api,"grantSalonCredit").mockResolvedValue({balance:1120,duplicate:false});
+  mount("admin");
+  fireEvent.click(screen.getByRole("tab",{name:tab}));
+  const buttons=await screen.findAllByRole("button",{name:"クレジットを付与"});
+  fireEvent.click(buttons[0]);
+  const check=screen.getByText("付与内容を確認");
+  expect((check as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByText("1,000円"));
+  await waitFor(()=>expect((check as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(check);
+  expect(screen.getByText("1,120円")).toBeTruthy();
+  expect(grant).not.toHaveBeenCalled();
+  const go=screen.getByText("1,000円分を付与する");
+  fireEvent.click(go);
+  fireEvent.click(go);
+  await screen.findByText("1,000円分を付与しました。");
+  expect(grant).toHaveBeenCalledTimes(1);
+  expect(grant.mock.calls[0][0]).toMatchObject({salonId:"A",salonName:"店舗A",amountYen:1000,expectedBalance:120});
+});
+it("shop manager has no grant controls",async()=>{
+  mount("manager");
+  await screen.findByText("店舗キー設定");
+  fireEvent.click(screen.getByRole("tab",{name:"クレジット"}));
+  await screen.findByText("明細（新しい順）");
+  expect(screen.queryByText("クレジットを付与")).toBeNull();
 });

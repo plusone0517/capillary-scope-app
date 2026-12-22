@@ -29,12 +29,13 @@ export const CHARGE_PRESETS = [1000, 3000, 5000, 10000];
 export const PREPAID_NOTICE_YEN = 10_000_000;
 
 export type ProKind = "capillary" | "skin" | "scalp";
-export type CreditEntryType = "charge" | "use" | "refund" | "adjust";
+export type CreditEntryType = "charge" | "grant" | "use" | "refund" | "adjust";
 
 export interface CreditEntry {
   id: string;
   salonId: string;
   type: CreditEntryType;
+  trial?: boolean;
   /** 増えた分はプラス、使った分はマイナス（円）。 */
   amount: number;
   balanceAfter: number;
@@ -50,6 +51,7 @@ export interface CreditEntry {
 
 export const ENTRY_LABEL: Record<CreditEntryType, string> = {
   charge: "チャージ",
+  grant: "管理者付与",
   use: "AIの利用",
   refund: "戻し（AIが動かなかった分）",
   adjust: "調整",

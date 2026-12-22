@@ -11,7 +11,7 @@
  * - Stripe のキーが入っていない（未設定・"none"）あいだは { configured: false } を返す。
  * - 試しのサロン（salons/{id}.creditTrial、2026-12-01、ユーザーの指示「最初1000にしたダミーつくって試したい」）：
  *   Stripe のキーが無くても、そのサロンだけ運用中と同じに動く。チャージは決済の画面を通さず、すぐ足す（お金は動かない）。
- *   試しを始めると、1,000円分のダミーのクレジットを入れる。やめると、残高を0に戻す。明細には「ダミー」と書く。
+ *   試しを始めると、1,000円分のダミーのクレジットを入れる。終了時はお試し分だけを取り除く。購入・付与は通常残高に記録する。
  *   AI（OpenAI）の費用は本当にかかる。
  */
 
@@ -117,7 +117,9 @@ async function isTrialSalon(salonId: string | null): Promise<boolean> {
 /** このサロンでクレジットを使うか（本当の運用中、または試しのサロン）。 */
 async function liveFor(salonId: string | null): Promise<{ live: boolean; trial: boolean }> {
   const trial = await isTrialSalon(salonId);
-  return { live: creditLive() || trial, trial };
+  const enabled = salonId && !trial && !creditLive()
+    ? (await getFirestore().doc(`creditAccounts/${salonId}`).get()).data()?.grantsEnabled === true : false;
+  return { live: creditLive() || trial || enabled, trial };
 }
 
 /** 画面が料金と、クレジットの運用が始まっているかを知るため。 */
@@ -144,63 +146,116 @@ export const getCreditConfig = onCall<
   return { live: live && Boolean(secretValue(mediproOpenAiKey)), trial, stepPrices: STEP_PRICE_YEN, ownAi, separateAiKeys: true };
 });
 
-/** 試しのクレジットの明細を1件足す（残高も合わせる）。 */
-async function addTrialEntry(salonId: string, m: Member, amount: number, note: string): Promise<number> {
-  const db = getFirestore();
-  const accountRef = db.doc(`creditAccounts/${salonId}`);
-  const ledgerRef = db.collection("creditLedger").doc();
-  return db.runTransaction(async (tx) => {
-    const account = await tx.get(accountRef);
-    const now = (account.data()?.balance as number | undefined) ?? 0;
-    const after = amount === -Infinity ? 0 : now + amount;
-    const delta = after - now;
-    tx.set(accountRef, { balance: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    if (delta !== 0) {
-      tx.set(ledgerRef, {
-        salonId,
-        type: "adjust",
-        amount: delta,
-        balanceAfter: after,
-        at: FieldValue.serverTimestamp(),
-        byUid: m.uid,
-        byName: m.name,
-        note,
-        trial: true,
-      });
-    }
-    return after;
-  });
+type GrantRequest = {
+  salonId: string;
+  salonName: string;
+  amountYen: number;
+  expectedBalance: number;
+  requestId: string;
+  note?: string;
+};
+
+function validStore(id: unknown): id is string {
+  return typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 }
 
-/**
- * 試しのサロンにする・やめる（管理者だけ）。始めるとダミーの 1,000円分を入れる（残高が1,000円より少ないとき、1,000円まで）。
- * やめると、残高を0に戻す（ダミーのクレジットを残さない）。
- */
-export const setSalonCreditTrial = onCall<
-  { salonId: string; on: boolean },
-  Promise<{ trial: boolean; balance: number }>
->({ region: REGION }, async (request) => {
-  const m = await loadMember(request.auth?.uid);
-  const me = await getFirestore().doc(`staff/${m.uid}`).get();
-  if (me.data()?.role !== "admin") throw new HttpsError("permission-denied", "試しの設定は管理者だけができます。");
-  const salonId = String(request.data?.salonId ?? "");
-  const on = request.data?.on === true;
-  const salonRef = getFirestore().doc(`salons/${salonId}`);
-  const salon = await salonRef.get();
-  if (!salonId || !salon.exists) throw new HttpsError("not-found", "サロンが見つかりません。");
-  await salonRef.set({ creditTrial: on, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  let balance: number;
-  if (on) {
-    const account = await getFirestore().doc(`creditAccounts/${salonId}`).get();
-    const now = (account.data()?.balance as number | undefined) ?? 0;
-    balance =
-      now < TRIAL_START_YEN
-        ? await addTrialEntry(salonId, m, TRIAL_START_YEN - now, "試しのはじめのクレジット（ダミー）")
-        : now;
-  } else {
-    balance = await addTrialEntry(salonId, m, -Infinity, "試しを終えたので0に戻しました（ダミー）");
+function readBalance(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new HttpsError("failed-precondition", "残高を確認できません。明細を確認してください。");
+  return value;
+}
+
+// 権限と残高は確定時に再確認。通信のやり直しでは同じ明細を返す。
+export const grantSalonCredit = onCall<GrantRequest, Promise<{balance:number; duplicate:boolean}>>(
+  { region: REGION }, async request => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です。");
+    const {salonId, salonName, amountYen, expectedBalance, requestId, note = ""} = request.data ?? {};
+    if (!validStore(salonId) || typeof salonName !== "string" || !salonName.trim()
+      || !Number.isSafeInteger(amountYen) || amountYen < 1 || amountYen > CHARGE_MAX_YEN
+      || !Number.isSafeInteger(expectedBalance) || expectedBalance < 0
+      || typeof requestId !== "string" || !/^[a-f0-9-]{36}$/.test(requestId)
+      || typeof note !== "string" || note.length > 100) {
+      throw new HttpsError("invalid-argument", "サロンと付与額（1〜100,000円の整数）を確認してください。");
+    }
+    const db = getFirestore();
+    const accountRef = db.doc(`creditAccounts/${salonId}`);
+    const entryRef = db.doc(`creditLedger/grant_${requestId}`);
+    return db.runTransaction(async tx => {
+      const admin = (await tx.get(db.doc(`staff/${uid}`))).data();
+      if (admin?.active !== true || admin.role !== "admin")
+        throw new HttpsError("permission-denied", "クレジットの付与はメディプロ管理者専用です。");
+      const done = (await tx.get(entryRef)).data();
+      if (done) {
+        if (done.byUid !== uid || done.salonId !== salonId || done.amount !== amountYen
+            || done.note !== note.trim() || done.balanceBefore !== expectedBalance)
+          throw new HttpsError("already-exists", "別の付与で使った確認番号です。明細を確認してください。");
+        return {balance: done.balanceAfter as number, duplicate: true};
+      }
+      const shop = (await tx.get(db.doc(`salons/${salonId}`))).data();
+      if (!shop || shop.active === false || shop.name !== salonName || shop.creditTrial === true)
+        throw new HttpsError("failed-precondition", "店舗の状態が変わりました。営業中でお試しを終了した店舗を選んでください。");
+      const account = (await tx.get(accountRef)).data();
+      const before = readBalance(account?.balance);
+      if (before !== expectedBalance || account?.trialId)
+        throw new HttpsError("failed-precondition", "残高または試用状態が変わりました。残高を再確認してください。");
+      const after = readBalance(before + amountYen);
+      const at = FieldValue.serverTimestamp();
+      const name = admin.displayName || "メディプロ管理者";
+      tx.set(accountRef, {balance:after, updatedAt:at, grantsEnabled:true}, {merge:true});
+      tx.create(entryRef, {salonId, type:"grant", amount:amountYen, balanceBefore:before,
+        balanceAfter:after, byUid:uid, byName:name, note:note.trim(), at, trial:false});
+      tx.create(db.collection("auditLogs").doc(), {actorUid:uid, actorName:name, at, salonIds:[],
+        action:"salon.creditGrant", targetType:"salon", targetId:salonId,
+        detail:{salonName, amountYen, balanceBefore:before, balanceAfter:after, entryId:entryRef.id}});
+      return {balance:after, duplicate:false};
+    });
   }
-  return { trial: on, balance };
+);
+
+// 新しい試用期間は専用残高を使う。旧方式の試用中は、従来の残高を継続利用する。
+function wallet(account: FirebaseFirestore.DocumentData | undefined, trial: boolean) {
+  const field = trial && account?.trialId ? "trialBalance" : "balance";
+  return {field, value:readBalance(account?.[field]), trialId:trial ? account?.trialId || "legacy" : null};
+}
+
+export const setSalonCreditTrial = onCall<
+  {salonId:string; on:boolean}, Promise<{trial:boolean; balance:number}>
+>({region:REGION}, async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated","ログインが必要です。");
+  const {salonId,on} = request.data ?? {};
+  if (!validStore(salonId) || typeof on !== "boolean") throw new HttpsError("invalid-argument","サロンを確認してください。");
+  const db = getFirestore();
+  const shopRef=db.doc(`salons/${salonId}`), accountRef=db.doc(`creditAccounts/${salonId}`);
+  const entry=db.collection("creditLedger").doc();
+  return db.runTransaction(async tx => {
+    const admin=(await tx.get(db.doc(`staff/${uid}`))).data();
+    if (admin?.role!=="admin" || admin.active!==true) throw new HttpsError("permission-denied","管理者専用です。");
+    const shop=(await tx.get(shopRef)).data();
+    if (!shop || (on && shop.active===false)) throw new HttpsError("failed-precondition","サロンの状態を確認してください。");
+    const account=(await tx.get(accountRef)).data();
+    const prev=wallet(account,shop.creditTrial===true);
+    if ((shop.creditTrial===true)===on) return {trial:on,balance:prev.value};
+    const at=FieldValue.serverTimestamp();
+    const patch: FirebaseFirestore.DocumentData = {trialBalance:on?TRIAL_START_YEN:0, trialId:on?entry.id:null, updatedAt:at};
+    if (!on && prev.trialId==="legacy" && prev.value>0) {
+      // 過去の試用残高に購入分が混ざっている可能性がある場合、自動的に消さない。
+      const history=await tx.get(db.collection("creditLedger").where("salonId","==",salonId));
+      if (history.empty || history.docs.some(d=>["charge","grant"].includes(d.data().type)) ||
+          !history.docs.some(d=>d.data().trial===true) || account?.grantsEnabled)
+        throw new HttpsError("failed-precondition","旧試用残高に購入分が含まれる可能性があります。残高を変更せずに停止しました。明細をご確認ください。");
+      patch.legacyTrialBalance=prev.value;
+      patch.balance=0;
+    }
+    tx.update(shopRef,{creditTrial:on,updatedAt:at});
+    tx.set(accountRef,patch,{merge:true});
+    tx.create(entry,{salonId,type:"adjust",trial:true,amount:on?TRIAL_START_YEN:-prev.value,
+      balanceAfter:on?TRIAL_START_YEN:0,byUid:uid,byName:admin.displayName||"メディプロ管理者",at,
+      note:on?"お試し開始":"お試し終了"});
+    return {trial:on,balance:on?TRIAL_START_YEN:readBalance(patch.balance ?? account?.balance)};
+  });
 });
 
 /* ---------------- チャージ（カード決済の画面を開く） ---------------- */
@@ -234,7 +289,18 @@ export const createCreditCheckout = onCall<
   const origin = RETURN_ORIGINS.includes(String(request.data?.returnOrigin)) ? String(request.data?.returnOrigin) : RETURN_ORIGINS[0];
   // 試しのサロンは、決済の画面を通さず、その場でダミーのクレジットを足す（お金は動かない）。
   if (await isTrialSalon(salonId)) {
-    await addTrialEntry(salonId, m, amount, "ダミーのチャージ（お金は動いていません）");
+    const db = getFirestore();
+    const ref = db.doc(`creditAccounts/${salonId}`);
+    await db.runTransaction(async tx => {
+      const shop = (await tx.get(db.doc(`salons/${salonId}`))).data();
+      if (shop?.creditTrial !== true || shop.active === false) throw new HttpsError("failed-precondition", "お試しの状態が変わりました。");
+      const current = wallet((await tx.get(ref)).data(),true);
+      const after = readBalance(current.value + amount);
+      const at = FieldValue.serverTimestamp();
+      tx.set(ref,{[current.field]:after,updatedAt:at},{merge:true});
+      tx.create(db.collection("creditLedger").doc(),{salonId, type:"adjust",trial:true,amount,balanceAfter:after,
+        at,byUid:m.uid,byName:m.name,note:"お試しチャージ（決済なし）"});
+    });
     return { configured: true, url: `${origin}/?credit=success` };
   }
   const key = secretValue(stripeSecretKey);
@@ -336,7 +402,7 @@ export const stripeWebhook = onRequest(
 /* ---------------- 高精度の解析（引換券） ---------------- */
 
 export const startProExam = onCall<
-  { kind: ProKind; tier?: AiTier; step?: AiStep },
+  { kind: ProKind; tier?: AiTier; step?: AiStep; trial?: boolean },
   Promise<{ proExamId: string; balance: number; price: number; tier: AiTier; step: AiStep }>
 >(
   { region: REGION },
@@ -359,8 +425,12 @@ export const startProExam = onCall<
     const examRef = db.collection("proExams").doc();
     const ledgerRef = db.collection("creditLedger").doc();
     const balance = await db.runTransaction(async (tx) => {
-      const account = await tx.get(accountRef);
-      const now = (account.data()?.balance as number | undefined) ?? 0;
+      const shop = (await tx.get(db.doc(`salons/${salonId}`))).data();
+      const trial = shop?.creditTrial === true;
+      if (!shop || shop.active === false || (request.data.trial === true) !== trial)
+        throw new HttpsError("failed-precondition","サロンの状態が変わりました。再読み込みしてください。");
+      const current = wallet((await tx.get(accountRef)).data(),trial);
+      const now = current.value;
       if (now < price) {
         throw new HttpsError(
           "resource-exhausted",
@@ -368,8 +438,9 @@ export const startProExam = onCall<
         );
       }
       const after = now - price;
-      tx.set(accountRef, { balance: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(accountRef, { [current.field]: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       tx.set(examRef, {
+        trialId: current.trialId,
         salonId,
         uid: m.uid,
         kind,
@@ -387,6 +458,7 @@ export const startProExam = onCall<
       tx.set(ledgerRef, {
         salonId,
         type: "use",
+        trial,
         amount: -price,
         balanceAfter: after,
         at: FieldValue.serverTimestamp(),
@@ -469,13 +541,21 @@ export const refundProExam = onCall<{ proExamId: string }, Promise<{ refunded: b
       if (!snap.exists || !d || d.uid !== m.uid) throw new HttpsError("permission-denied", "この引換券は取り消せません。");
       if (d.succeeded || d.refunded) return { refunded: false, balance: null };
       const accountRef = db.doc(`creditAccounts/${d.salonId}`);
-      const account = await tx.get(accountRef);
-      const after = ((account.data()?.balance as number | undefined) ?? 0) + d.price;
-      tx.set(accountRef, { balance: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      const account = (await tx.get(accountRef)).data();
+      const trial = Boolean(d.trialId);
+      const current = wallet(account,trial);
+      if (trial && (current.trialId !== d.trialId || (d.trialId === "legacy" &&
+          (await tx.get(db.doc(`salons/${d.salonId}`))).data()?.creditTrial !== true))) {
+        tx.update(examRef, {refunded:true, expiredTrial:true});
+        return {refunded:false, balance:null};
+      }
+      const after = readBalance(current.value + d.price);
+      tx.set(accountRef, { [current.field]: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       tx.update(examRef, { refunded: true });
       tx.set(db.collection("creditLedger").doc(), {
         salonId: d.salonId,
         type: "refund",
+        trial,
         amount: d.price,
         balanceAfter: after,
         at: FieldValue.serverTimestamp(),

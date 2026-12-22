@@ -109,7 +109,7 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={primary} disabled={!valid || busy} onClick={go}>
-          {busy ? (trial ? "足しています…" : "決済の画面を開いています…") : trial ? "ダミーでチャージする（お金は動きません）" : "カードで支払う"}
+          {busy ? (trial ? "足しています…" : "決済の画面を開いています…") : trial ? "お試し残高を増やす（決済なし）" : "カードで支払う"}
         </button>
         {onClose && (
           <button type="button" className={plain} onClick={onClose}>
@@ -119,7 +119,7 @@ export function ChargePanel({ onClose }: { onClose?: () => void }) {
       </div>
       <p className="text-sm text-[var(--dim)]">
         {trial
-          ? "試し（ダミー）のサロンなので、決済の画面は開かず、その場でクレジットが足されます。お金は動きません。"
+          ? "お試し中のため、決済の画面は開かず、その場でクレジットが足されます。お金は動きません。"
           : "カードの入力は、決済サービス（Stripe）の画面で行います。カード番号はこのシステムには残りません。チャージしたクレジットは、このサロンのスタッフ全員で使えます。"}
       </p>
       {error && (
@@ -149,7 +149,7 @@ export function TrialNotice({ compact }: { compact?: boolean }) {
       className="rounded-[var(--radius)] border-2 px-3 py-2 text-base font-bold"
       style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB" }}
     >
-      試し（ダミー）のサロンです。{compact ? "お金は動きません。" : "チャージしてもお金は動きません（決済の画面を通らず、その場で足されます）。AIの解析・文章は本物が動きます。"}
+      お試し残高を使用中です。{compact ? "お金は動きません。" : "チャージしてもお金は動きません（決済の画面を通らず、その場で足されます）。AIの解析・文章は本物が動きます。"}
     </p>
   );
 }
@@ -205,7 +205,7 @@ export function useAiExam(kind: ProKind) {
       if (!live) throw new Error(NO_AI_KEY_MESSAGE);
       const have = paid[step];
       if (have && have.tier === tier) return have.id;
-      const res = await api.startProExam({ kind, tier, step }).catch((e: unknown) => {
+      const res = await api.startProExam({ kind, tier, step, trial:config.data.trial }).catch((e: unknown) => {
         const code = (e as { code?: string } | null)?.code ?? "";
         if (code.includes("not-found") || code.includes("unimplemented")) {
           throw new Error("クレジットの準備がまだ済んでいません。管理者にお伝えください。");
@@ -479,16 +479,20 @@ function formatAt(iso: string): string {
   });
 }
 
-export function CreditPanel({ salons }: { salons: { id: string; name: string }[] }) {
+export function CreditPanel({ salons, onGrant }: { salons: { id: string; name: string; creditTrial?: boolean; active?:boolean }[]; onGrant?:(id:string)=>void }) {
   const admin = getAccess().role === "admin";
   const credit = useCredit();
   const ledger = useQuery({ queryKey: ["creditLedger"], queryFn: () => api.listCreditLedger() });
   const accounts = useQuery({ queryKey: ["creditAccounts"], queryFn: () => api.listCreditAccounts(), enabled: admin });
   const [charging, setCharging] = useState(false);
   const salonName = useMemo(() => new Map(salons.map((s) => [s.id, s.name])), [salons]);
-  const total = (accounts.data?.accounts ?? []).reduce((a, x) => a + x.balance, 0);
+  const legacyTrial = (x: {salonId:string; trialBalance?:number}) =>
+    salons.some(s => s.id === x.salonId && s.creditTrial) && x.trialBalance === undefined;
+  const total = (accounts.data?.accounts ?? []).reduce((a, x) => a + (legacyTrial(x) ? 0 : x.balance), 0);
   const balance = credit.data?.balance ?? null;
   const noSalon = credit.data && credit.data.salonId === null;
+  const rows = (accounts.data?.accounts ?? []).slice();
+  for (const s of salons) if (!rows.some(row=>row.salonId===s.id)) rows.push({salonId:s.id,balance:0});
 
   return (
     <section aria-label="クレジット" className="flex flex-col gap-5">
@@ -498,7 +502,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
       <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
         {noSalon ? (
           <p className="text-base text-[var(--dim)]">
-            このアカウントには所属サロンの残高がありません。自社のAIは「自社AI設定」で確認できます。
+            {admin ? "下の一覧から付与するサロンを選んでください。" : "所属するサロンがありません。"}
           </p>
         ) : (
           <>
@@ -524,7 +528,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
         <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <h3 className="text-lg font-bold text-[var(--heading)]">全サロンの残高（管理者だけ）</h3>
           <p className="text-base text-[var(--text)]" data-testid="credit-total">
-            未使用残高の合計：<strong>{yen(total)}</strong>
+            通常残高の合計（お試しを除く）　<strong>{yen(total)}</strong>
           </p>
           <p className="text-sm text-[var(--dim)]">
             前払いのクレジットは、資金決済法の「前払式支払手段」にあたります。基準日（3月31日・9月30日）の未使用残高の合計が{yen(PREPAID_NOTICE_YEN)}を超えると、財務局への届出と保証金の供託が要ります。
@@ -534,15 +538,20 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
               合計が届出の目安（{yen(PREPAID_NOTICE_YEN)}）に近づいています。専門家に相談してください。
             </p>
           )}
-          {(accounts.data?.accounts ?? []).length > 0 && (
+          {accounts.error && <p role="alert">{describeFirebaseError(accounts.error)}</p>}
+          {accounts.data && rows.length > 0 && (
             <ul className="flex flex-col gap-1">
-              {accounts.data!.accounts
+              {rows
                 .slice()
                 .sort((a, b) => b.balance - a.balance)
                 .map((a) => (
-                  <li key={a.salonId} className="flex justify-between border-b border-[var(--border)] py-1 text-base">
-                    <span>{salonName.get(a.salonId) ?? a.salonId}</span>
-                    <span className="font-bold">{yen(a.balance)}</span>
+                  <li key={a.salonId} className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] py-2 text-base">
+                    <span className="flex-1">{salonName.get(a.salonId) ?? a.salonId}</span>
+                    <span className="font-bold">
+                      {legacyTrial(a) ? "お試し " : ""}{yen(a.balance)}
+                      {a.trialBalance !== undefined && <span className="ml-3">お試し {yen(a.trialBalance)}</span>}
+                    </span>
+                    {onGrant && salons.some(s=>s.id===a.salonId && s.active && !s.creditTrial) && <button type="button" className={plain} onClick={()=>onGrant(a.salonId)}>クレジットを付与</button>}
                   </li>
                 ))}
             </ul>
@@ -577,6 +586,7 @@ export function CreditPanel({ salons }: { salons: { id: string; name: string }[]
                     <td className="whitespace-nowrap px-3 py-2">{formatAt(e.at)}</td>
                     {admin && <td className="px-3 py-2">{salonName.get(e.salonId) ?? e.salonId}</td>}
                     <td className="px-3 py-2">
+                      {e.trial && <strong className="mr-2">お試し</strong>}
                       {ENTRY_LABEL[e.type] ?? e.type}
                       {entryDetail(e)}
                       {e.note && <span className="block text-sm text-[var(--dim)]">{e.note}</span>}
