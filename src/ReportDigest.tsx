@@ -200,10 +200,18 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   </>;
 }
 
-type PrintProps = Props & { firstVisit?:boolean; historyPending?:boolean; host?:HTMLElement|null; reviewed?:boolean };
+type PrintProps = Props & { children:React.ReactNode; initialView:"three"|"full"; firstVisit?:boolean; historyPending?:boolean; host?:HTMLElement|null; reviewed?:boolean };
 type PrintMode = 3 | PageCount | "full";
 
-export function PrintDigest({host,reviewed=false,...props}:PrintProps) {
+// 既存・新規・QR はいずれも、開いた検査のデータから同じ3ページを組み立てる。
+export function PrintDigest({children,initialView,host,reviewed=false,...props}:PrintProps) {
+  const [full,setFull]=useState(initialView==="full");
+  const reader=useRef<HTMLDivElement>(null);
+  const jump=(index:number)=>{
+    const title=reader.current?.querySelectorAll<HTMLElement>(".tp-sheet>h1")[index];
+    title?.focus({preventScroll:true});
+    title?.scrollIntoView({block:"start"});
+  };
   const check=useReportSaveCheck();
   const [total,setTotal]=useState<PrintMode|null>(null);
   const [error,setError]=useState("");
@@ -305,6 +313,20 @@ export function PrintDigest({host,reviewed=false,...props}:PrintProps) {
           <button type="button" onClick={()=>dialog.current?.close()}>閉じる</button>
         </div>
       </dialog>,document.body)}
+    <nav aria-label="レポートの表示" className="tp-nav no-print">
+      {!full && <>
+        <button type="button" onClick={()=>jump(0)}>1　結果</button>
+        <button type="button" onClick={()=>jump(1)}>2　理由と対策</button>
+        <button type="button" onClick={()=>jump(2)}>3　比較</button>
+      </>}
+      <button type="button" disabled={total!==null} onClick={()=>setFull(v=>!v)}>
+        {full?"3ページ版に戻る":"全文を見る"}
+      </button>
+    </nav>
+    {full || total==="full" ? children :
+      <div ref={reader} id="scope-reader" data-testid="visit-overview" aria-label="毛細血管観察レポート 3ページ版" role="region">
+        <ThreePageReport {...props} screen/>
+      </div>}
     {total && total!=="full" && createPortal(<div ref={root} id="scope-digest">{total===3?<ThreePageReport {...props}/>:<Sheets {...props} total={total}/> }</div>,document.body)}
   </>;
 }

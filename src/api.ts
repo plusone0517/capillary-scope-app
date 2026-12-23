@@ -27,6 +27,7 @@
 // - 受け取りトークンはサーバーにハッシュしか残らないため、発行した
 //   その端末の sessionStorage にだけ保持し、QR の再表示に使う。
 
+import { sameStore } from "../functions/src/reportScope";
 import { capillaryGradeLines } from "./capillaryGrades";
 import type { PatternReview } from "./patternReview";
 import { photoFrame } from "./zoomLabel";
@@ -2175,7 +2176,8 @@ export const api = {
         ...salonScope(),
       ),
     );
-    const list = rows.docs.map((d) => {
+    // 管理者で開いた場合も、別の店舗や旧共有分の写真・値を同じ比較表に入れない。
+    const list = rows.docs.filter(d => sameStore(me.salonIds, d.data().salonIds)).map((d) => {
       const o = d.data() as Observation;
       return {
         id: d.id,

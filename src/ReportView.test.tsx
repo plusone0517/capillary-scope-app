@@ -12,7 +12,12 @@ import { aggregateCandidates } from "./aiAnalysis";
 import { readTips } from "./tipReading";
 import { zoomLabel } from "./zoomLabel";
 import { adviceOptions, resultAdvice } from "./MatchedAdvice";
-import { ReportBody } from "./ReportView";
+import { ReportBody as SavedReport } from "./ReportView";
+
+// The existing tests cover the complete report, including consent and research fields.
+function ReportBody(props:React.ComponentProps<typeof SavedReport>){
+  return <SavedReport {...props} initialView="full"/>;
+}
 import { missingItems } from "./ReportSaveCheck";
 import { countOutlook, countReason } from "./densityReading";
 import { ObservationResults } from "./ObservationResults";
@@ -1019,4 +1024,38 @@ it("初回の比較表では記録のない速さや安定性にゼロも前回�
   expect(first.match).toBeNull();
   expect(first.rows.map(r=>r.id)).toEqual(["count","shape","width","spacing","speed","stability"]);
   expect(first.rows.slice(4).every(r=>r.change===null && !r.result && r.current==="―")).toBe(true);
+});
+
+describe("保存済みのレポートを開く",()=>{
+  it.each(["draft","finalized"] as const)("保存時期に関係なく3ページを最初に見せる %s",status=>{
+    const current=obs({status,issuer:{name:"テスト店舗"},patterns:["elongated"],summaryNote:"記録した所見"});
+    const saved=JSON.stringify(current);
+    const {container}=render(<SavedReport obs={current} prev={prior(4)} />);
+    expect(container.querySelectorAll("#scope-reader .tp-sheet")).toHaveLength(3);
+    expect(container.querySelectorAll(".tp-before tbody tr")).toHaveLength(6);
+    expect(container.querySelector(".tp-pair")?.textContent).toContain("前回");
+    expect(container.querySelector(".tp-top")?.textContent).toContain("No.28");
+    expect(container.querySelector(".tp-top")?.textContent).toContain("テスト店舗");
+    expect(container.querySelector("#report-print")).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"全文を見る"}));
+    expect(screen.getByText("記録した所見")).toBeTruthy();
+    expect(container.querySelector("#scope-reader")).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"3ページ版に戻る"}));
+    expect(container.querySelectorAll(".tp-sheet")).toHaveLength(3);
+    expect(JSON.stringify(current)).toBe(saved);
+  });
+  it("別人への切り替えで全文・古い画像・前回値を残さない。空欄は採点しない",()=>{
+    const {container,rerender}=render(<SavedReport obs={obs()} prev={prior(4)} />);
+    fireEvent.click(screen.getByRole("button",{name:"全文を見る"}));
+    const first=obs({id:"old-one",patientId:"other",images:[],patterns:[],densityPerMm:null,densityMeasurement:null,status:"finalized"});
+    rerender(<SavedReport obs={first} historyPending/>);
+    expect(container.querySelector(".tp-before")?.textContent).toContain("確認しています");
+    expect(container.querySelector(".tp-pair")).toBeNull();
+    rerender(<SavedReport obs={first} prev={prior(4)} history={[{id:first.id,observedAt:first.observedAt,value:null}]}/>);
+    expect(container.querySelectorAll(".tp-before tbody tr")).toHaveLength(6);
+    expect(container.querySelector(".tp-before")?.textContent).toContain("次回の結果");
+    expect(container.querySelector(".tp-before")?.textContent).not.toContain("前回の結果");
+    expect(container.querySelector(".tp-top")?.textContent).not.toMatch(/12 点|1mmに|次回に確認/);
+    expect(container.querySelector(".tp-pair img")).toBeNull();
+  });
 });

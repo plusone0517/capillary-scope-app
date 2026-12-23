@@ -444,6 +444,23 @@ try {
       console.log("saved photos reloaded, candidates not counted until confirmed");
     }
     await partialButton.click();
+    const reader=page.locator("#scope-reader");
+    await reader.locator(".tp-before tbody").waitFor();
+    assert.equal(await reader.locator(".tp-sheet").count(),3);
+    assert.equal(await reader.locator(".tp-before tbody tr").count(),6);
+    assert.equal(await report.count(),0);
+    for (const width of [360,820,1366]) {
+      await page.setViewportSize({width,height:900});
+      assert.ok(await reader.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"three-page reader overflow "+width);
+    }
+    await button("3 比較").click();
+    assert.ok(await reader.locator(".tp-before h1").evaluate(el=>el===document.activeElement));
+    await button("全文を見る").click();
+    await report.waitFor();
+    await button("3ページ版に戻る").click();
+    await reader.waitFor();
+    await button("全文を見る").click();
+    console.log("default three-page view, table, responsive widths and full report toggle passed",mode);
     const matches = report.getByTestId("pattern-evidence");
     const results=report.getByTestId("six-results");
     await results.waitFor();
@@ -735,6 +752,7 @@ try {
       await page.getByText(/再解析で中央の折り返しを確認/).first().waitFor();
       await button("変更を保存する").click();
       await partialButton.click();
+      await button("全文を見る").click();
       await matches.filter({hasText:"再解析で中央の折り返しを確認"}).waitFor();
       assert.equal(await matches.count(),1);
       assert.equal(await matches.getByTestId("pattern-location").evaluate(el => el.style.left), "52%");
@@ -781,6 +799,7 @@ try {
       await choiceScreen.waitFor();
       assert.match(await choiceScreen.innerText(),/血流の速さ・流れの安定性/);
       await partialButton.click();
+      await button("全文を見る").click();
       await report.getByTestId("measurement-row").nth(2).filter({hasText:"レベル1"}).waitFor();
       assert.equal(await results.locator('[data-item="speed"],[data-item="stability"]').count(),0);
       await button("血流速度を測る").click();
@@ -791,11 +810,13 @@ try {
       await calibration.fill("2");
       await button("この結果を所見に保存する").click();
       await button("6項目を再確認する").click();
-      await choiceScreen.or(report).first().waitFor();
+      await choiceScreen.or(reader).first().waitFor();
       if(await choiceScreen.isVisible()){
         assert.doesNotMatch(await choiceScreen.locator("fieldset").innerText(),/血流の速さ|流れの安定性/);
         await partialButton.click();
       }
+      await reader.getByTestId("six-results").locator('[data-item="speed"]').waitFor();
+      await button("全文を見る").click();
       const levels=report.getByTestId("measurement-row");
       await levels.nth(2).filter({hasText:"レベル3"}).waitFor();
       assert.match(await levels.nth(2).innerText(),/0\.1[12] mm\/秒/);
