@@ -64,6 +64,7 @@ import {
 import { buildSuperCapillaryPrompt, buildSuperSitePrompt, SUPER_CAPILLARY_SYSTEM, SUPER_SITE_SYSTEM } from "./superPrompts";
 export { createCreditCheckout, grantSalonCredit, getCreditConfig, refundProExam, setSalonCreditTrial, startProExam, stripeWebhook } from "./credits";
 export { getSalonAi, listSalonAiModels, removeSalonAiKey, saveSalonAi } from "./salonAi";
+export { readFlowVideo } from "./readFlowVideo";
 export { consumeClaimForRoots, openSharedReport } from "./sharedReport";
 
 initializeApp();
