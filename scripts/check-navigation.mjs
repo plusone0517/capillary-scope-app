@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { execFileSync } from "node:child_process";
-execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs","run","src/fieldReview.test.ts"], {stdio:"inherit"});
+execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs","run","src/fieldReview.test.ts","src/CustomerForm.test.tsx","src/flowVideo.test.ts","src/capillaryGrades.test.ts","src/reportGuide.test.ts"], {stdio:"inherit"});
 
 const server = await createServer({
   configFile: "vite.preview.config.ts", logLevel: "error",
@@ -290,8 +290,11 @@ try {
     const matches = report.getByTestId("pattern-evidence");
     await report.getByTestId("measurement-levels").waitFor();
     assert.equal(await report.getByTestId("measurement-row").count(),4);
+    assert.equal((await report.locator("h2").first().innerText()).trim(),"今回の結果");
+    assert.ok(await report.getByTestId("grade-basis").evaluate(el=>!!(document.querySelector("#report-print [data-testid='measurement-levels']").compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
     for(const width of [360,820,1280]) {
       await page.setViewportSize({width,height:900});
+      assert.ok(await report.getByTestId("visit-overview").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"patient summary overflow "+width);
       assert.ok(await report.getByTestId("measurement-levels").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"levels overflow "+width);
     }
     await matches.nth(1).waitFor();
