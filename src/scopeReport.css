@@ -725,3 +725,62 @@ html[data-print="compact"] #report-print .six-explained dl.six-items{display:blo
   .tp-before .tp-repeat td:nth-child(2){font-weight:400;color:inherit;background:white}
   .tp-before .tp-repeat td:nth-child(3){font-weight:bold;color:#065e59;background:#eaf5f3}
 }
+
+/* A4・3ページ版。判定と理由、写真と模式図を同じ順で読む。 */
+.tp-sheet .tp-summary {border-top:3px solid #116663;padding:.65em 0 .8em}
+.tp-sheet .tp-summary strong {font-size:1.52em;line-height:1.35;color:#045e58;letter-spacing:.015em}
+.tp-sheet .tp-summary p,.tp-sheet .tp-grade p,.tp-sheet .tp-focus p {margin:.22em 0 0}
+.tp-sheet .tp-urgent strong {color:#942e12}
+.tp-sheet .tp-urgent {border-color:#942e12}
+.tp-grade {display:grid;grid-template-columns:9.2em minmax(0,1fr);align-items:center;gap:1.2em;padding:.68em 0;border-top:1px solid #bacfd3}
+.tp-grade>div:first-child {display:flex;align-items:center;justify-content:space-between;border-right:1px solid #bacfd3;padding-right:1em}
+.tp-grade strong {font-size:1.9em;color:#08615e;line-height:1.1}
+.tp-grade>div+div>b {font-size:1.15em;color:#103653}
+.tp-sheet .tp-keys,.tp-gallery {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13em,100%),1fr));gap:.85em;margin-top:1em}
+.tp-sheet .tp-key {border-top:1px solid #b1c8cd;min-width:0;padding-top:.45em}
+.tp-key>div {display:flex;align-items:center;justify-content:center;gap:5%;margin:.4em 0}
+.tp-key>div>svg {width:36%;height:auto;max-height:6em;flex:none}
+.tp-key>div>svg:only-child {width:80%}
+.tp-sheet .tp-key .r-figure {width:59%;margin:0}
+.tp-sheet .sv-ring {position:absolute;display:block;transform:translate(-50%,-50%);width:11%;aspect-ratio:1;border:2px solid white;box-shadow:0 0 0 2px #07508a,inset 0 0 0 1px #07508a;border-radius:50%}
+.tp-sheet .tp-key small {display:block;font-size:.87em}
+.tp-sheet .tp-change {color:#074f51;background:#eaf5f3;padding:.68em .8em;font-weight:bold}
+.tp-sheet .tp-focus {margin-top:1.3em;border-top:2px solid #076763;padding:.72em 0}
+.tp-sheet .tp-focus>b {color:#075955;font-size:1.17em}
+.tp-sheet .tp-close>div,.tp-sheet .tp-guide>div {display:flex;gap:1.5em;align-items:center;margin:1em 0}
+.tp-sheet .tp-close .tp-key {width:48%;flex:none}
+.tp-sheet .tp-close>div>div {flex:1}
+.tp-sheet .tp-blank p {padding:1.2em 0 6em;border-bottom:1px solid #92a8ae}
+.tp-sheet .tp-guide .six-examples {display:flex;gap:.7em;width:36%;flex:none}
+.tp-sheet .tp-guide .six-examples svg {width:100%}
+.tp-sheet.tp-detail .six-results .six-note,.tp-sheet.tp-detail .six-results .six-note span {color:#163247}
+.tp-sheet .tp-grade p,.tp-sheet .tp-summary p,.tp-sheet .tp-action p {color:#163247}
+@media print {
+  .tp-sheet.tp-brief>.tp-photo .r-figure {max-width:min(100%,calc(72mm * var(--fig-ratio,1.33)))}
+  .tp-sheet.tp-brief:has(.tp-gallery)>.tp-photo .r-figure {max-width:min(100%,calc(48mm * var(--fig-ratio,1.33)))}
+  .tp-sheet.tp-top .tp-keys .tp-key:only-child {max-width:114mm;margin:auto;width:100%}
+  .tp-sheet .tp-key small {line-height:1.35}
+  .tp-sheet .tp-guide p {padding:3mm 0}
+}
+.tp-sheet .tp-blank {margin-top:2em}
+@media print {
+  .tp-sheet.tp-top .tp-keys {grid-template-columns:repeat(auto-fit,minmax(52mm,1fr))}
+  .tp-sheet.tp-top .tp-keys .r-figure {max-width:min(59%,calc(27mm * var(--fig-ratio,1.33)))}
+  .tp-sheet .tp-gallery {grid-template-columns:1fr 1fr;gap:2mm 4mm}
+  .tp-sheet .tp-gallery .r-figure {max-width:min(100%,calc(44mm * var(--fig-ratio,1.33)))}
+  .tp-sheet.tp-top>.tp-photo .r-figure {max-width:min(100%,calc(46mm * var(--fig-ratio,1.33)))}
+  .tp-top .tp-values>div {padding:1.8mm 0}
+  .tp-top .tp-action {margin:3mm 0}
+  .tp-sheet .tp-grade p {font-size:10.8pt}
+  .tp-sheet .tp-grade {padding:2.3mm 0}
+  .tp-sheet .tp-close .r-figure {max-width:min(59%,calc(38mm * var(--fig-ratio,1.33)))}
+  .tp-sheet .tp-before .tp-change {margin-bottom:1mm}
+}
+@media screen and (max-width:650px) {
+  .tp-sheet .tp-summary strong {font-size:1.32em}
+  .tp-sheet .tp-grade {display:block}
+  .tp-grade>div:first-child {border:0;padding:0;justify-content:flex-start;gap:.6em;margin-bottom:.35em}
+  .tp-sheet .tp-close>div,.tp-sheet .tp-guide>div {display:block}
+  .tp-sheet .tp-close .tp-key {width:100%;margin-bottom:.5em}
+  .tp-sheet .tp-guide .six-examples {width:86%;margin:auto}
+}

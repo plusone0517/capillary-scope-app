@@ -98,23 +98,23 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
     case "width":return {
       answer:shapeAnswers.width,meaning:short?"":result.note,
       why:short?"行きと戻りの線が横に並ぶと広く写ります。":
-        "太さが同じでも、行きと戻りの線が重なると狭く、横に並ぶと広く写ります。",
+        "太さが同じでも、行きと戻りの線が離れると広く、重なると狭く写ります。",
       next:obs.flagGiant || obs.patterns.includes("giant")?"特に太い部分の写真を医師に見せましょう。":
         short?"幅を狭める必要はありません。":
-        "指の色が変わったら、写真に残しましょう。"+(hasMeasuredSpeed(obs)?
-          "幅が広がり続けたら、血流の速さも比べましょう。":"")};
+        "幅を狭くする必要はありません。"+(hasMeasuredSpeed(obs)?
+          "広がり続けたら血流の速さも比べましょう。":"広がる場所が増えるかを見ましょう。")};
     case "spacing":return {
       answer:shapeAnswers.spacing,meaning:short?"":result.note+"血管の中の狭さを示す値ではありません。",
       why:(short?"間隔が狭いと同じ幅に多く並びます。":shapeReasons.spacing)+
-        (short?"":"血液が一時的に通らず、すき間に見えることもあります。"),
+        (short?"":"血液の流れが途切れると、すき間にも見えます。"),
       next:obs.flagLoss || obs.patterns.includes("capillary_loss")?"本数とすき間の写真を医師に見せましょう。":
-        short?"すき間と本数を一緒に比べましょう。":"すき間が広がり本数も減ったら、写真を持って相談しましょう。"};
+        short?"すき間と本数を一緒に比べましょう。":"本数が同じなら、並び方にも注目しましょう。減り続けたら写真を持って相談しましょう。"};
     // 指先の冷却と血流は PMID 1950141、安静時の自然な変動は PMID 888975。
     // 防寒と緊張時の対処は NHS Raynaud’s。症状や病名を測定値から作らない。
     case "speed":{
       const trend=change==null?"":change===0?"前回と同じ速さです。":change>0?"前回より速く流れました。":"前回よりゆっくり流れました。";
       return {meaning:trend+(short?"血液が1秒間に進む距離です。":
-        "太さが同じなら、流れが速いほど1秒間に多くの血液が通ります。"),
+        "1秒間に血液が進む距離です。速さだけで良し悪しは決まりません。"),
         why:short?"指先が冷えると血管が縮みます。":"指先が冷えると血管が縮み、流れが一時的に遅くなります。",
         next:change!=null && change<0?"手を温めても指先の色が戻りにくいときは相談しましょう。":
           "寒い日は外出前に手袋を着けましょう。"};

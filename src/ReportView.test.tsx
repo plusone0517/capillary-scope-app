@@ -1059,3 +1059,41 @@ describe("保存済みのレポートを開く",()=>{
     expect(container.querySelector(".tp-pair img")).toBeNull();
   });
 });
+
+describe("お渡し前の読み直し",()=>{
+  it("６本の理由と次の行動を先に見せる。２項目を総合点にしない",()=>{
+    const {container}=render(<SavedReport obs={linked({densityPerMm:6,patterns:["tortuous","elongated"]})} prev={prior(5)}/>);
+    const top=container.querySelector(".tp-top")!;
+    expect(top.textContent).not.toMatch(/12 点|100点/);
+    expect(top.textContent).toContain("6〜6.9本がC");
+    expect(top.textContent).toContain("Bは7本");
+    expect(top.querySelector(".tp-action")?.textContent).toContain("家庭で血圧を測り");
+    expect(top.querySelector(".tp-key")?.textContent).toContain("No.28");
+    expect(container.querySelector(".tp-before .tp-change")?.textContent).toContain("長く伸びた形");
+  });
+  it("形だけなら番号と呼び名を伝え、写っていない位置に印を作らない",()=>{
+    const {container}=render(<SavedReport obs={obs({densityPerMm:null,densityMeasurement:null,patterns:["elongated"]})}/>);
+    const top=container.querySelector(".tp-top")!;
+    expect(top.querySelectorAll(".tp-grade")).toHaveLength(1);
+    expect(top.textContent).toContain("長く伸びた形");
+    expect(top.textContent).toContain("健診の結果");
+    expect(top.textContent).not.toMatch(/血圧|本数は|1mmに/);
+    expect(top.querySelector(".sv-ring")).toBeNull();
+  });
+  it("判定がない場合は撮影記録。相談を要する場合にはそれを最優先する",()=>{
+    const current=obs({patterns:[],densityPerMm:null,densityMeasurement:null});
+    const {container,rerender}=render(<SavedReport obs={current}/>);
+    const top=()=>container.querySelector(".tp-top")!;
+    expect(top().textContent).toContain("撮影記録");
+    expect(top().querySelector(".tp-grade")).toBeNull();
+    rerender(<SavedReport obs={{...current,flagHemorrhage:true,referralGiven:true}}/>);
+    expect(top().querySelector('[role="alert"]')?.textContent).toContain("医療機関");
+    expect(top().querySelector(".tp-action")?.textContent).toContain("医師");
+  });
+  it("条件が違う写真では見かけの変化を本人の変化として説明しない",()=>{
+    const {container}=render(<SavedReport obs={obs({finger:"right_ring",densityPerMm:6})} prev={prior(5)}/>);
+    expect(container.querySelector(".tp-summary")?.textContent).not.toMatch(/前回より/);
+    expect(container.querySelector(".tp-change")?.textContent).toContain("条件");
+    expect(container.querySelector(".tp-before tbody")?.textContent).not.toMatch(/増加|減少/);
+  });
+});

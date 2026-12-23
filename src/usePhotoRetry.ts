@@ -24,7 +24,7 @@ async function readPhoto(photo:Photo, active:()=>boolean):Promise<Result>{
 export function usePhotoRetry(obs:ObservationRecord|null, enabled:boolean){
   const [attempt,retry]=useState(0);
   const [batch,setBatch]=useState<Batch|null>(null);
-  const photos=enabled && obs?.status==="draft" ? obs.images : [];
+  const photos=enabled && obs ? obs.images : [];
   // The saved id is the storage path. Signed URL renewals should not trigger a new read.
   const key=JSON.stringify([obs?.id,attempt,photos.map(p=>[p.id,p.frame])]);
   useEffect(()=>{

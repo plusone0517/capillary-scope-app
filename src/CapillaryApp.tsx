@@ -1250,10 +1250,15 @@ export function ReportScreen({
 
       {!obs.patientId && qr.videoControl}
       {check.dialog}
-      {(obs.status!=="finalized" || hints.length>0) && <div className="no-print patient-next" data-testid="staff-report-check">
+      {(obs.status!=="finalized" || hints.length>0 || recorded.length<results.length) && <div className="no-print patient-next" data-testid="staff-report-check">
         <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し内容の確認"}</strong>
         {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お渡しの方法は下の「レポートのお渡し」から選べます。</p>}
-        <p>{recorded.length ? "今回の掲載項目　"+recorded.join("・") : "今回は撮影記録を保存しています。下の手順で観察結果を追加できます。"}</p>
+        <p><strong>{recorded.length ? "今回の掲載項目　"+recorded.length+" / "+results.length : "撮影記録のみ　評価なし"}</strong>　{recorded.length ? recorded.join("・") : "本数・形などの評価は含まれません。"}</p>
+        {!reviewed && obs.status==="finalized" && recorded.length<results.length && <div className="rv-actions">
+          {results.some(r=>r.id!=="speed" && r.id!=="stability" && !r.result) &&
+            <button type="button" onClick={()=>go({kind:"edit",id,recheck:"photos"})}>{obs.images.length?"保存した写真を再確認":"写真を追加して確認"}</button>}
+          {needsFlow && <button type="button" onClick={()=>go({kind:"measure",id})}>保存した動画で流れを確認</button>}
+        </div>}
         {reviewed && <div className="rv-actions">
           <button type="button" onClick={()=>{setAccepted(null);window.scrollTo({top:0});}}>未確認の項目を見直す</button>
         </div>}
@@ -1512,7 +1517,7 @@ function EditScreen({
     );
 
   const photoMeasures = measurements(obs);
-  const retrying=obs.status==="draft" && !!recheck;
+  const retrying=!!recheck;
   const selectedPhoto=obs.images.find(img=>img.isPrimary) ?? obs.images[0];
   const localPhoto=(img:typeof obs.images[number])=>reload.values.get(img.id)?.url ?? img.url;
   const jump=(target:string)=>document.querySelector<HTMLElement>(target)?.scrollIntoView({block:"center"});
@@ -1543,7 +1548,7 @@ function EditScreen({
           onClick={() => go({ kind: "report", id })}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          {retrying ? "作成前の確認に戻る" : "レポートに戻る"}
+          {retrying && obs.status==="draft" ? "作成前の確認に戻る" : "レポートに戻る"}
         </button>
       </div>
 
@@ -1604,7 +1609,7 @@ function EditScreen({
             {obs.video ? (
               <>
                 <p className="text-base text-[var(--dim)]">
-                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。{retrying ? "保存後に「動画を再読み込みして評価する」を選んでください。" : "計測はレポート画面の「血流速度を測る」から行います。"}
+                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。{retrying && obs.status==="draft" ? "保存後に「動画を再読み込みして評価する」を選んでください。" : "計測はレポート画面の「血流速度を測る」から行います。"}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
