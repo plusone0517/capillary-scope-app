@@ -588,13 +588,30 @@ try {
       if(await pending.isVisible())await pending.getByRole("button",{name:"この内容で印刷・PDF保存に進む"}).click();
         const box=page.getByRole("dialog",{name:"印刷するレポートを選択"});
         await box.waitFor();
-        assert.equal(await box.locator("button").count(),4);
+        assert.equal(await box.locator("button").count(),5);
         assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
         return box;
       };
       const chooser=await choosePrint();
       await chooser.getByRole("button",{name:"閉じる"}).click();
       assert.equal(await page.evaluate(()=>window.printed),false);
+      await choosePrint();
+      await button("比較版を印刷（A4・3ページ）").click();
+      await page.waitForFunction(()=>window.printed);
+      await page.emulateMedia({media:"print"});
+      const shortReport=page.locator("#scope-digest");
+      await shortReport.waitFor();
+      assert.equal(await shortReport.locator(".digest-page").count(),3);
+      assert.deepEqual(await shortReport.locator(".tp-before tbody th").allTextContents(),
+        ["血管の本数","血管の形","折り返しの幅","血管の間隔","血流の速さ","流れの安定性"]);
+      assert.ok(await shortReport.locator(".tp-before").getByRole("columnheader",{name:"前回の結果"}).isVisible());
+      assert.equal(await shortReport.locator(".tp-pair img").count(),2);
+      assert.match(await page.title(),/_3P$/);
+      const shortPdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
+      assert.equal((shortPdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length,3,"three-page PDF");
+      await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
+      await shortReport.waitFor({state:"detached"});
+      await page.emulateMedia({media:"screen"});
       await choosePrint();
       // 写真が1枚だけ読み込めない場合、白紙で印刷せず、選び直せる。
       await page.evaluate(()=>{
