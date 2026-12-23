@@ -102,7 +102,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     {p?.url ? <CountedImage src={p.url} alt={caption} measurement={p.measurement ?? null}/> : <p>写真の記録なし</p>}
   </div>;
   return <>
-    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+result.action.length+(obs.summaryNote?.length??0)>178 || result.consult || selected.length>3 ? " rp-dense":"")}>
+    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+result.action.length+(obs.summaryNote?.length??0)+(result.count ? 90 : 0)>178 || result.consult || selected.length>3 ? " rp-dense":"")}>
       {mast(1,"今回の観察結果")}
       <div className="sv-summary">
         <strong className={result.consult?"digest-important":undefined}>{result.headline}</strong>
@@ -111,6 +111,11 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       </div>
       <h2>結果の見方</h2>
       <p>{result.assessment.join("")}</p>
+      {result.count && <div className="rp-count-meaning" data-testid="digest-count-meaning">
+        <p><b>本数が{result.count.letter}の理由　</b>{result.count.reason}{result.count.neighbor}</p>
+        <p><b>この先の見通し　</b>{result.count.change}{result.count.outlook}</p>
+        {total===5 && <p>血液の通う毛細血管が多いと、皮膚の細胞の近くまで酸素を運べます。減ると、酸素が届きにくい所ができることがあります。</p>}
+      </div>}
       <div className="patient-next"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p>{result.action}</p></div>
       {primary && <div className="digest-main">{image(primary,"観察写真")}</div>}
       {total===5 && <ObservationResults compact obs={obs} prev={prev}/>}

@@ -449,6 +449,7 @@ try {
     await results.waitFor();
     const observations=await results.locator("[data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item));
     assert.ok(observations.includes("shape"));
+    assert.equal(await results.getByTestId("density-outlook").count(),Number(observations.includes("count")));
     assert.equal(await results.locator(".six-note").count(),observations.length);
     assert.equal(await report.locator(".rv-meaning").count(),0);
     assert.equal(observations.includes("count"),mode==="研究");
@@ -647,6 +648,7 @@ try {
       }
       assert.deepEqual(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.filter(row=>row.scrollHeight>row.clientHeight+1).map(row=>[row.dataset.code,row.scrollHeight,row.clientHeight])),[],"appendix rows fit");
       assert.equal(await page.locator("#scope-digest .six-compact dt").count(),observations.length);
+      assert.equal(await page.locator("#scope-digest [data-testid=digest-count-meaning]").count(),Number(observations.includes("count")));
       assert.equal(await page.locator("#scope-digest .six-compact .six-note").count(),observations.length);
       assert.doesNotMatch(await page.locator("#scope-digest .six-compact").innerText(),/スタッフ用|レベル|未測定|未記録|測定不能|総合評価/);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));

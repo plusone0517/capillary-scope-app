@@ -1,5 +1,7 @@
 import type { ObservationRecord as Visit } from "./api";
-import { densityGrade, shapeGrade } from "./capillaryGrades";
+import { shapeGrade } from "./capillaryGrades";
+import { countDirection, countReason } from "./densityReading";
+import { gradeReading } from "./shapeReading";
 import { scoreLetter } from "./examItems";
 import { geometry, measurements } from "./fieldReview";
 import { flowHints, readCheck, variation } from "./flowSegments";
@@ -15,8 +17,8 @@ export type ItemId = typeof items[number][0];
 // 幅は折り返し全体の外幅。血管径の基準値は使わない（PMC9815820, Fig.2）。
 // 指先の冷却と血流速度は PMID 1950141 を参照。今回の原因は推定しない。
 export const itemMeaning:Record<ItemId,string>={
-  count:"本数が多いほど、同じ幅に毛細血管が密に並んで見えます。",
-  shape:"同じ形が何本あっても1種類です。評価では形の特徴を見ます。",
+  count:countDirection,
+  shape:"次回も確認したい形の種類や、詳しく調べたい所見の有無で評価が決まります。",
   width:"血管の太さが同じでも、Ｕ字の左右が離れると幅は広くなります。",
   spacing:"隣の血管の先端までの距離です。広いほど、まばらに並んで見えます。",
   speed:"血液が1秒間に進む距離です。大きいほど速く流れています。",
@@ -39,19 +41,16 @@ export function hasMeasuredSpeed(obs:Pick<Visit,"flowSpeedMmPerSec"|"calibration
 
 export function sixItems(obs: Visit): Item[] {
   const values: Partial<Record<ItemId, Value>> = {};
-  const n=obs.densityPerMm;
-  if (n!=null && Number.isFinite(n) && n>=0) {
-    values.count={value:n,text:"1mmに"+n+"本",grade:grade(densityGrade(n).score),
-      note:"爪に近い列で、行きと帰りを合わせて1本と数えます。"};
+  const count=countReason(obs.densityPerMm);
+  if (count) {
+    values.count={value:count.value,text:"1mmに"+count.value+"本",grade:count.letter,
+      note:count.reason+count.neighbor};
   }
   const codes=[...new Set(obs.patterns.filter(p=>Object.hasOwn(patternNumberByCode,p)))];
   if (codes.length) {
     const flags=[obs.flagGiant,obs.flagHemorrhage,obs.flagLoss,obs.flagRamified].filter(Boolean).length;
     const rating=grade(shapeGrade(codes,flags).score);
-    const note=rating==="A" ? "今回は、まっすぐ伸びて先が丸く折り返す形が見えました。" :
-      rating==="B" && !obs.referralGiven ? "ゆるい曲がりや交差は、健康な方にも見られます。" :
-      rating==="F" || obs.referralGiven ? "詳しく確認したい点は、写真と一緒に医師に伝えましょう。" :
-      "次回も同じ場所で、同じ形が見えるか比べましょう。";
+    const note=gradeReading(obs).find(row=>row.label==="形")!.why+"。";
     values.shape={value:codes.length,text:codes.length+"種類",grade:rating,note};
   }
 
@@ -71,9 +70,9 @@ export function sixItems(obs: Visit): Item[] {
     }
   }
   if (widthN && positive(widthSum)) values.width={value:widthSum/widthN,text:"平均 "+loopMm(widthSum/widthN),
-    note:"折り返しのすぐ下を、外側から外側まで測りました。"+widthN+"本の平均です。"};
+    note:"今回は"+widthN+"本の平均です。今後は同じ場所で幅の広い形が増えるかを見ます。"};
   if (gapN && positive(gapSum)) values.spacing={value:gapSum/gapN,text:"平均 "+loopMm(gapSum/gapN),
-    note:gapN===1 ? "今回は隣り合う2本の間を測りました。" : "今回は"+gapN+"か所の平均です。広い所と狭い所があるかも写真で見比べましょう。"};
+    note:"今回は"+gapN+"か所の記録です。間隔が広がる場合は、本数の変化も見ます。"};
 
   const speed=obs.flowSpeedMmPerSec;
   const check=readCheck(obs.flowCheck);

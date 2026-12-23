@@ -14,6 +14,7 @@ import { zoomLabel } from "./zoomLabel";
 import { adviceOptions, resultAdvice } from "./MatchedAdvice";
 import { ReportBody } from "./ReportView";
 import { missingItems } from "./ReportSaveCheck";
+import { countOutlook, countReason } from "./densityReading";
 import { ObservationResults } from "./ObservationResults";
 import { summarizeLoopWidths } from "./loopWidth";
 import { sixItems, scoreSix, staffSteps, type ScoringRule } from "./observationSix";
@@ -715,6 +716,43 @@ it("動画の有無、目盛り、揺れでスタッフの案内を切り替え�
   expect(staffSteps(obs({video,flowCheck:{version:1,parts:[null,30,null],issue:"motion"}})).join("")).toContain("指とカメラを固定");
 });
 
+it("6本はCになる理由、良い方向と、今後減る場合の意味を一緒に書く",()=>{
+  const now=obs({densityPerMm:6,densityMeasurement:null});
+  const {rerender}=render(<ObservationResults obs={now} prev={null}/>);
+  const text=screen.getByTestId("six-results").textContent;
+  for(const t of ["1mmに6本","6〜6.9本がC","Bは7本","1本少なめ","本数が多いほど","血液が流れる毛細血管","酸素","同じ場所で6本前後","減り続けるとき"])
+    expect(text).toContain(t);
+  expect(text).not.toMatch(/行きと帰りを合わせて|酸素不足です|発症|前回の/);
+  rerender(<ObservationResults obs={obs({densityPerMm:null,densityMeasurement:null})} prev={now}/>);
+  expect(screen.queryByTestId("density-outlook")).toBeNull();
+});
+
+it("本数の評価と説明は同じ境界と丸め方を使う",()=>{
+  for(const [n,letter] of [[0,"F"],[3,"F"],[3.1,"E"],[4.9,"E"],[5,"D"],[5.96,"C"],[6.9,"C"],[7,"B"],[7.9,"B"],[8,"A"]] as const){
+    expect(countReason(n)?.letter).toBe(letter);
+    expect(countReason(n)?.reason).toContain("が"+letter);
+    expect(sixItems(obs({densityPerMm:n})).find(row=>row.id==="count")?.result?.grade).toBe(letter);
+  }
+  expect(countReason(3)?.neighbor).toContain("3.1本");
+  expect(countReason(8)?.neighbor).toContain("最も高い");
+  for(const n of [null,undefined,-1,NaN,Infinity])expect(countReason(n)).toBeNull();
+});
+
+it("比較条件がそろった同一の人だけで維持・増加・減少を書き分け、受診案内を優先する",()=>{
+  const now=linked(), before=obs({id:"o-1",observedAt:"2026-08-28T01:30:00.000Z"});
+  expect(countOutlook(now,before)?.direction).toBe("same");
+  expect(countOutlook(now,prior(4))?.direction).toBe("down");
+  const more=linked({densityPerMm:4,densityMeasurement:{...measurement,count:4,densityPerMm:4,
+    points:[...measurement.points,{x:0.6,y:0.32}]}});
+  expect(countOutlook(more,before)?.direction).toBe("up");
+  for(const previous of [null,{...before,patientId:"p-2"},{...before,observedAt:now.observedAt},{...before,roomTempC:null}]){
+    expect(countOutlook(now,previous)?.direction).toBe("single");
+    expect(countOutlook(now,previous)?.change).toBe("");
+  }
+  expect(countOutlook(obs(),prior(4))?.change).toBe("");
+  expect(countOutlook({...now,flagLoss:true},before)?.outlook).toContain("医師");
+});
+
 it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端までの間隔を別の図で示す",()=>{
   const record=obs({densityMeasurement:{...measurement,loopWidth:summarizeLoopWidths([30,40,50])},
     flowCheck:{version:1,parts:[30,60,90],issue:"ok"},flowSpeedMethod:"auto",
@@ -725,7 +763,7 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
     rerender(<ObservationResults obs={record} prev={null} compact={compact}/>);
     const text=notes();
     expect(text).toHaveLength(6);
-    ["本数が多いほど","同じ形が何本","太さが同じでも","隣の血管","1秒間","ばらつきが小さいほど"].forEach((phrase,i)=>expect(text[i]).toContain(phrase));
+    ["本数が多いほど","ゆるやかに曲がって","太さが同じでも","隣の血管","1秒間","ばらつきが小さいほど"].forEach((phrase,i)=>expect(text[i]).toContain(phrase));
     expect(text[2]).not.toMatch(/血圧|血糖|異常|血液量/);
     expect(screen.getByTestId("six-results").querySelectorAll(".six-examples")).toHaveLength(compact?0:2);
   }
