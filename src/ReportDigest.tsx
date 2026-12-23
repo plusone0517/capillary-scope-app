@@ -33,6 +33,17 @@ export function ThreeVisits({steps}: {steps:Steps}) {
   </section>;
 }
 
+// 最初のページと詳細は、巻末の図と同じ固定番号を使う。出現順や一致率を番号にしない。
+function PatternNumbers({shapes}:{shapes:ReturnType<typeof recordedShapes>}) {
+  if (!shapes.length) return null;
+  return <div className="rp-numbers" data-testid="pattern-numbers">
+    <b>今回の形（全28型）</b>
+    <ul>{shapes.map(({code})=><li key={code}>
+      <b>No.{patternNumberByCode[code]}</b><span> {shapeNotes[code][0]}</span>
+    </li>)}</ul>
+  </div>;
+}
+
 export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
   const result=patientSummary(obs,prev,guide);
   return <div data-testid="visit-overview" className="patient-reading">
@@ -41,6 +52,7 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
       <div className="patient-lead r-keep" role={result.consult ? "alert" : undefined}>
         <p className="r-guide">{result.headline}</p>
         {result.facts.map(line=><p className="r-body" key={line}>{line}</p>)}
+        <PatternNumbers shapes={recordedShapes(obs)}/>
       </div>
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
@@ -88,11 +100,12 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     {p?.url ? <CountedImage src={p.url} alt={caption} measurement={p.measurement ?? null}/> : <p>写真の記録なし</p>}
   </div>;
   return <>
-    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+result.action.length+(obs.summaryNote?.length??0)>178 || result.consult ? " rp-dense":"")}>
+    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+result.action.length+(obs.summaryNote?.length??0)>178 || result.consult || selected.length>3 ? " rp-dense":"")}>
       {mast(1,"今回の観察結果")}
       <div className="sv-summary">
         <strong className={result.consult?"digest-important":undefined}>{result.headline}</strong>
         <p>{result.facts.join("")}</p>
+        <PatternNumbers shapes={selected}/>
       </div>
       <h2>結果の見方</h2>
       <p>{result.assessment.join("")}</p>
@@ -150,7 +163,10 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
         return <article key={code}>
           <h2>{name(code)}<span>{followLabel(code)}　｜　{match ? match.totalFrames+"枚中"+match.hitFrames+"枚で確認" : "形の記録のみ"}</span></h2>
           <div className="digest-pattern">
-            <PatternDiagram code={code} title={name(code)} className="h-full w-full"/>
+            <figure className="rp-numbered-diagram">
+              <figcaption>模式図　No.{patternNumberByCode[code]}</figcaption>
+              <PatternDiagram code={code} title={name(code)} className="w-full"/>
+            </figure>
             {p?.url ? <div className="sv-photo"><CountedImage src={p.url} alt={name(code)} measurement={null}>
               {p.point && <span className="sv-ring" style={{left:p.point.x+"%",top:p.point.y+"%"}}/>}
             </CountedImage></div> : <div className="rp-empty">照合画像の記録なし</div>}

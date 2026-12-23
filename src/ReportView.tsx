@@ -26,7 +26,7 @@ import { FocusList, PatternAppendix, ResearchMean, ReadingKey } from "./ReportGu
 import { shapeNotes } from "./shapeReading";
 import { MeasurementLevels } from "./MeasurementLevels";
 import { flowText } from "./flowSegments";
-import { CountDetails, PatternEvidence } from "./ReportEvidence";
+import { CountDetails, PatternCaption, PatternEvidence } from "./ReportEvidence";
 import { CountedImage } from "./CountedImage";
 import { fromStoredFields, representativeMeasurement, summarizeFields } from "./densityFields";
 import { TrendChart } from "./TrendChart";
@@ -426,11 +426,11 @@ export function ReportBody({
                   </div>
                   {matched && <PatternEvidence research={trialMode} obs={obs} code={code} name={title} />}
                   <div className="r-pattern-body flex flex-col gap-3 px-4 py-3 sm:flex-row">
-                    {!matched && <PatternDiagram
-                      code={code}
-                      title={`${title}の模式図`}
-                      className="r-pattern-fig h-28 w-full shrink-0 rounded border border-[var(--border)] sm:w-52"
-                    />}
+                    {!matched && <figure className="r-pattern-fig rp-unmatched w-full shrink-0 sm:w-52">
+                      <PatternCaption code={code}/>
+                      <PatternDiagram code={code} title={`${title}の模式図`}
+                        className="h-28 w-full rounded border border-[var(--border)]"/>
+                    </figure>}
                     <div className="r-pattern-text flex flex-col gap-1">
                       {shape ? (
                         <>

@@ -3,9 +3,16 @@ import type { FieldCounts, FieldSummary } from "./densityFields";
 import { zoomLabel } from "./zoomLabel";
 import { measurements } from "./fieldReview";
 import { PatternDiagram } from "./PatternDiagram";
+import { patternNumberByCode } from "./patterns";
 import { tipText } from "./tipReading";
 
 const confidenceLabels = { high: "高", medium: "中", low: "低" };
+
+export function PatternCaption({code}:{code:string}) {
+  return <figcaption className="r-small font-bold rp-pattern-caption">
+    <span>28型の模式図</span>{" "}<b>No.{patternNumberByCode[code]}</b>
+  </figcaption>;
+}
 
 export function PatternEvidence({ obs, code, name, research }: {
   obs: ObservationRecord; code: string; name: string; research?: boolean;
@@ -21,7 +28,7 @@ export function PatternEvidence({ obs, code, name, research }: {
   return (
     <div className="r-match px-4 pt-3" data-testid="pattern-evidence">
       <figure className="min-w-0">
-        <figcaption className="r-small font-bold">28型の模式図</figcaption>
+        <PatternCaption code={code}/>
         <PatternDiagram code={code} title={name + "の模式図"} className="h-36 w-full rounded border border-[var(--border)]" />
       </figure>
       <figure className="min-w-0">
