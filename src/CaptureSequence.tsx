@@ -103,7 +103,7 @@ export function PhotoModes({guide, disabled}: {guide: Guide; disabled: boolean})
   return (
     <div role="group" aria-label="写真の撮り方" className="grid grid-cols-3 gap-1.5">
       {modes.map(([key, text]) => (
-        <button type="button" key={key} aria-pressed={guide.mode === key}
+        <button type="button" key={key} aria-pressed={guide.mode === key} style={{padding:"8px 2px"}}
           onClick={() => guide.select(key)} disabled={disabled}
           className={`min-h-12 rounded-[var(--radius)] border text-base font-bold disabled:opacity-50 ${guide.mode === key
             ? "border-[var(--heading)] bg-[var(--heading)] text-white"

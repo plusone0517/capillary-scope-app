@@ -985,9 +985,10 @@ export function CaptureToolbar({ cap }: { cap: CapturePanelApi }) {
       role="group" aria-label="撮影の調整" title={cap.cameraOn ? undefined : "カメラを開始すると調整できます"}>
       <div className="flex items-center gap-2">
         <CameraStepper name="ズーム" slider={zoomSlider} onChange={cap.setZoomValue} disabled={!cap.cameraOn || cap.guide.guided} />
-        <button type="button" className="zoom-reset" onClick={cap.resetZoomView}
-          disabled={!cap.cameraOn || cap.guide.guided || zoomSlider.value <= zoomSlider.min}>
-          {cap.guide.guided ? "自動ズーム" : "ズームを戻す"}
+        <button type="button" className="zoom-reset"
+          onClick={cap.guide.guided ? () => cap.guide.select("manual") : cap.resetZoomView}
+          disabled={!cap.cameraOn || (cap.guide.guided ? cap.guide.running || cap.recording || cap.busy : zoomSlider.value <= zoomSlider.min)}>
+          {cap.guide.guided ? "手動に切替" : "ズームを戻す"}
         </button>
       </div>
       <CameraStepper name="明るさ" slider={brightnessSlider} onChange={cap.setBrightnessValue} disabled={!cap.cameraOn} />
@@ -1457,11 +1458,11 @@ export function CaptureMediaDisplay({
           <p className="mb-1 text-base font-medium text-[var(--text)]">
             画像（{images.length}枚）。押した画像が代表になります
           </p>
-          <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-x-visible">
+          <ul className={`flex gap-2 overflow-x-auto pb-1 ${cap.guide.enabled && cameraOn ? "" : "lg:flex-wrap lg:overflow-x-visible"}`}>
             {images.map((img, i) => (
               <li
                 key={img.previewUrl}
-                className="flex w-24 shrink-0 flex-col gap-1 lg:w-36"
+                className={`flex w-24 shrink-0 flex-col gap-1 ${cap.guide.enabled && cameraOn ? "lg:w-28" : "lg:w-36"}`}
               >
                 <button
                   type="button"
@@ -1782,11 +1783,11 @@ export function CaptureControls({
                   )}
                   <button
                     type="button"
-                    disabled={cap.guide.guided}
-                    onClick={resetZoomView}
+                    disabled={cap.guide.running || recording || busy}
+                    onClick={cap.guide.guided ? () => cap.guide.select("manual") : resetZoomView}
                     className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base font-medium text-[var(--text)]"
                   >
-                    {cap.guide.guided ? "自動ズーム" : "ズームを戻す"}
+                    {cap.guide.guided ? "手動に切替" : "ズームを戻す"}
                   </button>
                 </div>
               </div>
