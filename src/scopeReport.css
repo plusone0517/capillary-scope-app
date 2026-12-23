@@ -208,7 +208,9 @@
 .rp-entry svg {width:24%;height:2.7em;flex-shrink:0}
 .rp-entry>div:first-child {margin-bottom:.25em;line-height:1.3}
 .rp-check {color:#145488}
-.rp-source {font-size:.82em;padding-top:.5em;border-top:1px solid #abc2d5}
+.rp-source {font-size:.82em;padding-top:.5em;border-top:1px solid #abc2d5;display:flex;align-items:baseline;gap:1em}
+.rp-source>b {flex:none;color:#1c4166}
+.rp-sheet .rp-preamble {margin:0}
 @media screen{
   .rp-sheet {padding:1.25rem;margin-top:1em;border-top:2px solid var(--accent)}
   @media (max-width:840px){
@@ -230,7 +232,8 @@
   .rp-sheet .digest-head b {font-size:17pt}
   .rp-sheet .rp-title {margin:2mm 0 1mm}
   .rp-sheet .rp-title b {font-size:14pt}
-  .rp-atlas {grid-template-rows:repeat(7,32.7mm);column-gap:6mm;margin-top:2.5mm}
+  .rp-sheet p.rp-preamble {font-size:10.5pt;line-height:1.4;margin:0}
+  .rp-atlas {grid-template-rows:repeat(7,32.7mm);column-gap:6mm;margin-top:2mm}
   .rp-entry {padding:1.3mm 0;line-height:1.36;font-size:10pt;line-break:strict}
   .rp-entry svg {width:19mm;height:8.5mm}
   .rp-entry>div:first-child {margin-bottom:.7mm;gap:2mm;min-height:8.5mm}
