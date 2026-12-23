@@ -5,8 +5,9 @@ import { formatSpeed } from "./compare";
 import { flowHints, readCheck, variation, type FlowCheck } from "./flowSegments";
 
 type Level=1|2|3;
-type Row={label:string;level:Level;value:string;detail:string};
-const stages={1:"確認待ち",2:"一部確認",3:"詳細確認"} as const;
+type Row={label:string;level:Level;value:string;status:string;detail:string};
+const stages={1:"記録待ち",2:"一部を確認",3:"記録がそろった"} as const;
+const legend="1 記録待ち　2 一部を確認　3 必要な記録がそろった";
 const positive=(n:unknown): n is number=>typeof n==="number" && Number.isFinite(n) && n>0;
 
 export function flowLevels(flow:Pick<Visit,"flowCheck"|"flowSpeedMethod"|"flowSpeedPxPerSec"|"flowSpeedMmPerSec"|"segmentsPx"|"calibrationUmPerPx">):Row[] {
@@ -21,17 +22,21 @@ export function flowLevels(flow:Pick<Visit,"flowCheck"|"flowSpeedMethod"|"flowSp
     label:"血流速度",
     level:measured && scale && count===3 ? 3 : measured||count ? 2 : 1,
     value:measured ? formatSpeed(flow) : count ? count+"区間で動きを確認" : "速度の確認待ち",
+    status:manual && measured ? "手動で計測" : count===3 && measured && scale ? "全3区間で速さを計測（mm/秒）" :
+      count>0 ? count+"区間で動きを確認"+(measured&&!scale?"・目盛り未確認":"") : measured ? "区間の記録なし" : "動画の計測待ち",
     detail:manual ? "手動で指定した縞から求めた参考値です。" :
       !check ? measured ? "保存済みの参考値です。動画を再解析すると区間ごとに確認できます。" :
       "動画で、同じ毛細血管のまっすぐな部分に沿って2点を選びます。" :
       count<2 ? flowHints[check.issue] :
-      "3区間のうち"+count+"区間の平均です。"+(scale?"":"目盛りを合わせると長さに換算できます。")
+      (count===3 ? "動画の前・中・後の平均です。" : "速度を求められた"+count+"区間の平均です。")+(scale?"":"目盛りを合わせると長さに換算できます。")
   };
   const stability:Row={
     label:"流れの安定性",
     level:cv!=null && count===3 ? 3 : cv!=null || count>=2 ? 2 : 1,
     value:cv!=null ? "ばらつき "+cv+"％" : check ? count+" / 3 区間を確認" : "区間ごとに確認",
-    detail:cv!=null ? "3区間の速度の標準偏差を平均で割った値です。小さいほど区間の差が小さくなります。" :
+    status:cv!=null ? (count===3 ? "動画の前・中・後を比較" : "保存した速度から計算") :
+      count>=2 ? "区間の一部を確認" : "比較できる区間が不足",
+    detail:cv!=null ? "速度のばらつきが小さいほど、動画の中で同じような速さで流れています。" :
       check && check.issue!=="ok" ? (count<2 ? "同じ場所で前・中・後の3区間が揃うと、速度のばらつきが分かります。" : flowHints[check.issue]) :
       "同じ場所の動画を自動解析し、前・中・後の3区間の速度を比べます。"
   };
@@ -49,7 +54,8 @@ export function measurementLevels(obs:Visit):Row[] {
   const shape:Row={
     label:"血管の形（28型）",level:!n?1:located===n?3:2,
     value:n?n+"種類を記録":"形の確認待ち",
-    detail:n ? located===n ? "記録したすべての形に照合位置があります。" :
+    status:n ? (located===n ? "全"+n+"種類の位置を確認" : n+"種類中"+located+"種類の位置を確認") : "形の記録待ち",
+    detail:n ? located===n ? "写真の丸印と模式図を見比べられます。" :
       "位置まで確認できた形は"+n+"種類中"+located+"種類です。折り返し全体を写すと照合しやすくなります。" :
       "先端から両側が見えるように撮影して、近い形を選びます。"
   };
@@ -61,7 +67,8 @@ export function measurementLevels(obs:Visit):Row[] {
   const density:Row={
     label:"血管数",level:full?3:hasDensity||pending?2:1,
     value:hasDensity ? obs.densityPerMm+" 本/mm" : pending ? "先端の候補あり" : "本数の確認待ち",
-    detail:full ? "目盛りを合わせた"+confirmed+"か所の平均です。" :
+    status:full ? "目盛りを合わせて"+confirmed+"か所で計測" : hasDensity ? (confirmed===1 ? "1か所で目盛りを確認" : "目盛りや位置の確認待ち") : pending ? "先端の候補を確認" : "本数の記録待ち",
+    detail:full ? "写真ごとに幅1mmあたりの本数に直し、平均しました。" :
       hasDensity ? confirmed===1 && fields.size===1 ? "1か所で確認しました。隣の場所でも数えると平均が出ます。" :
       "写真ごとに目盛りと数えた位置を確認しましょう。" :
       pending ? "候補の位置を確かめてから、本数を確定します。" :
@@ -72,14 +79,13 @@ export function measurementLevels(obs:Visit):Row[] {
 
 function LevelRows({items,previous}:{items:Row[];previous?:Row[]}) {
   return <div className="ml-rows">
-    {items.map(({label,level,value,detail},i)=><div className="ml-row" data-testid="measurement-row" key={label}>
+    {items.map(({label,level,value,detail,status},i)=><div className="ml-row" data-testid="measurement-row" key={label}>
       <strong>{label}</strong>
       <div className="ml-stage">
-        <span className="ml-ticks" aria-hidden="true">{[1,2,3].map(n=><i key={n} data-lit={n<=level}/>)}</span>
         <b>レベル{level}　{stages[level]}</b>
-        {previous && <small>前回　レベル{previous[i].level}</small>}
+        {previous && previous[i].level!==level && <small>前回　レベル{previous[i].level}（{stages[previous[i].level]}）</small>}
       </div>
-      <div className="ml-info"><b>{value}</b><span>{detail}</span></div>
+      <div className="ml-info"><b>{value}</b><span>{status}。{detail}</span></div>
     </div>)}
   </div>;
 }
@@ -88,12 +94,13 @@ export function MeasurementLevels({obs,prev,compact=false}:{obs:Visit;prev?:Visi
   const items=measurementLevels(obs);
   const check=readCheck(obs.flowCheck);
   if(compact)return <section className="ml-compact" aria-label="4項目の測定レベル">
-    <b>測定レベル　<span>1 確認待ち　2 一部確認　3 詳細確認</span></b>
-    <div>{items.map(r=><div key={r.label}><strong>{r.label}　レベル{r.level}</strong><span>{r.value.replace("（校正値なし）","")}</span></div>)}</div>
+    <b>測定レベル　<span>{legend}</span></b>
+    <p>写真や動画でどこまで確認できたかを示します。健康状態を表す点数ではありません。</p>
+    <div>{items.map(r=><div key={r.label}><strong>{r.label}　レベル{r.level}</strong><span>{r.value.replace("（校正値なし）","")}</span><small>{r.status}</small></div>)}</div>
   </section>;
   return <section className="ml-report r-keep" aria-label="4項目の測定レベル" data-testid="measurement-levels">
     <h2>4項目の測定レベル</h2>
-    <p>写真や動画で確認できた範囲を3段階で示します。健康状態を表す点数ではありません。</p>
+    <p>写真や動画でどこまで確認できたかを示します。健康状態を表す点数ではありません。<br/>{legend}</p>
     <LevelRows items={items} previous={prev && prev.id!==obs.id && obs.patientId && prev.patientId===obs.patientId ? measurementLevels(prev) : undefined}/>
     {check && obs.flowSpeedMethod==="auto" && <Intervals check={check} scale={obs.calibrationUmPerPx}/>}
   </section>;

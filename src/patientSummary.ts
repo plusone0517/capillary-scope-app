@@ -15,22 +15,18 @@ function appearance(code:string) {
     default: return shapeGuideByCode[code].seen.replace(/ループ/g,"血管");
   }
 }
-const movement = ["座る時間が長い日に","仕事やテレビの合間に立ち上がり、無理のない範囲で部屋を少し歩いてみましょう。"];
-const sleep = ["朝の過ごし方","起きる時間を決め、朝はカーテンを開けて光を取り入れましょう。休日も同じ時間を意識してみてください。"];
-const plan = ["続ける工夫","まず一つだけ選び、できた日をカレンダーに記録しましょう。次回、続けやすかった工夫を担当者にお伝えください。"];
-function everyday(codes:string[],consult:boolean,hasAdvice:boolean) {
+// 通常のヒントは健康づくりの一般情報。写真の形から原因や習慣は決めない。
+// 厚労省「高血圧の食事」「腹式呼吸をくりかえす」「健康づくりのための睡眠ガイド2023」
+export function dailyAdvice(consult:boolean) {
   if (consult) return [
-    ["相談の準備","今回の写真と、以前の記録があれば一緒にお持ちください。"],
-    ["伝えたいこと","気になることがあれば、いつから、どんな時に気づいたかをメモしておくと説明しやすくなります。"],
+    ["相談の準備","今回の写真と以前の記録を一緒に持参すると、変化を医師に伝えやすくなります。"],
+    ["伝えたいこと","気になる症状は、いつから、どんな時に気づいたかをメモしておきましょう。"],
   ];
-  if(hasAdvice)return [plan];
-  const ideas:string[][]=[];
-  if(codes.includes("sugar_excess"))ideas.push(["飲み物を選ぶとき","甘い飲み物をよく飲む方は、まず1回を水や無糖のお茶に替えてみましょう。"]);
-  if(codes.some(c=>["vessel_hardening","lipid_excess","cardiac_decline"].includes(c)))
-    ideas.push(["食卓でできること","調味料をかける前に一口味わってみましょう。使うときは小皿に取ると、量を確かめやすくなります。"]);
-  if(codes.some(c=>["hormone_imbalance","disarray","elongated"].includes(c)))ideas.push(sleep);
-  if(codes.length===1 && codes[0]==="normal")ideas.push(["今の習慣を続ける","食事・睡眠・運動の中から、無理なく続けられていることを一つ選び、来週も同じ時間に続けてみましょう。"]);
-  return [...ideas,movement,sleep].slice(0,2);
+  return [
+    ["食事","血圧が気になる方は、麺類の汁を残すと、麺や具を減らさずに減塩できます。"],
+    ["ストレス","緊張をほぐすために、肩の力を抜き、口からゆっくり吐いて鼻から吸いましょう。"],
+    ["睡眠","寝つきが気になる方は、夕方からコーヒーを麦茶に替えてカフェインを控えましょう。"],
+  ];
 }
 
 export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
@@ -91,5 +87,5 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   if(!consult && focus.length && focus.every(c=>c==="tortuous"||c==="crossing"))
     assessment.unshift("曲がりや交差は健康な方にも見られます。流れの速さは動画で確認します。");
   if(!assessment.length)assessment.push("写真の中で気になる部分を、受診時に医師と一緒にご確認ください。");
-  return {consult,headline,facts,assessment,hints:everyday(codes,consult,!!obs.adviceMemo?.trim())};
+  return {consult,headline,facts,assessment};
 }

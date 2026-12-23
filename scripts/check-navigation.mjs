@@ -82,6 +82,7 @@ try {
     await adjust("拡大").click();
     await adjust("明るくする").click();
     assert.equal(await value("ズーム"), hardware ? "125" : "1.5倍");
+    assert.equal((await page.getByTestId("live-zoom").innerText()).trim(),hardware?"カメラ設定値 125":"デジタル 1.5倍");
     assert.equal(await value("明るさ"), hardware ? "13" : "110%");
     if (hardware) {
       assert.deepEqual(await page.evaluate(() => window.adjustments), [{zoom:125}, {brightness:13}]);
@@ -117,6 +118,7 @@ try {
     }
     await adjust("ズームを戻す").click();
     assert.equal(await value("ズーム"), hardware ? "100" : "1.0倍");
+    assert.equal(await page.getByTestId("live-zoom").count(),0);
     assert.equal(await value("明るさ"), hardware ? "13" : "110%");
     assert.equal(await preview.evaluate(v => v.style.objectFit), "");
     await adjust("暗くする").click();
@@ -337,7 +339,12 @@ try {
       await button("スライダーで比較").click();
       await page.getByLabel("前回と今回の境目").fill("62");
       await button("比較画像を拡大").click();
-      await view.getByText("1.5倍").waitFor();
+      await view.getByText("1.5倍",{exact:true}).waitFor();
+      assert.equal((await view.getByTestId("display-zoom").innerText()).trim(),"表示 1.5倍");
+      await page.emulateMedia({media:"print"});
+      assert.ok(await view.getByTestId("display-zoom").isVisible());
+      assert.ok(await view.locator(".sv-move").first().evaluate(el=>getComputedStyle(el).transform!=="none"));
+      await page.emulateMedia({media:"screen"});
       await button("左右に並べる").click();
       const panes = view.getByTestId("scope-pane");
       assert.equal(await panes.count(),2);
@@ -367,6 +374,10 @@ try {
       await page.emulateMedia({media:"print"});
       await page.locator("#scope-digest").waitFor();
       assert.equal(await page.locator("#scope-digest .digest-page").count(),5);
+      assert.equal(await page.locator("#scope-digest .rp-one .advice-end").count(),0);
+      assert.equal(await page.locator("#scope-digest .rp-three .advice-end").count(),1);
+      assert.equal(await page.locator("#scope-digest .ml-compact small").count(),4);
+      assert.doesNotMatch(await page.locator("#scope-digest").innerText(),/150人|68人|詳細確認/);
       assert.equal(await page.locator("#scope-digest .rp-three article, #scope-digest .rp-three .rp-blank").count(),3);
       for(const root of ["#scope-digest","#report-print"]){
         assert.equal(await page.locator(root+" .rp-sheet").count(),2);

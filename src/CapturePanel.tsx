@@ -1252,6 +1252,10 @@ export function CaptureMediaDisplay({
             style={videoStyle}
             className="absolute inset-0 h-full w-full object-contain"
           />
+          {cameraOn && (digitalActive || (cap.zoomRange && cap.hwZoom!=null && cap.hwZoom!==cap.zoomRange.min)) &&
+            <span data-testid="live-zoom" className="pointer-events-none absolute right-2 top-16 z-10 rounded bg-black/75 px-3 py-1 text-base font-bold text-white">
+              {digitalActive ? "デジタル "+digitalZoom.toFixed(1)+"倍" : "カメラ設定値 "+cap.hwZoom}
+            </span>}
           {cameraOn && alignment && <>
             <img src={alignment.url} alt="前回の写真を重ねて表示中" data-testid="scope-overlay"
               style={{opacity:alignment.opacity}} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
