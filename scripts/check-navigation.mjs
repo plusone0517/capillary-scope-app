@@ -453,8 +453,10 @@ try {
       await page.setViewportSize({width,height:900});
       assert.ok(await reader.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"three-page reader overflow "+width);
     }
-    await button("3 比較").click();
-    assert.ok(await reader.locator(".tp-before h1").evaluate(el=>el===document.activeElement));
+    for(const [label,sheet] of [["1 結果","tp-top"],["2 理由と対策","tp-detail"],["3 比較","tp-before"]]){
+      await button(label).click();
+      assert.ok(await reader.locator("."+sheet+" h1").evaluate(el=>el===document.activeElement),label);
+    }
     await button("全文を見る").click();
     await report.waitFor();
     await button("3ページ版に戻る").click();
