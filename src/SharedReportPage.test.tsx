@@ -18,6 +18,7 @@ describe("QRで開くレポートの画面", () => {
     render(<SharedReportPage pathname="/r/rep-4" hash={`#t=${TOKEN}`} />);
     expect(await screen.findByText(/まで開けます/, undefined, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByTestId("measurement-row")).toHaveLength(4);
     expect(screen.queryByText("ROOTS MILE に記録を残す")).toBeNull();
   });
 
@@ -30,6 +31,8 @@ describe("QRで開くレポートの画面", () => {
       expiresAt:"", importedAt:null, previous:null, urls:{photo:"one", still:"two", other:"excluded"},
       observation:{id:"o",data:{patientId:"p", finger:"left_ring", patterns:["normal","tortuous"],
         consent: ALL_GRANTED_CONSENT,
+        flowCheck:{version:1,parts:[30,60,90],issue:"ok"},
+        flowVelocity:{value:60,unit:"px_per_sec",method:"auto",segmentsPx:[30,60,90]},
         images:[{storagePath:"photo",isPrimary:true,tipReading:{kind:"image",count:7}},
           {storagePath:"still",patternFrame:2}], videos:[{storagePath:"clip"}],
         patternMatches:[{...match,imageKey:"still"},{...match,code:"tortuous",imageKey:"other"}]}},
@@ -37,6 +40,8 @@ describe("QRで開くレポートの画面", () => {
     if(result.kind !== "capillary") throw new Error("kind");
     const o = result.observation;
     expect(o.video).toBeNull();
+    expect(o.flowCheck?.parts).toEqual([30,60,90]);
+    expect(o.flowSpeedPxPerSec).toBe(60);
     expect(o.images).toHaveLength(1);
     expect(o.images[0].tipReading).toEqual({kind:"image",count:7});
     expect(o.patternFrames).toEqual([{id:"still",url:"two",number:2}]);

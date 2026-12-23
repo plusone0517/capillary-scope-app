@@ -409,6 +409,7 @@ const store: ObservationRecord[] = [
   }),
 ];
 
+const previewClips=new Map<string,Blob>();
 const find = (id: string) => {
   const o = store.find((x) => x.id === id);
   if (!o) throw new Error("観察が見つかりません");
@@ -839,7 +840,8 @@ export const api: typeof RealApi = {
   },
   async getObservation(args) {
     await wait();
-    return { observation: store.find((o) => o.id === args.id) ?? null };
+    const data=store.find(o=>o.id===args.id);
+    return { observation:data ? {...data} : null };
   },
   async getSubjectHistory(args) {
     await wait();
@@ -991,26 +993,44 @@ export const api: typeof RealApi = {
     o.images = o.images.map((i) => ({ ...i, isPrimary: i.id === args.imageId }));
     return { ok: true };
   },
-  async setVideo() {
-    return { ok: true };
+  async setVideo(args) {
+    const o=find(args.observationId);
+    const blob=args.video.blob;
+    if(!blob)throw new Error("動画を選んでください。");
+    if(o.video)await api.removeVideo({observationId:o.id});
+    const url=URL.createObjectURL(blob);
+    previewClips.set(url,blob);
+    o.video={storagePath:url,url,mimeType:args.video.mimeType,durationSec:args.video.durationSec??null};
+    return {ok:true};
   },
   async removeVideo(args) {
-    find(args.observationId).video = null;
-    return { ok: true };
+    const o=find(args.observationId);
+    if(o.video){
+      const videoPath=o.video.storagePath;
+      await api.clearFlowMeasurement({id:o.id,videoPath});
+      if(previewClips.delete(videoPath)) URL.revokeObjectURL(videoPath);
+    }
+    o.video=null;
+    return {ok:true};
   },
   async saveFlowMeasurement(args) {
     const o = find(args.id);
     o.flowSpeedPxPerSec = args.speedPxPerSec;
-    o.flowSpeedMmPerSec = args.speedMmPerSec;
+    o.flowSpeedMmPerSec = args.speedPxPerSec && args.calibrationUmPerPx ?
+      args.speedPxPerSec*args.calibrationUmPerPx/1000 : null;
     o.calibrationUmPerPx = args.calibrationUmPerPx;
-    o.flowSpeedMethod = args.method;
-    o.segmentsPx = args.segmentsPx;
+    o.flowSpeedMethod = args.speedPxPerSec ? args.method : null;
+    o.flowCheck=args.method==="auto" ? args.check : undefined;
+    o.segmentsPx=o.flowCheck?.issue==="ok" ? o.flowCheck.parts as number[] : undefined;
     return { ok: true };
   },
   async clearFlowMeasurement(args) {
     const o = find(args.id);
     o.flowSpeedPxPerSec = null;
     o.segmentsPx = undefined;
+    o.flowCheck=undefined;
+    o.flowSpeedMethod=null;
+    o.calibrationUmPerPx=null;
     o.flowSpeedMmPerSec = null;
     return { ok: true };
   },
@@ -1208,7 +1228,7 @@ export const api: typeof RealApi = {
       model: "確認用",
     };
   },
-  async fetchStoredBlob() {
-    return new Blob();
+  async fetchStoredBlob(path) {
+    return previewClips.get(path)??new Blob();
   },
 };

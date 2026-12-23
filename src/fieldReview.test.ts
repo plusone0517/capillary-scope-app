@@ -3,7 +3,7 @@ import type { ObservationRecord } from "./api";
 import { cleanLinks, comparison, fieldSentence, geometry, milestones } from "./fieldReview";
 import { buildMeasurement, type DensityMeasurement } from "./densityCount";
 import { summarizeLoopWidths } from "./loopWidth";
-import { estimateSlope, flowText, segmentSpeeds } from "./flowSegments";
+import { assessFlow, checkedSpeed, variation, estimateSlope, flowText, segmentSpeeds } from "./flowSegments";
 
 function field(count:number) {
   return buildMeasurement({umPerPx:1,imageWidthPx:1100,imageHeightPx:700,calibrationSource:"auto_scale",
@@ -80,4 +80,47 @@ it("動画の3区間は秒数で区切り、無地・短い映像・校正なし
   expect(flowText(result,null)).toContain("ピクセル/秒");
   expect(flowText(result,1)).toContain("mm/秒");
   expect(segmentSpeeds({...k,frames:20},times.slice(0,20))).toBeUndefined();
+});
+
+function signal(speeds: (number|null)[],width=120) {
+  let seed=1337;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)-.5;
+  const times=Array.from({length:90},(_,i)=>i/30);
+  const data=Float32Array.from({length:width*90},(_,j)=>{
+    const t=Math.floor(j/width),rate=speeds[Math.floor(t/30)];
+    if(rate==null)return 130+rand()*20;
+    const x=j%width-rate*t;
+    return 130+24*Math.sin(x/5)+19*Math.sin(x/13)+14*Math.sin(x/3.2)+rand();
+  });
+  return {k:{width,data,frames:90,pxScale:1,fps:30,durationSec:3},times};
+}
+
+it("白色雑音、静止像、全体の移動から速度を作らない",()=>{
+  for(const v of [null,0]){
+    const {k,times}=signal([v,v,v],180);
+    expect(estimateSlope(k)).toBeNull();
+    expect(checkedSpeed(assessFlow(k,times))).toBeNull();
+  }
+  const {k,times}=signal([2,2,2]);
+  expect(assessFlow(k,times,[k.data]).issue).toBe("motion");
+  expect(checkedSpeed(assessFlow(k,times,[k.data]))).toBeNull();
+});
+it("短い線でも移動量を復元し、区間の向きが違う場合は平均しない",()=>{
+  const {k,times}=signal([5,5,5],70);
+  expect(checkedSpeed(assessFlow(k,times))).toBeCloseTo(150,0);
+  expect(assessFlow(signal([1,-2,1]).k,times).issue).toBe("direction");
+  expect(assessFlow(k,times.map(()=>0)).issue).toBe("time");
+  expect(assessFlow(signal([1,1,1],20).k,times).issue).toBe("line");
+});
+it("区間の欠測を0で埋めない。3区間がそろったときだけ変動係数を出す",()=>{
+  const {k,times}=signal([1,null,3]);
+  const partial=assessFlow(k,times);
+  expect(partial.parts[1]).toBeNull();
+  expect(variation(partial.parts)).toBeNull();
+  expect(checkedSpeed(partial)).toBeCloseTo(60,0);
+  expect(checkedSpeed(assessFlow(signal([null,null,2]).k,times))).toBeNull();
+  expect(variation([1,2,3])).toBe(40.8);
+  expect(variation([0,0,0])).toBeNull();
+  expect(variation([Infinity,2,3])).toBeNull();
+  expect(variation([2,2,2])).toBe(0);
 });

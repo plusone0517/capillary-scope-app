@@ -1,5 +1,6 @@
 // ログイン不要の確認用画面だけを使う。実データやカメラは不要。
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { execFileSync } from "node:child_process";
@@ -269,6 +270,12 @@ try {
     await button("保存してレポートを作成").click();
     const report = page.locator("#report-print");
     const matches = report.getByTestId("pattern-evidence");
+    await report.getByTestId("measurement-levels").waitFor();
+    assert.equal(await report.getByTestId("measurement-row").count(),4);
+    for(const width of [360,820,1280]) {
+      await page.setViewportSize({width,height:900});
+      assert.ok(await report.getByTestId("measurement-levels").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"levels overflow "+width);
+    }
     await matches.nth(1).waitFor();
     assert.equal(await matches.count(), 2);
     assert.equal(await report.getByTestId("pattern-location").count(), 2);
@@ -323,6 +330,7 @@ try {
       await page.emulateMedia({media:"print"});
       await page.locator("#scope-digest").waitFor();
       assert.equal(await page.locator("#scope-digest .digest-page").count(),3);
+      assert.equal(await page.locator(".ml-compact strong").count(),4);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);
       const pdf = await page.pdf({preferCSSPageSize:true,printBackground:true});
@@ -347,6 +355,45 @@ try {
       assert.equal(await matches.getByTestId("pattern-location").evaluate(el => el.style.left), "52%");
       assert.match(await report.innerText(), /数えた本数 3本/);
       console.log("pattern flow passed re-analysis");
+      // 192x96 WebM, 30 fps. Only the 16-pixel central band moves, +2 px per frame.
+      await page.setViewportSize({width:1100,height:950});
+      await button("編集する").click();
+      await page.getByLabel("動画ファイルを設定する").setInputFiles({
+        name:"moving-stripes.webm",mimeType:"video/webm",
+        buffer:Buffer.from(readFileSync("scripts/flow-sample.webm.b64","utf8"),"base64"),
+      });
+      await button("動画ファイルで差し替える").waitFor();
+      await button("変更を保存する").click();
+      await button("血流速度を測る").click();
+      const frame=page.locator("canvas[aria-label^='動画の1フレーム']");
+      await page.getByText(/始まり側をタップ/).waitFor();
+      await page.getByText("動画を読み込んでいます…").waitFor({state:"hidden"});
+      const pos=async(x,y)=>frame.evaluate((el,[x,y])=>({x:Math.floor(el.clientWidth*x),y:Math.floor(el.clientHeight*y)}),[x,y]);
+      const line=async(y)=>{
+        await frame.click({position:await pos(.08,y)});
+        await frame.click({position:await pos(.92,y)});
+        await button("血流速度と安定性を解析する").click();
+        await page.locator(".ml-parts").waitFor({timeout:30000});
+        console.log("flow check",await page.locator(".ml-report").last().innerText());
+      };
+      await line(.17);
+      await button("測定レベルだけを保存する").click();
+      await button("レポートで確認する").click();
+      await report.getByTestId("measurement-row").nth(2).filter({hasText:"レベル1"}).waitFor();
+      await button("血流速度を測る").click();
+      await page.getByText(/始まり側をタップ/).waitFor();
+      await page.getByText("動画を読み込んでいます…").waitFor({state:"hidden"});
+      await line(.50);
+      const calibration=page.getByLabel("校正値（μm/px）");
+      await calibration.fill("2");
+      await button("この結果を所見に保存する").click();
+      await button("レポートで確認する").click();
+      const levels=report.getByTestId("measurement-row");
+      await levels.nth(2).filter({hasText:"レベル3"}).waitFor();
+      assert.match(await levels.nth(2).innerText(),/0\.1[12] mm\/秒/);
+      assert.match(await levels.nth(3).innerText(),/ばらつき/);
+      console.log("flow check passed from video upload to level-only and calibrated results");
+
     }
     await open("検査履歴");
     console.log("pattern flow passed", mode);

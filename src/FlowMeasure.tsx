@@ -3,12 +3,11 @@
 // 手順:
 // 1. 動画の1フレームを表示し、測りたい毛細血管に沿って始点・終点の2点を打つ。
 // 2. その線上の画素を全フレーム分並べた時空間画像（縞模様）を生成する。
-// 3. 縞の傾きから速度を推定する。自動推定（縞の整合が最大になる傾きを探索）
+// 3. 時刻の異なる行の模様を照合して位置の変化を求める。自動推定（動画の3区間）
 //    と、手動（縞に沿って2点を打つ）の両方を用意する。
 // 速度は「試作・参考値」。校正値（μm/px）がある場合のみ mm/秒を出す。
 //
-// フレームレートは実測：一定間隔でサンプルしたフレーム列から、
-// 重複フレーム（同じコマの再サンプル）を除いた実フレーム数 ÷ 動画の長さ。
+// 同じコマの再サンプルを除外し、残った行のサンプル時刻で速度を求める。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +16,8 @@ import { LoadingState } from "./States";
 
 type Point = { x: number; y: number };
 
-import { estimateSlope, flowText, segmentSpeeds, type Kymograph } from "./flowSegments";
+import { assessFlow, checkedSpeed, type FlowCheck, type Kymograph } from "./flowSegments";
+import { FlowPreview } from "./MeasurementLevels";
 
 type Props = {
   observationId: string;
@@ -30,6 +30,7 @@ type Props = {
    */
   videoStoragePath?: string | null;
   initialCalibrationUmPerPx: number | null;
+  savedCheck?: FlowCheck;
   savedResult: {
     pxPerSec: number;
     mmPerSec: number | null;
@@ -42,7 +43,7 @@ const MAX_ANALYSIS_WIDTH = 960;
 const MAX_SAMPLES = 600;
 
 function seekTo(video: HTMLVideoElement, time: number): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve, reject) => {
     let done = false;
     const finish = () => {
       if (done) return;
@@ -52,7 +53,11 @@ function seekTo(video: HTMLVideoElement, time: number): Promise<void> {
     };
     video.addEventListener("seeked", finish);
     video.currentTime = time;
-    window.setTimeout(finish, 1500);
+    window.setTimeout(()=>{
+      if(done)return;
+      video.removeEventListener("seeked",finish);
+      reject(new Error("動画の読み込みに時間がかかっています。もう一度お試しください。"));
+    },3000);
   });
 }
 
@@ -66,6 +71,8 @@ async function loadVideoElement(src: string): Promise<HTMLVideoElement> {
     video.onloadedmetadata = () => resolve();
     video.onerror = () => reject(new Error("動画を読み込めませんでした"));
   });
+  // A locally recorded WebM may only expose its duration after seeking.
+  if(video.duration===Infinity) await seekTo(video,1e7);
   return video;
 }
 
@@ -92,6 +99,7 @@ export function FlowMeasure({
   videoUrl,
   videoStoragePath = null,
   initialCalibrationUmPerPx,
+  savedCheck,
   savedResult,
   onClose,
 }: Props) {
@@ -107,12 +115,12 @@ export function FlowMeasure({
   const [frameReady, setFrameReady] = useState(false);
   const [linePoints, setLinePoints] = useState<Point[]>([]);
   const [buildProgress, setBuildProgress] = useState(0);
-  const [segments, setSegments] = useState<number[]>();
+  const [check,setCheck]=useState<FlowCheck>();
+  const timesRef=useRef<number[]>([]);
   const [kymo, setKymo] = useState<Kymograph | null>(null);
   const [manualMode, setManualMode] = useState(false);
   const [manualPoints, setManualPoints] = useState<Point[]>([]);
-  const [slope, setSlope] = useState<number | null>(null);
-  const [slopeMethod, setSlopeMethod] = useState<"auto" | "manual">("auto");
+  const [manualSpeed,setManualSpeed]=useState<number|null>(null);
   const [calibration, setCalibration] = useState(
     initialCalibrationUmPerPx != null ? String(initialCalibrationUmPerPx) : "",
   );
@@ -175,6 +183,7 @@ export function FlowMeasure({
     })();
     return () => {
       cancelled = true;
+      videoRef.current=null;
       // Blob URL に変換していた場合は解放する（ドラフトの blob: URL そのものは
       // 呼び出し側のものなので解放しない）。
       if (
@@ -264,28 +273,33 @@ export function FlowMeasure({
 
   const handleFrameTap = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = frameCanvasRef.current;
-    if (!canvas || !frameReady) return;
+    if (!canvas || !frameReady || phase==="building" || save.isPending) return;
     const p = canvasPoint(e, canvas);
     setLinePoints((prev) => (prev.length >= 2 ? [p] : [...prev, p]));
-    setSlope(null);
+    setSavedNote(null);
+    setPhase("frame");
+    setKymo(null);
+    setManualMode(false);
+    setManualSpeed(null);
+    setCheck(undefined);
   };
 
   const handleKymoTap = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!manualMode) return;
     const canvas = kymoCanvasRef.current;
-    if (!canvas) return;
-    const p = canvasPoint(e, canvas);
-    setManualPoints((prev) => {
-      const next = prev.length >= 2 ? [p] : [...prev, p];
-      if (next.length === 2) {
-        const [a, b] = next as [Point, Point];
-        if (Math.abs(b.y - a.y) > 0.5) {
-          setSlope((b.x - a.x) / (b.y - a.y));
-          setSlopeMethod("manual");
-        }
-      }
-      return next;
-    });
+    if (!canvas || !manualMode || !kymo || save.isPending) return;
+    const point=canvasPoint(e,canvas);
+    const next=manualPoints.length===1 ? [manualPoints[0],point] : [point];
+    setManualPoints(next);
+    setManualSpeed(null);
+    setSavedNote(null);
+    if(next.length!==2)return;
+    const [a,b]=next;
+    const times=timesRef.current;
+    const at=(p:Point)=>times[Math.min(times.length-1,Math.max(0,Math.floor(p.y)))];
+    const seconds=Math.abs(at(a)-at(b));
+    if(seconds>0 && Math.abs(a.y-b.y)>=3 && Math.abs(a.x-b.x)>=1) {
+      setManualSpeed(Math.abs(b.x-a.x)*kymo.pxScale/seconds);
+    }
   };
 
   const buildKymograph = useCallback(async () => {
@@ -301,16 +315,29 @@ export function FlowMeasure({
     setError(null);
     setPhase("building");
     setBuildProgress(0);
-    setSegments(undefined);
-    setSlope(null);
+    setCheck(undefined);
+    setSavedNote(null);
+    setManualMode(false);
+    setManualSpeed(null);
     setManualPoints([]);
 
-    const lineLen = Math.max(2, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y)));
+    const length=Math.hypot(p2.x-p1.x,p2.y-p1.y);
+    const lineLen=Math.max(2,Math.round(length)+1);
+    if(lineLen<32){
+      setCheck({version:1,parts:[null,null,null],issue:"line"});
+      setPhase("frame");
+      return;
+    }
+    const dx=-(p2.y-p1.y)/length*18,dy=(p2.x-p1.x)/length*18;
+    const offsets=[-1,1].filter(sign=>[p1,p2].every(p=>p.x+sign*dx>=0 && p.x+sign*dx<w &&
+      p.y+sign*dy>=0 && p.y+sign*dy<h));
     const sampleCount = Math.min(
       MAX_SAMPLES,
       Math.max(30, Math.round(duration * 60)),
     );
+    const references=offsets.map(()=>new Float32Array(lineLen*sampleCount));
     const work = document.createElement("canvas");
+    const anchor=video.currentTime;
     work.width = w;
     work.height = h;
     const wctx = work.getContext("2d", { willReadFrequently: true });
@@ -327,6 +354,7 @@ export function FlowMeasure({
       for (let i = 0; i < sampleCount; i++) {
         const t = (i / sampleCount) * Math.max(0, duration - 0.02);
         await seekTo(video, t);
+        if(videoRef.current!==video)return;
         wctx.drawImage(video, 0, 0, w, h);
         const img = wctx.getImageData(0, 0, w, h);
         const row = new Float32Array(lineLen);
@@ -352,6 +380,12 @@ export function FlowMeasure({
             sample(x1, y0) * fx * (1 - fy) +
             sample(x0, y1) * (1 - fx) * fy +
             sample(x1, y1) * fx * fy;
+          for(let side=0;side<offsets.length;side++){
+            const sign=offsets[side];
+            const cx=Math.min(w-1,Math.max(0,Math.round(x+dx*sign)));
+            const cy=Math.min(h-1,Math.max(0,Math.round(y+dy*sign)));
+            references[side][rows.length*lineLen+s]=sample(cx,cy);
+          }
         }
         // 同じコマの再サンプル（重複フレーム）は時間軸に数えない。
         let duplicate = false;
@@ -372,6 +406,8 @@ export function FlowMeasure({
           await new Promise((r) => setTimeout(r, 0));
         }
       }
+      await seekTo(video,anchor);
+      if(videoRef.current!==video)return;
     } catch {
       setError(
         "動画の解析に失敗しました。もう一度開くか、動画を取り込み直してください。",
@@ -381,7 +417,7 @@ export function FlowMeasure({
     }
 
     if (rows.length < 8) {
-      setError("フレーム数が少なく、計測できませんでした。もう少し長い動画でお試しください。");
+      setCheck({version:1,parts:[null,null,null],issue:"time"});
       setPhase("frame");
       return;
     }
@@ -393,16 +429,12 @@ export function FlowMeasure({
       frames: rows.length,
       fps: rows.length / duration,
       durationSec: duration,
-      pxScale: video.videoWidth > 0 && w > 0 ? video.videoWidth / w : 1,
+      pxScale: (video.videoWidth / w) * length/(lineLen-1),
     };
+    timesRef.current=timestamps;
     setKymo(built);
-    setSegments(segmentSpeeds(built, timestamps));
+    setCheck(assessFlow(built,timestamps,references.map(r=>r.subarray(0,data.length))));
     setPhase("kymo");
-    const auto = estimateSlope(built);
-    if (auto != null && Number.isFinite(auto)) {
-      setSlope(auto);
-      setSlopeMethod("auto");
-    }
   }, [linePoints]);
 
   const calibNum = (() => {
@@ -412,42 +444,37 @@ export function FlowMeasure({
     return Number.isFinite(n) && n > 0 ? n : null;
   })();
 
-  // 傾きは解析用ピクセル基準のため、元の動画のピクセル基準に戻してから
-  // 速度とする（校正値 μm/px と同じ基準にそろえる）。
-  const speedPxPerSec =
-    slope != null && kymo ? Math.abs(slope) * kymo.fps * kymo.pxScale : null;
-  const speedMmPerSec =
-    speedPxPerSec != null && calibNum != null
-      ? (speedPxPerSec * calibNum) / 1000
-      : null;
-
+  const autoPx = check ? checkedSpeed(check) : null;
+  const speedPxPerSec = manualMode ? manualSpeed : autoPx;
+  const refresh=async()=>{
+    await Promise.all(["observation","observations","subjectHistory"].map(name=>
+      queryClient.invalidateQueries({queryKey:name==="observation" ? [name,observationId] : [name]})));
+  };
   const save = useMutation({
     mutationFn: async () => {
-      if (speedPxPerSec == null) throw new Error("速度がまだ決まっていません");
+      if (!check) throw new Error("先に動画を解析してください。");
       return api.saveFlowMeasurement({
         id: observationId,
+        videoPath:videoStoragePath??"",
         calibrationUmPerPx: calibNum,
         speedPxPerSec,
-        speedMmPerSec,
-        method: slopeMethod,
-        segmentsPx: slopeMethod === "auto" ? segments : undefined,
+        method:manualMode ? "manual":"auto",
+        check,
       });
     },
-    onSuccess: () => {
-      setSavedNote("計測結果を保存しました。レポートに参考値として載ります。");
-      void queryClient.invalidateQueries({ queryKey: ["observation", observationId] });
-      void queryClient.invalidateQueries({ queryKey: ["observations"] });
+    onSuccess: async () => {
+      await refresh();
+      setSavedNote(speedPxPerSec==null ? "確認できた範囲と次の撮影のポイントを保存しました。" : "計測結果を保存しました。レポートに参考値として載ります。");
     },
     onError: (e) =>
       setError(e instanceof Error ? `保存できませんでした：${e.message}` : "保存できませんでした"),
   });
 
   const clearSaved = useMutation({
-    mutationFn: () => api.clearFlowMeasurement({ id: observationId }),
-    onSuccess: () => {
+    mutationFn: () => api.clearFlowMeasurement({ id: observationId,videoPath:videoStoragePath??"" }),
+    onSuccess: async () => {
+      await refresh();
       setSavedNote("保存済みの計測結果を取り消しました。");
-      void queryClient.invalidateQueries({ queryKey: ["observation", observationId] });
-      void queryClient.invalidateQueries({ queryKey: ["observations"] });
     },
     onError: (e) =>
       setError(e instanceof Error ? e.message : "取り消しに失敗しました"),
@@ -473,23 +500,25 @@ export function FlowMeasure({
           結果は参考値です。診断や正常・異常の判定には使いません。
         </p>
         <p className="mt-1">
-          注意：指や画面の<strong>ブレが大きい区間では縞が乱れ、結果が不安定になります</strong>。ブレの少ない動画ほど安定します。速度の向きは、引いた線の向き（始点→終点）で決まります。
+          前・中・後の3区間のうち、2区間以上で動きを追えると速度を、全区間で追えるとばらつきを表示します。指とカメラを固定し、折り返しを避けて線を引きます。
         </p>
       </div>
 
-      {savedResult && (
+      {savedNote && <p role="status" className="text-lg font-bold text-[var(--accent)]">{savedNote}</p>}
+      {savedCheck && !check && phase==="frame" && linePoints.length===0 && <FlowPreview check={savedCheck} px={savedResult?.pxPerSec??null} scale={initialCalibrationUmPerPx} manual={false}/>}
+      {(savedResult || savedCheck) && (
         <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
           <p className="text-lg font-bold text-[var(--heading)]">保存済みの計測結果</p>
-          <p className="mt-1 text-xl font-bold text-[var(--heading)]">
+          {savedResult && <p className="mt-1 text-xl font-bold text-[var(--heading)]">
             血流速度（参考値）：
             {savedResult.mmPerSec != null
               ? `${savedResult.mmPerSec.toFixed(2)} mm/秒`
               : `${savedResult.pxPerSec.toFixed(1)} ピクセル/秒（校正値なし）`}
             （{savedResult.method === "manual" ? "手動" : "自動推定"}）
-          </p>
+          </p>}
           <button
             type="button"
-            disabled={clearSaved.isPending}
+            disabled={clearSaved.isPending || save.isPending || phase==="building"}
             onClick={() => clearSaved.mutate()}
             className="mt-2 min-h-11 rounded border border-[var(--border)] px-4 text-base text-[var(--alert)] disabled:opacity-40"
           >
@@ -527,24 +556,22 @@ export function FlowMeasure({
         </p>
         <button
           type="button"
-          disabled={linePoints.length !== 2 || phase === "building"}
+          disabled={linePoints.length !== 2 || phase === "building" || save.isPending || clearSaved.isPending}
           onClick={() => void buildKymograph()}
           className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
         >
           {phase === "building"
             ? `時空間画像を作っています… ${buildProgress}%`
-            : "手順2：時空間画像を作る"}
+            : "血流速度と安定性を解析する"}
         </button>
       </section>
 
       {phase === "kymo" && kymo && (
-        <section aria-label="手順2：時空間画像と速度" className="flex flex-col gap-4">
-          <h2 className="text-xl font-bold text-[var(--text)]">
-            手順2：時空間画像（縞模様）から速度を決める
-          </h2>
+        <details className="rounded-[var(--radius)] border border-[var(--border)] bg-white p-3">
+          <summary className="cursor-pointer py-2 text-lg font-bold text-[var(--heading)]">解析に使った縞模様を見る{autoPx!=null && "・手動で確認する"}</summary>
           <p className="text-base leading-relaxed text-[var(--text)]">
-            横軸が血管に沿った位置、縦軸が時間（上から下へ流れます）です。流れる血球が斜めの縞になって見え、その傾きが速さです。実測フレームレート：約
-            {kymo.fps.toFixed(1)} fps（実フレーム数{kymo.frames}÷動画の長さ
+            横軸が血管に沿った位置、縦軸が時間（上から下へ流れます）です。流れる血球が斜めの縞になって見え、その傾きが速さです。解析したコマ数は平均で約
+            {kymo.fps.toFixed(1)} コマ/秒（解析した{kymo.frames}コマ÷動画の長さ
             {kymo.durationSec.toFixed(1)}秒）。
           </p>
           <canvas
@@ -553,14 +580,15 @@ export function FlowMeasure({
             className={`w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--video-bg)] ${
               manualMode ? "cursor-crosshair" : ""
             }`}
-            style={{ imageRendering: "pixelated" }}
+            style={{ imageRendering: "pixelated",maxHeight:"52dvh" }}
             onPointerDown={handleKymoTap}
           />
-          <div className="flex flex-wrap gap-2">
+          {autoPx!=null && <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               aria-pressed={!manualMode}
-              onClick={() => setManualMode(false)}
+              disabled={save.isPending}
+              onClick={() => {setManualMode(false);setManualPoints([]);setManualSpeed(null);setSavedNote(null);}}
               className={`min-h-14 rounded-full px-5 text-lg font-medium ${
                 !manualMode
                   ? "bg-[var(--accent)] font-bold text-white"
@@ -571,8 +599,10 @@ export function FlowMeasure({
             </button>
             <button
               type="button"
+              disabled={autoPx==null || save.isPending}
               aria-pressed={manualMode}
               onClick={() => {
+                setManualSpeed(null);setSavedNote(null);
                 setManualMode(true);
                 setManualPoints([]);
               }}
@@ -584,37 +614,22 @@ export function FlowMeasure({
             >
               手動で縞に沿って2点を打つ
             </button>
-          </div>
+          </div>}
           {manualMode && (
             <p className="text-base text-[var(--dim)]" aria-live="polite">
               {manualPoints.length < 2
                 ? "1本の縞に沿って、上の点と下の点の2か所をタップしてください。"
-                : "2点から傾きを決めました。打ち直す場合はもう一度タップしてください。"}
+                 : manualSpeed ? "2点から傾きを決めました。打ち直す場合はもう一度タップしてください。" : "同じ縞に沿って、間隔を広げて2点を選び直してください。"}
             </p>
           )}
 
-          <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
-            <p className="text-lg font-bold text-[var(--heading)]">
-              血流速度（参考値）
-            </p>
-            {speedPxPerSec != null ? (
-              <p className="mt-1 text-3xl font-bold text-[var(--heading)]">
-                {speedMmPerSec != null
-                  ? `${speedMmPerSec.toFixed(2)} mm/秒`
-                  : `${speedPxPerSec.toFixed(1)} ピクセル/秒`}
-                <span className="ml-2 text-base font-normal text-[var(--dim)]">
-                  （{slopeMethod === "manual" ? "手動" : "自動推定"}／
-                  {speedPxPerSec.toFixed(1)} ピクセル/秒）
-                </span>
-              </p>
-            ) : (
-              <p className="mt-1 text-lg text-[var(--dim)]">
-                傾きがまだ決まっていません。自動推定がうまくいかない場合は、手動モードで縞に沿って2点を打ってください。
-              </p>
-            )}
-            {slopeMethod==="auto" && speedPxPerSec!=null && <p className="mt-2 text-base">
-              {flowText(segments,calibNum) ?? "区間ごとの速度は十分に読み取れませんでした。"}
-            </p>}
+        </details>
+      )}
+      {check && (
+        <section className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+            <h2 className="text-xl font-bold text-[var(--heading)]">手順2　{manualMode?"手動の計測値":"自動解析の結果"}を確認する</h2>
+            <FlowPreview check={check} px={speedPxPerSec} scale={calibNum} manual={manualMode}/>
+            {autoPx!=null && <>
             <label className="mt-3 flex flex-col gap-1 text-base font-medium text-[var(--text)]">
               校正値：1ピクセルあたりの長さ（μm/px）
               <input
@@ -622,27 +637,27 @@ export function FlowMeasure({
                 inputMode="decimal"
                 className="min-h-14 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"
                 value={calibration}
-                onChange={(e) => setCalibration(e.target.value)}
+                disabled={save.isPending}
+                onChange={(e) => {setCalibration(e.target.value);setSavedNote(null);}}
                 placeholder="例：1.25（目盛りで校正した値を入力）"
               />
             </label>
             <p className="mt-1 text-base text-[var(--dim)]">
               校正値が未入力の場合はピクセル/秒までを表示し、mm/秒は出しません。校正値はこの観察に保存されます。
             </p>
+            {calibration.trim() && !calibNum && <p role="alert">校正値は0より大きい数字で入力してください。</p>}
+            </>}
+            {savedResult && autoPx==null ? <p>保存済みの速度はそのままです。位置を変えてもう一度お試しください。</p> :
             <button
               type="button"
-              disabled={speedPxPerSec == null || save.isPending}
+              disabled={save.isPending || clearSaved.isPending || (manualMode && manualSpeed==null) ||
+                (autoPx!=null && !!calibration.trim() && !calibNum)}
               onClick={() => save.mutate()}
               className="mt-3 min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
             >
-              {save.isPending ? "保存しています…" : "この結果を所見に保存する"}
-            </button>
-            {savedNote && (
-              <p className="mt-2 text-base font-medium text-[var(--accent-strong)]">
-                {savedNote}
-              </p>
-            )}
-          </div>
+              {save.isPending ? "保存しています…" : autoPx==null ? "測定レベルだけを保存する" : "この結果を所見に保存する"}
+            </button>}
+            {savedNote && <button type="button" onClick={onClose} className="ml-3 min-h-14 rounded border px-4">レポートで確認する</button>}
         </section>
       )}
     </div>

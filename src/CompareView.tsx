@@ -3,6 +3,7 @@
 // 比較表（密度と血流速度は差分を大きく表示）。撮影条件が違う場合は注意を出す。
 // 数値の変化は事実の表示に留め、良し悪しの判定文は書かない。
 
+import { MeasurementLevels } from "./MeasurementLevels";
 import { VisitComparison } from "./ScopeViewer";
 import { comparison } from "./fieldReview";
 import { useRef, type RefObject } from "react";
@@ -286,6 +287,7 @@ export function CompareScreen({
           両方の動画を同時に再生する
         </button>
       )}
+      <MeasurementLevels obs={after} prev={before}/>
       <VisitComparison key={before.id+":"+after.id} before={before} after={after}/>
       {(before.video || after.video) && <div className="grid gap-5 sm:grid-cols-2">
         <MediaSide obs={before} label="ビフォア（前回）" videoRef={beforeVideoRef} />

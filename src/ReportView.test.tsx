@@ -115,6 +115,7 @@ describe("レポートの標準の並び", () => {
     );
     expect(headings()).toEqual([
       "毛細血管について",
+      "4項目の測定レベル",
       "今回の観察画像",
       "今回の評価",
       "計測値と所見",
@@ -132,6 +133,7 @@ describe("レポートの標準の並び", () => {
     render(<ReportBody obs={obs({ adviceMemo: null, nextNote: null })} history={[{ id: "o-2", observedAt: "2026-11-28T01:30:00.000Z", value: 3 }]} />);
     expect(headings()).toEqual([
       "毛細血管について",
+      "4項目の測定レベル",
       "今回の観察画像",
       "今回の評価",
       "計測値と所見",
@@ -279,7 +281,7 @@ describe("レポートの標準の並び", () => {
       "医療機関で確かめておきたい形です。このレポートを持って、一度医療機関に相談しましょう。",
     );
     // 受診をすすめる回だけは、今回の目安（受診案内）を先頭に出す。最後には重ねて出さない。
-    expect(headings().slice(0, 3)).toEqual(["今回の目安", "毛細血管について", "今回の観察画像"]);
+    expect(headings().slice(0, 4)).toEqual(["今回の目安", "毛細血管について", "4項目の測定レベル", "今回の観察画像"]);
     expect(headings().filter((h) => h === "今回の目安")).toHaveLength(1);
     const second = screen.getAllByRole("heading", { level: 2 })[1]!;
     expect(alert.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -533,4 +535,25 @@ describe("実画像と28型の照合", () => {
     for(let x=217;x<=583;x++) for(const y of [50,51]) data.set([10,10,10,255],(y*width+x)*4);
     expect(readTips(img)).toMatchObject({kind:"scale",count:3});
   });
+});
+
+it("写真・動画の計測が無い場合も4項目の確認方法を案内し、偽の数値を出さない",()=>{
+  render(<ReportBody obs={obs({images:[],patterns:[],densityPerMm:null,densityFields:[],densityMeasurement:null})}/>);
+  const rows=screen.getAllByTestId("measurement-row");
+  expect(rows).toHaveLength(4);
+  expect(rows.every(r=>r.textContent?.includes("レベル1"))).toBe(true);
+  expect(screen.getByTestId("measurement-levels").textContent).not.toMatch(/測定不能|0 mm|0％/);
+});
+it("速度の単位と安定性の測定レベルを独立して表示する",()=>{
+  const visit=obs({flowCheck:{version:1,parts:[30,60,90],issue:"ok"},segmentsPx:[30,60,90],
+    flowSpeedMethod:"auto",flowSpeedPxPerSec:60,flowSpeedMmPerSec:null,calibrationUmPerPx:null});
+  const {rerender}=render(<ReportBody obs={visit}/>);
+  const level=(i:number)=>screen.getAllByTestId("measurement-row")[i].textContent;
+  expect(level(2)).toContain("レベル2");
+  expect(level(3)).toContain("ばらつき 40.8％");
+  expect(level(3)).toContain("レベル3");
+  rerender(<ReportBody obs={{...visit,calibrationUmPerPx:2,flowSpeedMmPerSec:0.12}}/>);
+  expect(level(2)).toContain("レベル3");
+  rerender(<ReportBody obs={{...visit,flowCheck:undefined}}/>);
+  expect(level(3)).toContain("レベル2");
 });

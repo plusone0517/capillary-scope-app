@@ -60,7 +60,7 @@ export function CountDetails({ obs, fields, summary, valid, pending }: {
   const lines = obs.images.flatMap((image, i) => {
     const field = fields[image.id];
     const label = `画像${i + 1}${image.isPrimary ? "（代表）" : ""}`;
-    if (field?.status === "not_evaluable") return [label + "　評価できず集計から除外"];
+    if (field?.status === "not_evaluable") return [label + "　先端の位置を再確認するため集計から除外"];
     if (field?.status === "counted") {
       if (!valid || obs.images.length === 1) return [];
       const m = field.measurement;

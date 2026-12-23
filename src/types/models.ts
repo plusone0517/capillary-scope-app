@@ -221,6 +221,7 @@ export interface Observation {
   videos: MediaRef[];
   /** 血流速度の参考値。未計測は null。 */
   flowVelocity: FlowVelocity | null;
+  flowCheck?: import("../flowSegments").FlowCheck | null;
   /** 研究用（試験記録）の情報。通常観察は null。 */
   study: StudyInfo | null;
   /** 同意の記録。旧データには存在しない（未確認として扱う）。 */

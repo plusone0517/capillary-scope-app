@@ -47,7 +47,7 @@ export function formatDensity(v: number | null): string {
   return v == null ? "記録なし" : `${v} 本/mm`;
 }
 
-export function formatSpeed(obs: Observation): string {
+export function formatSpeed(obs: Pick<Observation,"flowSpeedMmPerSec"|"flowSpeedPxPerSec">): string {
   if (obs.flowSpeedMmPerSec != null)
     return `${obs.flowSpeedMmPerSec.toFixed(2)} mm/秒`;
   if (obs.flowSpeedPxPerSec != null)

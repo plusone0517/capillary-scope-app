@@ -4,6 +4,7 @@ import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel, formatDensity, formatSpeed, primaryImageOf } from "./compare";
 import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, measurements, milestones } from "./fieldReview";
+import { MeasurementLevels } from "./MeasurementLevels";
 import { flowText } from "./flowSegments";
 import { capillaryPatternByCode, patternNumberByCode } from "./patterns";
 import { evidencePhoto, photosFor } from "./ScopeViewer";
@@ -76,10 +77,7 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
       {guide.level==="consult" && <strong className="digest-important">{guide.headline}</strong>}
       <Overview obs={obs} prev={prev}/>
       <div className="digest-main">{image(primary,"観察写真")}</div>
-      <div className="digest-numbers">
-        <div>本数（1mmあたり）<b>{formatDensity(obs.densityPerMm)}</b></div>
-        <div>血流速度（参考値）<b>{formatSpeed(obs)}</b></div>
-      </div>
+      <MeasurementLevels compact obs={obs}/>
       {obs.flowSpeedMethod==="auto" && <p>{flowText(obs.segmentsPx,obs.calibrationUmPerPx)}</p>}
       <h2>今回の目安</h2>
       <p>{guide.headline}</p>

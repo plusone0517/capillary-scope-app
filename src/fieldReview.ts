@@ -1,5 +1,6 @@
 import type { ObservationRecord as Visit } from "./api";
 import { conditionWarnings, unverifiedConditions, formatSigned } from "./compare";
+import { readCheck } from "./flowSegments";
 import { positionAlong, type DensityMeasurement, type Point } from "./densityCount";
 import { fromStoredFields, summarizeFields } from "./densityFields";
 import type { TrendInput } from "./trend";
@@ -102,7 +103,8 @@ export function comparison(a: Visit, b: Visit) {
     (all ? "" : verified.length ? "比較できる組だけに本数の差を表示します。" : "本数の差を出すには両方の計測条件を確認してください。");
   return { pairs, assessment, all, missing,
     densityDelta: same && !missing.length && all,
-    speedDelta: same && !missing.length && all && !!a.flowSpeedMethod && a.flowSpeedMethod === b.flowSpeedMethod &&
+    speedDelta: same && !missing.length && all && a.flowSpeedMethod==="auto" && b.flowSpeedMethod==="auto" &&
+      readCheck(a.flowCheck)?.issue==="ok" && readCheck(b.flowCheck)?.issue==="ok" &&
       a.calibrationUmPerPx != null && a.calibrationUmPerPx > 0 && a.calibrationUmPerPx === b.calibrationUmPerPx };
 }
 

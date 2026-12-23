@@ -32,6 +32,7 @@ import { consentMethodText, consentReportRows } from "./consentText";
 import { VisitComparison, PhotoDetail, FieldGeometry } from "./ScopeViewer";
 import { comparison, milestones } from "./fieldReview";
 import { Overview, ThreeVisits, PrintDigest } from "./ReportDigest";
+import { MeasurementLevels } from "./MeasurementLevels";
 import { flowText } from "./flowSegments";
 import { CountDetails, PatternEvidence } from "./ReportEvidence";
 import { CountedImage } from "./CountedImage";
@@ -403,6 +404,7 @@ export function ReportBody({
         </p>
 
         <Overview obs={obs} prev={prev} />
+        <MeasurementLevels obs={obs} prev={prev} />
         <h2 className="r-sec">今回の観察画像</h2>
         {primary ? (
           <div className="flex flex-col gap-3">
