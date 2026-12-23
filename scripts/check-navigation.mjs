@@ -228,6 +228,72 @@ try {
   await open("検査をはじめる");
   await heading("検査をはじめる");
   await page.setViewportSize({width:1366, height:900});
+  const photoModes = page.getByRole("group", {name:"写真の撮り方"});
+  const choosePhoto = name => photoModes.getByRole("button", {name, exact:true});
+  const guideZoom = () => tools.getByLabel("ズームの現在値").textContent();
+  const pic = n => page.getByAltText("観察画像 "+n, {exact:true});
+  const checkPhoto = async (n,w,h) => {
+    await pic(n).waitFor();
+    assert.deepEqual(await pic(n).evaluate(async img=>{
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    }),[w,h]);
+  };
+  await installCamera(false);
+  assert.equal(await choosePhoto("ガイド撮影").getAttribute("aria-pressed"), "true");
+  await button("カメラを開始").click();
+  const prompt = page.getByTestId("photo-prompt");
+  await prompt.waitFor();
+  for (const [n,z] of [[1,1],[2,1],[3,2],[4,3],[5,3]]) {
+    assert.equal(await guideZoom(),z+".0倍");
+    assert.ok((await prompt.innerText()).includes(n+"枚目 / 5"));
+    await button("撮影する（あと"+(6-n)+"枚）").click();
+    await checkPhoto(n,Math.round(640/z),Math.round(480/z));
+  }
+  assert.equal(await guideZoom(),"1.0倍");
+  assert.match(await prompt.innerText(),/写真5枚完了/);
+  await button("画像 3 を削除").click();
+  assert.equal(await guideZoom(),"2.0倍");
+  await button("撮影する（あと1枚）").click();
+  await checkPhoto(3,320,240);
+  for(let i=5;i>=1;i--) await button("画像 "+i+" を削除").click();
+  await button("カメラを止める").click();
+  console.log("guided capture passed: 1/1/2/3/3, exact field, retake, return to 1");
+  await installCamera(true);
+  await button("カメラを開始").click();
+  await prompt.waitFor();
+  await choosePhoto("全自動").click();
+  const begin=button("自動撮影を開始");
+  const countdown=page.getByTestId("photo-countdown");
+  await begin.click();
+  assert.match(await countdown.innerText(),/2/);
+  await button("撮影を停止").click();
+  await countdown.waitFor({state:"detached"});
+  await page.waitForTimeout(2100);
+  assert.equal(await pic(1).count(),0);
+  await begin.click();
+  await countdown.filter({hasText:"1"}).waitFor();
+  assert.equal(await pic(1).count(),0);
+  await checkPhoto(1,640,480);
+  await button("自動撮影を停止").click();
+  await begin.click();
+  await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+  await begin.waitFor();
+  await begin.click();
+  await checkPhoto(2,640,480);
+  await checkPhoto(3,320,240);
+  await checkPhoto(4,213,160);
+  await checkPhoto(5,213,160);
+  assert.equal(await guideZoom(),"1.0倍");
+  assert.equal(await countdown.count(),0);
+  assert.equal(await page.getByRole("img",{name:/^観察画像 [0-9]$/}).count(),5);
+  assert.equal(await page.evaluate(()=>window.adjustments.some(x=>"zoom" in x)),false);
+  for(let i=5;i>=1;i--) await button("画像 "+i+" を削除").click();
+  await begin.click();
+  await button("カメラを止める").click();
+  await countdown.waitFor({state:"detached"});
+  await choosePhoto("手動").click();
+  console.log("auto shutter passed: countdown, pause, resume, blur, five frames, camera stop");
   await checkCamera(false);
   await checkCamera(true);
   await button("検査履歴に戻る").click();
@@ -238,6 +304,7 @@ try {
   for (const target of ["肌", "頭皮"]) {
     await button(target).click();
     await heading(target + "の検査");
+    assert.equal(await photoModes.count(),0);
   }
   await open("検査履歴");
   await heading("検査履歴");
