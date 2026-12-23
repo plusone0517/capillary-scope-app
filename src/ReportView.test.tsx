@@ -981,3 +981,35 @@ describe("お渡し用の評価と28型の付録",()=>{
     expect(screen.queryByTestId("pattern-numbers")).toBeNull();
   });
 });
+
+import { threePageComparison } from "./ThreePageReport";
+describe("３ページ版の比較",()=>{
+  const base={...measurement,loopWidth:summarizeLoopWidths([36,36,36])};
+  const flow:Partial<ObservationRecord>={flowSpeedMethod:"auto",flowSpeedMmPerSec:.32,calibrationUmPerPx:2,
+    flowCheck:{version:1,parts:[140,160,180],issue:"ok"}};
+  const now=linked({...flow,densityMeasurement:base,patterns:["elongated","tortuous"]});
+  const past=obs({...flow,id:"o-1",observedAt:"2026-08-28T01:30:00.000Z",densityMeasurement:base});
+  it("過去の別人・同じ検査・未来の記録の写真や値を参照しない",()=>{
+    for(const before of [null,now,{...past,patientId:"x"},{...past,observedAt:now.observedAt}]){
+      const t=threePageComparison(now,before);
+      expect(t.prev).toBeNull();
+      expect(t.rows.every(r=>r.previous==null && r.change==null)).toBe(true);
+    }
+  });
+  it("形は種類の数だけで判断せず、変化した番号を返す",()=>{
+    const t=threePageComparison(now,past);
+    expect(t.rows.length).toBe(6);
+    expect(t.rows[1].change).toContain("今回のみ No.28");
+    expect(t.rows[1].change).toContain("前回のみ No.1");
+    for(const i of [0,2,3,4,5])expect(t.rows[i].change).toEqual("同じ値");
+  });
+  it("幅の差をmmで表示し、撮影位置や条件、動画の確認が不足した差は出さない",()=>{
+    const old=obs({...past,densityFields:[{imageKey:"img-1",status:"counted",measurement:{...base,loopWidth:summarizeLoopWidths([40,40,40])}}]});
+    expect(threePageComparison(now,old).rows[2].change).toBe("0.004 mm狭い");
+    for(const after of [{...now,fieldLinks:[]},{...now,restMinutes:null},{...now,finger:"left_index"}])
+      expect(threePageComparison(after,past).rows.every(r=>r.change?.includes("条件"))).toBe(true);
+    const video=threePageComparison({...now,flowCheck:{version:1,issue:"motion",parts:[null,null,null]}},past);
+    expect(video.rows[4].result).toBeNull();
+    expect(video.rows[5].result).toBeNull();
+  });
+});

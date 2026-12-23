@@ -1272,6 +1272,7 @@ export function ReportScreen({
           reviewed={reviewed}
           obs={obs}
           prev={prevObs}
+          historyPending={history.isFetching || (prevId!=null && prevDetail.isFetching)}
           history={(history.data?.observations ?? [])
             .filter(o => o.observedAt < obs.observedAt || (o.observedAt === obs.observedAt && o.id <= obs.id))
             .map((o) => ({ id: o.id, observedAt: o.observedAt, value: o.densityPerMm }))}

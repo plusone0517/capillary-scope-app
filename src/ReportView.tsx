@@ -157,6 +157,7 @@ export function useQrDataUrl(id: string, token: string | null) {
 export function ReportBody({
   obs,
   prev: supplied,
+  historyPending,
   printHost,
   reviewed=false,
   qrDataUrl,
@@ -170,11 +171,13 @@ export function ReportBody({
   history?: TrendInput[];
   /** 同じ対象者の直前の観察（ビフォアアフター比較欄用）。なければ欄ごと出さない。 */
   prev?: Observation | null;
+  historyPending?: boolean;
   qrDataUrl?: string | null;
   /** 研究用モードのときだけ、試験名・群・実施内容を表示する。 */
   trialMode?: boolean;
 }) {
-  const prev = supplied && supplied.patientId === obs.patientId && supplied.id !== obs.id ? supplied : null;
+  const prev = supplied && obs.patientId && supplied.patientId === obs.patientId && supplied.id !== obs.id &&
+    Date.parse(supplied.observedAt)<Date.parse(obs.observedAt) ? supplied : null;
   // 研究モードの未確定値は画面専用の MeasurementLevels に残し、全文印刷からも除く。
   const showSpeed = hasMeasuredSpeed;
   const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm) && obs.densityPerMm>=0;
@@ -343,7 +346,7 @@ export function ReportBody({
       </div>
 
       <div className="px-5 py-4 sm:px-7">
-        <PrintDigest key={obs.id} host={printHost} reviewed={reviewed} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
+        <PrintDigest firstVisit={history?.length===1 && history[0]?.id===obs.id} historyPending={historyPending} key={obs.id} host={printHost} reviewed={reviewed} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
         <Overview obs={obs} prev={prev} guide={guide}/>
         {flags.length>0 && <p className="r-small mt-2">
           {flags.map(f=>capillaryClinicalFlagLabels[f]).join("、")}。{obs.referralGiven && "受診のご案内をしました。"}

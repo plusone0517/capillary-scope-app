@@ -1,3 +1,4 @@
+import { ThreePageReport } from "./ThreePageReport";
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { IngredientSheet } from "./IngredientSheet";
 import { useEffect, useRef, useState } from "react";
@@ -199,8 +200,8 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   </>;
 }
 
-type PrintProps = Props & { host?:HTMLElement|null; reviewed?:boolean };
-type PrintMode = PageCount | "full";
+type PrintProps = Props & { firstVisit?:boolean; historyPending?:boolean; host?:HTMLElement|null; reviewed?:boolean };
+type PrintMode = 3 | PageCount | "full";
 
 export function PrintDigest({host,reviewed=false,...props}:PrintProps) {
   const check=useReportSaveCheck();
@@ -288,6 +289,10 @@ export function PrintDigest({host,reviewed=false,...props}:PrintProps) {
           <p>PDFにする場合は、次の印刷画面で送信先に「PDFに保存」を選んでください。</p>
           <p>5ページ版と7ページ版は、最後の2ページに28型の解説が付きます。</p>
           {error && <p role="alert">{error}</p>}
+          <button type="button" className="tp-choice" disabled={props.historyPending} onClick={()=>choose(3)} aria-label="比較版を印刷（A4・3ページ）">
+            <b>3ページ　結果とビフォーアフター</b>
+            <span>{props.historyPending?"前回の記録を確認中…":"今回の結果、評価の理由と対策、６項目の比較。初回は次回の記入欄付き。"}</span>
+          </button>
           <button type="button" onClick={()=>choose(5)} aria-label="要約版を印刷（A4・5ページ）">
             <b>5ページ　要約版</b><span>今回の結果、前回との比較、主な形と食品の紹介</span>
           </button>
@@ -300,6 +305,6 @@ export function PrintDigest({host,reviewed=false,...props}:PrintProps) {
           <button type="button" onClick={()=>dialog.current?.close()}>閉じる</button>
         </div>
       </dialog>,document.body)}
-    {total && total!=="full" && createPortal(<div ref={root} id="scope-digest"><Sheets {...props} total={total}/></div>,document.body)}
+    {total && total!=="full" && createPortal(<div ref={root} id="scope-digest">{total===3?<ThreePageReport {...props}/>:<Sheets {...props} total={total}/> }</div>,document.body)}
   </>;
 }
