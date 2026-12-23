@@ -1062,7 +1062,11 @@ describe("保存済みのレポートを開く",()=>{
 
 describe("お渡し前の読み直し",()=>{
   it("６本の理由と次の行動を先に見せる。２項目を総合点にしない",()=>{
-    const {container}=render(<SavedReport obs={linked({densityPerMm:6,patterns:["tortuous","elongated"]})} prev={prior(5)}/>);
+    const field=(count:number)=>({...measurement,count,densityPerMm:count,
+      points:Array.from({length:count},(_,i)=>({x:.27+i*.085,y:.32}))});
+    const before=obs({id:"o-1",observedAt:"2026-08-28T01:30:00.000Z",densityPerMm:5,densityMeasurement:field(5)});
+    const after=linked({densityPerMm:6,densityMeasurement:field(6),patterns:["tortuous","elongated"]});
+    const {container}=render(<SavedReport obs={after} prev={before}/>);
     const top=container.querySelector(".tp-top")!;
     expect(top.textContent).not.toMatch(/12 点|100点/);
     expect(top.textContent).toContain("6〜6.9本がC");

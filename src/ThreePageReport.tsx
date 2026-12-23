@@ -130,6 +130,11 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     if(r.id==="stability")return "速さのばらつきが前回より"+(r.change!.includes("減少")?"小さくなりました":"大きくなりました");
     return r.label+"は前回より"+r.change+"です";
   }).join("。");
+  const gap=rows.find(r=>r.id==="spacing")?.change;
+  const together=count?.direction==="up" && gap?.includes("狭い") ?
+    "血管どうしの間隔も狭くなり、同じ範囲に前回より多く並んでいます。":
+    count?.direction==="down" && gap?.includes("広い") ?
+    "血管どうしの間隔も広がり、同じ範囲に写った本数も減っています。":"";
   const conclusion=!prev ? firstVisit?"今回が初回です。次回はこの記録と比べます。":"今回の記録を次回の比較に使いましょう。":
     !hasValue?"右側が今回の記録です。判定がある項目だけを表に載せています。":
     !comparable?"撮影した場所や条件を確認できないため、２回の記録を並べました。":
@@ -144,14 +149,15 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       <IssuerText issuer={obs.issuer} compact/><span>{n} / 3</span></div>
     <div className="digest-id"><b>{obs.subjectName} 様</b><span>{date(obs)}　{fingerLabel(obs.finger)}</span></div>
     {obs.subjectName.includes("（ダミー）") && <b>見本です。数値は架空のもので、写真の代わりに図を使っています。</b>}
-    <h1 tabIndex={screen?-1:undefined}>{title}</h1>
+    {n===1 ? <div className={"tp-summary"+(consult?" tp-urgent":"")} role={consult?"alert":undefined}>
+      <b>{title}</b>
+      <h1 tabIndex={screen?-1:undefined}>{headline}</h1>
+      <p>{reason}</p>
+    </div> : <h1 tabIndex={screen?-1:undefined}>{title}</h1>}
   </>;
   return <>
     <section className={"digest-page tp-sheet tp-top"+(available.length<3?" tp-brief":"")}>
       {mast(1,consult?"医師に相談したいこと":hasValue?"今回の結果":"撮影記録")}
-      <div className={"tp-summary"+(consult?" tp-urgent":"")} role={consult?"alert":undefined}>
-        <strong>{headline}</strong><p>{reason}</p>
-      </div>
       {graded.map(r=><div key={r.id} className="tp-grade">
         <div><b>{r.label}</b><strong>{r.result!.grade}</strong></div>
         <div><b>{r.result!.text}{r.id==="shape" && shapes[0] && "　"+shapeName(shapes[0].code)+(shapes.length>1?" ほか":"")}</b>
@@ -202,8 +208,9 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       </div>}
       {hasValue && available.length<=3 && <div className="tp-focus"><b>これから見ていくこと</b><p>{focus}</p></div>}
       {rows.some(r=>(r.id==="width"||r.id==="spacing")&&r.result)&&<p className="tp-ref">
-        健康な方の調査での中央値は、折り返しの幅が0.039 mm、間隔が0.143 mmです。
-        測り方が異なるため参考値です。　出典　Ingegnoli ほか（PMID 23880032）
+        健康な方の調査で中央にあたる値は、{rows.filter(r=>(r.id==="width" || r.id==="spacing")&&r.result)
+          .map(r=>r.id==="width"?"折り返しの幅が0.039 mm":"間隔が0.143 mm").join("、")}です。
+        測り方が異なり、良し悪しの境目ではありません。（PMID 23880032）
       </p>}
     </section>
     <section className="digest-page tp-sheet tp-before">
@@ -228,7 +235,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       <div className="tp-focus">
         <b>{consult?"優先してほしいこと":prev?"次に確かめたいこと":"次回の見どころ"}</b>
         <p>{focus}</p>
-        {!consult && available.some(r=>r.id==="spacing") && count && <p>{comparable && rows.find(r=>r.id==="spacing")?.change?.includes("狭い") && count.direction==="up" ? "今回は隣との間隔も狭く、同じ範囲に前回より多くの血管が並びました。" : "すき間が広がった所では、同じ範囲の本数も減ったかを見ましょう。"}</p>}
+        {!consult && available.some(r=>r.id==="spacing") && count && <p>{together || "すき間が広がった所では、同じ範囲の本数も減ったかを見ましょう。"}</p>}
         {!consult && shapes.length>0 && count && <p>形は「{shapeName(shapes[0]!.code)}」が同じ場所にあるかを見ましょう。</p>}
       </div>
     </section>

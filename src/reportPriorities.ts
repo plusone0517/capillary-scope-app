@@ -32,7 +32,7 @@ export function reportPriorities(obs:Visit,prev:Visit|null,guide:ReportGuide,row
   const shapeWhy=!shape?"":shape.grade==="A"?"まっすぐなＵ字が写っています。":
     shape.grade==="B"?"ゆるい曲がりや交差は、健康な方にもよく見られます。":
     shape.grade==="F"?"医師に確認してほしい特徴があります。":
-    "次回も比べたい形が"+tracked.length+"種類あります。"+(shapes.length>tracked.length?"一般的な形はこの数に含めません。":"");
+    "次回も比べたいのは"+(shapes.length>tracked.length?shapes.length+"種類のうち":"")+tracked.length+"種類です。"+(tracked.length===1?"この場合はＣ判定です。":"");
   const shapeNext=shape ? interpretItem("shape",shape,obs,count,null,false).next : "";
   const mainlyCount=count && (!shape || count.direction==="down" || (count.letter>="C" && count.letter>=String(shape.grade)));
   const countLine=count && (count.direction==="up"?"前回より多くの血管が写りました":
@@ -43,9 +43,13 @@ export function reportPriorities(obs:Visit,prev:Visit|null,guide:ReportGuide,row
     "「"+shapeNotes[code][0]+"」が見えます");
   const headline=consult?"医療機関で相談しましょう":!hasValue?obs.images.length?"今回の写真を残しました":obs.video?"今回の動画を記録しました":"観察日の記録です":
     mainlyCount&&countLine?countLine:shapeLine||countLine||(speed?"血液の流れは"+speed.text+"でした":variable?"動画の中の速さの変化を見ました":"血管の並びを見ました");
-  const reason=consult?(summary.consult?summary.facts[0]:"医師に今回の記録を見せましょう。"):
+  const flags=[obs.flagGiant?"giant":"",obs.flagHemorrhage?"hemorrhage":"",obs.flagLoss?"capillary_loss":"",obs.flagRamified?"branching_neo":""];
+  const signs=[...new Set([...shapes.filter(s=>s.consult).map(s=>s.code),...flags.filter(Boolean)].map(c=>shapeNotes[c][0]))];
+  const reason=consult?(signs.length?"「"+signs.join("」「")+"」について、今回の写真を医師に見せましょう。":"今回の記録を持って、医師に相談しましょう。"):
     !hasValue?"本数や形の判定は含んでいません。":
-    mainlyCount && count ? count.direction==="single"?count.reason+count.neighbor:count.change:
+    mainlyCount && count ? count.direction==="single"?count.reason+count.neighbor:
+      count.direction==="same"?"同じ場所で、前回も今回も1mmに"+count.value+"本でした。":
+      "同じ場所の1mmあたりの本数が、"+prev?.densityPerMm?.toLocaleString("ja-JP",{maximumFractionDigits:1})+"本から"+count.value+"本に変わりました。":
     code==="elongated"?"根元まで見えると、同じ血管でも長く写ることがあります。":
     code?shapeNotes[code][1].split("。")[0]+"。":speed?"この速さは、血液が１秒間に進む距離です。":"同じ場所での変化を見ていきます。";
   const next=consult?"指の色が変わったり、痛んだりしたら、いつからかを医師に伝えましょう。":
