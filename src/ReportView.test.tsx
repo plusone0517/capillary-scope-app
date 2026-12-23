@@ -1013,3 +1013,10 @@ describe("３ページ版の比較",()=>{
     expect(video.rows[5].result).toBeNull();
   });
 });
+
+it("初回の比較表では記録のない速さや安定性にゼロも前回差も入れない",()=>{
+  const first=threePageComparison(obs({flowSpeedPxPerSec:null,flowSpeedMmPerSec:null,flowCheck:undefined}),null);
+  expect(first.match).toBeNull();
+  expect(first.rows.map(r=>r.id)).toEqual(["count","shape","width","spacing","speed","stability"]);
+  expect(first.rows.slice(4).every(r=>r.change===null && !r.result && r.current==="―")).toBe(true);
+});
