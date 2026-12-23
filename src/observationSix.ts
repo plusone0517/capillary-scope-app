@@ -11,11 +11,23 @@ export const items = [
   ["speed", "血流の速さ", 15], ["stability", "流れの安定性", 15],
 ] as const;
 export type ItemId = typeof items[number][0];
+// 5ページ版では要点だけを載せる。画面・7ページ版・全文では、実際の測定内容も添える。
+// 幅は折り返し全体の外幅。血管径の基準値は使わない（PMC9815820, Fig.2）。
+// 指先の冷却と血流速度は PMID 1950141 を参照。今回の原因は推定しない。
+export const itemMeaning:Record<ItemId,string>={
+  count:"本数が多いほど、同じ幅に毛細血管が密に並んで見えます。",
+  shape:"同じ形が何本あっても1種類です。評価では形の特徴を見ます。",
+  width:"血管の太さが同じでも、Ｕ字の左右が離れると幅は広くなります。",
+  spacing:"隣の血管の先端までの距離です。広いほど、まばらに並んで見えます。",
+  speed:"血液が1秒間に進む距離です。大きいほど速く流れています。",
+  stability:"ばらつきが小さいほど速さは一定です。大きいほど変化が目立ちます。",
+};
+
 type Value = { value: number; text: string; grade?: string; note: string };
 export type Item = { id: ItemId; label: string; max: number; result: Value | null };
 const positive = (x: unknown): x is number => typeof x==="number" && Number.isFinite(x) && x>0;
 const digits = (n: number, places: number) => Number(n.toFixed(places));
-const mm = (um: number) => um<1 ? "0.001 mm未満" : digits(um/1000, 3)+" mm";
+export const loopMm = (um: number) => um<1 ? "0.001 mm未満" : digits(um/1000, 3)+" mm";
 const grade = (score: number|null) => score==null ? undefined : scoreLetter(score);
 
 export function hasMeasuredSpeed(obs:Pick<Visit,"flowSpeedMmPerSec"|"calibrationUmPerPx"|"flowCheck"|"flowSpeedMethod">) {
@@ -30,13 +42,17 @@ export function sixItems(obs: Visit): Item[] {
   const n=obs.densityPerMm;
   if (n!=null && Number.isFinite(n) && n>=0) {
     values.count={value:n,text:"1mmに"+n+"本",grade:grade(densityGrade(n).score),
-      note:"爪に近い列の、幅1mmあたりの本数です。"};
+      note:"爪に近い列で、行きと帰りを合わせて1本と数えます。"};
   }
   const codes=[...new Set(obs.patterns.filter(p=>Object.hasOwn(patternNumberByCode,p)))];
   if (codes.length) {
     const flags=[obs.flagGiant,obs.flagHemorrhage,obs.flagLoss,obs.flagRamified].filter(Boolean).length;
-    values.shape={value:codes.length,text:codes.length+"種類",grade:grade(shapeGrade(codes,flags).score),
-      note:"写真の形と巻末の図を同じ番号で示します。"};
+    const rating=grade(shapeGrade(codes,flags).score);
+    const note=rating==="A" ? "今回は、まっすぐ伸びて先が丸く折り返す形が見えました。" :
+      rating==="B" && !obs.referralGiven ? "ゆるい曲がりや交差は、健康な方にも見られます。" :
+      rating==="F" || obs.referralGiven ? "詳しく確認したい点は、写真と一緒に医師に伝えましょう。" :
+      "次回も同じ場所で、同じ形が見えるか比べましょう。";
+    values.shape={value:codes.length,text:codes.length+"種類",grade:rating,note};
   }
 
   // 画像をまたぐ隙間や、折り返しを見つけられなかった箇所は数に入れない。
@@ -54,23 +70,23 @@ export function sixItems(obs: Visit): Item[] {
       gapN+=positions.length-1;
     }
   }
-  if (widthN && positive(widthSum)) values.width={value:widthSum/widthN,text:"平均 "+mm(widthSum/widthN),
-    note:"折り返しの外側から外側まで、"+widthN+"本の平均です。"};
-  if (gapN && positive(gapSum)) values.spacing={value:gapSum/gapN,text:"平均 "+mm(gapSum/gapN),
-    note:"隣り合う先端の間を"+gapN+"か所で測りました。"};
+  if (widthN && positive(widthSum)) values.width={value:widthSum/widthN,text:"平均 "+loopMm(widthSum/widthN),
+    note:"折り返しのすぐ下を、外側から外側まで測りました。"+widthN+"本の平均です。"};
+  if (gapN && positive(gapSum)) values.spacing={value:gapSum/gapN,text:"平均 "+loopMm(gapSum/gapN),
+    note:gapN===1 ? "今回は隣り合う2本の間を測りました。" : "今回は"+gapN+"か所の平均です。広い所と狭い所があるかも写真で見比べましょう。"};
 
   const speed=obs.flowSpeedMmPerSec;
   const check=readCheck(obs.flowCheck);
   if (positive(speed) && hasMeasuredSpeed(obs)) {
     values.speed={value:speed,text:speed<.01 ? "0.01 mm/秒未満" : speed.toFixed(2)+" mm/秒",
-      note:"血液が1秒間に進む距離の目安です。"};
+      note:"指先が冷えると、一時的に流れが遅くなることがあります。"};
   }
   // 途中までの測定があるとき、古い3区間の結果へフォールバックしない。
   const parts=obs.flowCheck==null ? obs.segmentsPx : check?.issue==="ok" ? check.parts : undefined;
   const cv=obs.flowSpeedMethod==="auto" && (positive(speed)||positive(obs.flowSpeedPxPerSec))
     ? variation(parts) : null;
   if (cv!=null) values.stability={value:cv,text:"ばらつき "+cv+"％",
-    note:"前半・中盤・後半の速さが近いほど、この値は小さくなります。"};
+    note:cv===0 ? "動画の前半・中盤・後半では、ほぼ同じ速さでした。" : "動画の前半・中盤・後半で、速さの変化を見ています。"};
   return items.map(([id,label,max])=>({id,label,max,result:values[id]??null}));
 }
 

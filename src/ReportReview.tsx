@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { ObservationRecord as Visit } from "./api";
 import { flowHints, readCheck } from "./flowSegments";
-import type { Item } from "./observationSix";
+import { itemMeaning, type Item } from "./observationSix";
+import { ReadingExamples } from "./ReadingExamples";
 
 export type ReviewTarget = "photos" | "video";
 const isVideo=(row:Item)=>row.id==="speed" || row.id==="stability";
@@ -56,6 +57,12 @@ export function ReportReview({obs, rows, onRetry, onSkip, onExit}:{
     <h1 id="rv-heading">レポート作成前の確認</h1>
     <p role="status">6項目のうち、{missing.length}項目はまだ評価できていません。</p>
     {recorded.length>0 && <p className="rv-recorded">確認済み　{names(recorded)}</p>}
+    <details className="rv-meaning">
+      <summary>6項目の見方を確認する</summary>
+      <dl>{rows.map(({id,label})=><div key={id}>
+        <dt>{label}</dt><dd>{itemMeaning[id]}<ReadingExamples id={id}/></dd>
+      </div>)}</dl>
+    </details>
     <fieldset>
       <legend>{both?"先に確認するものを選んでください":"確認する項目"}</legend>
       {group("photos","写真",photos,photoHint)}

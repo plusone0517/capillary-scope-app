@@ -1,7 +1,8 @@
 import type { ObservationRecord as Visit } from "./api";
 import { readCheck } from "./flowSegments";
 import { comparison } from "./fieldReview";
-import { type ScoringRule, scoreSix, sixItems } from "./observationSix";
+import { itemMeaning, type ScoringRule, scoreSix, sixItems } from "./observationSix";
+import { ReadingExamples } from "./ReadingExamples";
 
 type Score=NonNullable<ReturnType<typeof scoreSix>>;
 function Radar({now,before}:{now:Score;before:Score|null}) {
@@ -65,14 +66,16 @@ export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
         <dd>{result!.text}{grade&&<b aria-label={"評価 "+grade}>{grade}</b>}
           {mark&&<span>{mark.points} / {mark.max}点</span>}</dd>
         {!compact && before && <dd className="six-prev">前回　{before.text}</dd>}
-        {!compact && <dd className="six-note">{result!.note}</dd>}
+        <dd className="six-note">
+          <span>{itemMeaning[id]}</span>
+          {!compact && <><span>{result!.note}</span><ReadingExamples id={id}/></>}
+        </dd>
       </div>;
     })}</dl>
     {visible.length<rows.length && <div className="six-scope">{note}</div>}
     {explain && sections && sections.length>=2 && sections.length<=3 && sections.every(s=>s.title) && <>
       <strong className="six-title six-flow">動画の中で、速さはどう変わった？</strong>
       <dl className="six-segments">{sections.map(s=><div key={s.title}><dt>{s.title}</dt><dd>{s.text}</dd></div>)}</dl>
-      <p>血液が1秒間に進む距離を、動画の場面ごとに並べました。</p>
     </>}
     {explain && <p className="six-guide">同じ指の同じ場所を記録すると、前回と今回の違いを見比べやすくなります。</p>}
   </section>;

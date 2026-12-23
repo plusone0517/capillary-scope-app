@@ -715,6 +715,29 @@ it("動画の有無、目盛り、揺れでスタッフの案内を切り替え�
   expect(staffSteps(obs({video,flowCheck:{version:1,parts:[null,30,null],issue:"motion"}})).join("")).toContain("指とカメラを固定");
 });
 
+it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端までの間隔を別の図で示す",()=>{
+  const record=obs({densityMeasurement:{...measurement,loopWidth:summarizeLoopWidths([30,40,50])},
+    flowCheck:{version:1,parts:[30,60,90],issue:"ok"},flowSpeedMethod:"auto",
+    flowSpeedPxPerSec:60,flowSpeedMmPerSec:0.12,calibrationUmPerPx:2});
+  const {rerender}=render(<ObservationResults obs={record} prev={null}/>);
+  const notes=()=>Array.from(screen.getByTestId("six-results").querySelectorAll(".six-note"),n=>n.textContent);
+  for(const compact of [false,true]){
+    rerender(<ObservationResults obs={record} prev={null} compact={compact}/>);
+    const text=notes();
+    expect(text).toHaveLength(6);
+    ["本数が多いほど","同じ形が何本","太さが同じでも","隣の血管","1秒間","ばらつきが小さいほど"].forEach((phrase,i)=>expect(text[i]).toContain(phrase));
+    expect(text[2]).not.toMatch(/血圧|血糖|異常|血液量/);
+    expect(screen.getByTestId("six-results").querySelectorAll(".six-examples")).toHaveLength(compact?0:2);
+  }
+  const spacingOnly=obs({patterns:[],densityMeasurement:measurement});
+  rerender(<ObservationResults obs={spacingOnly} prev={null} explain/>);
+  expect(notes().join("")).not.toMatch(/太さが同じ|冷える|ばらつき/);
+  expect(screen.getByRole("img",{name:/血管の間隔の例/})).toBeTruthy();
+  expect(screen.queryByRole("img",{name:/折り返しの幅の例/})).toBeNull();
+  rerender(<ReportBody obs={spacingOnly}/>);
+  expect(screen.getByTestId("field-geometry").textContent).not.toContain("平均外幅");
+});
+
 it("6項目のどれが無くても総合点を出さず、実測のばらつき0％は記録する",()=>{
   const visit=obs({densityMeasurement:{...measurement,loopWidth:summarizeLoopWidths([30,40,50])},
     flowCheck:{version:1,parts:[60,60,60],issue:"ok"},flowSpeedMethod:"auto",

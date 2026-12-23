@@ -347,6 +347,11 @@ try {
   await page.getByText("下書き保存済み",{exact:true}).waitFor();
   assert.equal(await page.locator("#report-print").count(),0);
   assert.equal(await page.getByTestId("delivery-box").count(),0);
+  const meaning=choiceScreen.getByText("6項目の見方を確認する",{exact:true});
+  await meaning.click();
+  assert.equal(await choiceScreen.locator(".rv-meaning dt").count(),6);
+  assert.equal(await choiceScreen.locator(".rv-meaning .six-examples:visible").count(),2);
+  await meaning.click();
   await button("写真を再読み込みして評価する").click();
   await page.getByTestId("staff-retry").filter({hasText:"再読み込み完了　5 / 5枚"}).waitFor({timeout:25000});
   const savedZoom=page.getByTestId("registered-zoom");
@@ -444,6 +449,8 @@ try {
     await results.waitFor();
     const observations=await results.locator("[data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item));
     assert.ok(observations.includes("shape"));
+    assert.equal(await results.locator(".six-note").count(),observations.length);
+    assert.equal(await report.locator(".rv-meaning").count(),0);
     assert.equal(observations.includes("count"),mode==="研究");
     assert.equal(observations.includes("speed"),false);
     assert.equal(observations.includes("stability"),false);
@@ -640,6 +647,7 @@ try {
       }
       assert.deepEqual(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.filter(row=>row.scrollHeight>row.clientHeight+1).map(row=>[row.dataset.code,row.scrollHeight,row.clientHeight])),[],"appendix rows fit");
       assert.equal(await page.locator("#scope-digest .six-compact dt").count(),observations.length);
+      assert.equal(await page.locator("#scope-digest .six-compact .six-note").count(),observations.length);
       assert.doesNotMatch(await page.locator("#scope-digest .six-compact").innerText(),/スタッフ用|レベル|未測定|未記録|測定不能|総合評価/);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);

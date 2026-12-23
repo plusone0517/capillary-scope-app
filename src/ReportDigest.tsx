@@ -6,6 +6,7 @@ import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel, formatDensity, formatSpeed, primaryImageOf } from "./compare";
 import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
+import { loopMm } from "./observationSix";
 import { ObservationResults } from "./ObservationResults";
 import { PatternAppendix, ReadingKey, ResearchMean } from "./ReportGuidePages";
 import { focusExplanation, followLabel, recordedShapes, shapeNotes } from "./shapeReading";
@@ -130,12 +131,12 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       {source.slice(0,5).map((p,i)=>{
         const m=p.measurement;
         if(!m)return null;
-        const g=geometry(m);
+        const g=m.calibrationSource && m.calibrationSource!=="saved" ? geometry(m) : null;
         return <div key={p.id} className="digest-field">
           <div><b>画像{i+1}　{m.count}本 ／ {m.lengthMm.toFixed(2)} mm</b>
             {p.zoom && <span>　{p.zoom}</span>}
-            {g?.spacing && <span>　平均間隔 {g.spacing.mean} µm</span>}
-            {g?.width && <span>　ループ外幅の平均 {g.width.mean} µm（{g.width.n}本）</span>}
+            {g?.spacing && <span>　平均間隔 {loopMm(g.spacing.mean)}</span>}
+            {g?.width && <span>　折り返しの幅 {loopMm(g.width.mean)}（平均）</span>}
           </div>
         </div>;
       })}
