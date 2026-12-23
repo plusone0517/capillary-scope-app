@@ -11,7 +11,8 @@ import { patternNumberByCode } from "./patterns";
 import { evidencePhoto, photosFor } from "./ScopeViewer";
 import { PatternDiagram } from "./PatternDiagram";
 import type { ReportGuide } from "./reportGuide";
-import { patientSummary } from "./patientSummary";
+import { dailyAdvice, patientSummary } from "./patientSummary";
+import { zoomLabel } from "./zoomLabel";
 import { LogoMark } from "./Logo";
 
 type Steps = ReturnType<typeof milestones>;
@@ -41,16 +42,26 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
       </div>
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
-      <h2 className="r-sec">{result.consult ? "受診に向けて" : "生活のヒント"}</h2>
-      {obs.adviceMemo?.trim() && <p data-testid="staff-advice" className="r-body whitespace-pre-wrap">{obs.adviceMemo}</p>}
-      <div className="patient-hints">
-        {result.hints.map(([label,body])=><div key={label} className="r-keep">
-          <strong>{label}</strong><p className="r-body">{body}</p>
-        </div>)}
-      </div>
-      {obs.nextNote?.trim() && <p className="r-body whitespace-pre-wrap mt-3"><b>次回の確認　</b>{obs.nextNote}</p>}
     </div>
   </div>;
+}
+
+export function Advice({obs,guide,compact=false}:Pick<Props,"obs"|"guide"> & {compact?:boolean}) {
+  const consult=guide.level==="consult";
+  const note=obs.adviceMemo?.trim();
+  const next=obs.nextNote?.trim();
+  return <section className="patient-reading advice-end" data-testid="report-advice">
+    <h2 className="r-sec">{consult ? "受診に向けて" : "生活のヒント"}</h2>
+    <div className="patient-hints">
+      {dailyAdvice(consult).map(([title,body])=><div key={title} className="r-keep">
+        <strong>{title}</strong><p className="r-body">{body}</p>
+      </div>)}
+    </div>
+    {note && <p data-testid="staff-advice" className="r-body whitespace-pre-wrap"><b>担当者より　</b>
+      {compact && note.length>72 ? "アドバイスの全文は詳細版をご覧ください。" : note}</p>}
+    {(!compact || !consult) && (compact || next) && <p className="r-body whitespace-pre-wrap"><b>次回の確認　</b>
+      {compact && (!next || next.length>64) ? (next ? "担当者からの次回のご案内は詳細版をご覧ください。" : "同じ指の同じ場所で、形と本数を比べます。") : next}</p>}
+  </section>;
 }
 
 function Sheets({obs,prev,steps,qr,guide}:Props) {
@@ -69,11 +80,11 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
     {obs.subjectName.includes("（ダミー）") && <b>表示確認用の架空の記録です。</b>}
   </>;
   const image=(p:typeof primary | null,caption:string)=><div>
-    <b>{caption}　{p?.title}</b>
+    <b>{caption}　{p?.title}</b>{zoomLabel(p?.measurement) && <span className="rp-capture">{zoomLabel(p?.measurement)}</span>}
     {p?.url ? <CountedImage src={p.url} alt={caption} measurement={p.measurement ?? null}/> : <p>写真の記録なし</p>}
   </div>;
   return <>
-    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+(obs.adviceMemo?.length??0)>178 || result.consult ? " rp-dense":"")}>
+    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+(obs.summaryNote?.length??0)>178 || result.consult ? " rp-dense":"")}>
       {mast(1,"今回の観察結果")}
       <div className="sv-summary">
         <strong className={result.consult?"digest-important":undefined}>{result.headline}</strong>
@@ -84,9 +95,7 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
       <ReadingKey obs={obs}/>
       <div className="digest-main">{image(primary,"観察写真")}</div>
       <MeasurementLevels compact obs={obs}/>
-      <h2>{result.consult ? "受診に向けて" : "生活のヒント"}</h2>
-      {obs.adviceMemo?.trim() && <p>{obs.adviceMemo.length<=72 ? obs.adviceMemo : "担当者からのアドバイスは詳細版をご覧ください。"}</p>}
-      {result.hints.map(([title,body])=><p key={title}><b>{title}　</b>{body}</p>)}
+      {obs.summaryNote?.trim() && <p><b>所見のまとめ　</b>{obs.summaryNote.length<=60 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
     </section>
     <section className={"digest-page rp-two"+(source.length>=4 ? " rp-dense":"")}>
       {mast(2,"前回との比較と本数の見方")}
@@ -107,6 +116,7 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
         const g=m ? geometry(m) : null;
         return <div key={p.id} className="digest-field">
           <div><b>画像{i+1}　{m ? m.count+"本 ／ "+m.lengthMm.toFixed(2)+" mm" : "計測値なし"}</b>
+            {zoomLabel(m) && <span>　{zoomLabel(m)}</span>}
             {g?.spacing && <span>　平均間隔 {g.spacing.mean} µm</span>}
             {g?.width && <span>　ループ外幅の平均 {g.width.mean} µm（{g.width.n}本）</span>}
           </div>
@@ -115,7 +125,7 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
       {source.length>5 && <p>残りの画像は詳細版をご覧ください。</p>}
       <p>室温　{obs.roomTempC==null?"記録なし":obs.roomTempC+"℃"}　　安静時間　{obs.restMinutes==null?"記録なし":obs.restMinutes+"分"}</p>
     </section>
-    <section className={"digest-page rp-three"+(qr||obs.summaryNote?.trim() ? " rp-dense":"")}>
+    <section className={"digest-page rp-three"+(qr||obs.adviceMemo?.trim() || selected.length>3 || (obs.nextNote?.length??0)>36 ? " rp-dense":"")}>
       {mast(3,"今回の主な形とその理由")}
       <p>{focusExplanation(selected)}</p>
       {[0,1,2].map(i=>{
@@ -131,16 +141,14 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
             {p?.url ? <div className="sv-photo"><CountedImage src={p.url} alt={name(code)} measurement={null}>
               {p.point && <span className="sv-ring" style={{left:p.point.x+"%",top:p.point.y+"%"}}/>}
             </CountedImage></div> : <div className="rp-empty">照合画像の記録なし</div>}
-            <div><b>{p?.title}{p?"　":""}見え方の理由</b><p>{why}</p><p className="rp-check">{next}</p></div>
+            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{zoomLabel(p?.measurement) && <small className="rp-capture">{zoomLabel(p?.measurement)}</small>}<p>{why}</p><p className="rp-check">{next}</p></div>
           </div>
         </article>;
       })}
       {selected.length>3 && <p>ほかの{selected.length-3}種類も、巻末の図に「今回」と記しています。</p>}
-      <h2>次回に向けて</h2>
-      <p>{guide.level==="consult" ? guide.headline : obs.nextNote?.trim() && obs.nextNote.length<=64 ? obs.nextNote : "同じ指と撮影位置で、形と本数を確認します。"}</p>
-      {obs.summaryNote?.trim() && <p>{obs.summaryNote.length<=60 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
-      <div className="digest-foot">{qr && <img src={qr} alt="詳細版のQRコード"/>}
-        <p>{qr && "QRコードから詳細版を開けます。"}測定レベルは画像で確認できた範囲です。詳しい評価の基準は詳細版に掲載しています。</p>
+      <div className="advice-bottom">
+        <Advice obs={obs} guide={guide} compact/>
+        {qr && <div className="digest-foot"><img src={qr} alt="詳細版のQRコード"/><p>詳細版を開く</p></div>}
       </div>
     </section>
     <PatternAppendix obs={obs} digest/>

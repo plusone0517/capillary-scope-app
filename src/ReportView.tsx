@@ -19,7 +19,8 @@ type ClinicalFlagKey,
 import { consentMethodText, consentReportRows } from "./consentText";
 import { VisitComparison, PhotoDetail, FieldGeometry } from "./ScopeViewer";
 import { comparison, milestones } from "./fieldReview";
-import { Overview, ThreeVisits, PrintDigest } from "./ReportDigest";
+import { zoomLabel } from "./zoomLabel";
+import { Advice, Overview, ThreeVisits, PrintDigest } from "./ReportDigest";
 import { FocusList, PatternAppendix, ResearchMean, ReadingKey } from "./ReportGuidePages";
 import { shapeNotes } from "./shapeReading";
 import { MeasurementLevels } from "./MeasurementLevels";
@@ -353,7 +354,7 @@ export function ReportBody({
         {primary ? (
           <div className="flex flex-col gap-3">
             <CountedImage src={primary.url} alt="代表の観察画像" measurement={measurement} />
-            {others.length > 0 && <p className="r-small">画像{obs.images.indexOf(primary) + 1}（代表）</p>}
+            {(others.length > 0 || zoomLabel(measurement)) && <p className="r-small">画像{obs.images.indexOf(primary) + 1}（代表）　{zoomLabel(measurement)}</p>}
             {measurement && (
               <p className="r-small">
                 番号の点：白い線（{measurement.lengthMm.toFixed(2)} mm）の範囲で数えた先端
@@ -366,7 +367,7 @@ export function ReportBody({
                   return <div key={img.id}>
                     <CountedImage src={img.url} alt={`観察画像 ${obs.images.indexOf(img) + 1}`}
                       measurement={fieldsValid && field?.status === "counted" ? field.measurement : null} />
-                    <p className="r-small">画像{obs.images.indexOf(img) + 1}</p>
+                    <p className="r-small">画像{obs.images.indexOf(img) + 1}　{fieldsValid && field?.status==="counted" && zoomLabel(field.measurement)}</p>
                   </div>;
                 })}
               </div>
@@ -627,6 +628,7 @@ export function ReportBody({
           {hasGrades && <GradeBasis lines={CAPILLARY_GRADE_BASIS} />}
           <h2 className="r-sec">毛細血管について</h2>
           <p className="r-small" data-testid="capillary-intro">{CAPILLARY_INTRO}</p>
+          <Advice obs={obs} guide={guide}/>
         </div>
         {consentRows.length > 0 && (
           <div className="r-keep">

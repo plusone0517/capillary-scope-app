@@ -10,6 +10,7 @@ import type { DensityMeasurement } from "./densityCount";
 import { cleanMatches, matchedFrames, selectedMatches } from "./reportMatches";
 import { aggregateCandidates } from "./aiAnalysis";
 import { readTips } from "./tipReading";
+import { zoomLabel } from "./zoomLabel";
 import { ReportBody } from "./ReportView";
 
 afterEach(cleanup);
@@ -116,7 +117,6 @@ describe("レポートの標準の並び", () => {
     expect(headings()).toEqual([
       "今回の結果",
       "結果の見方",
-      "生活のヒント",
       "今回の観察画像",
       "見られた形",
       "今回の評価",
@@ -127,6 +127,7 @@ describe("レポートの標準の並び", () => {
       "前回との比較（ビフォアアフター）",
       "撮影の条件",
       "毛細血管について",
+      "生活のヒント",
     ]);
   });
 
@@ -135,7 +136,6 @@ describe("レポートの標準の並び", () => {
     expect(headings()).toEqual([
       "今回の結果",
       "結果の見方",
-      "生活のヒント",
       "今回の観察画像",
       "見られた形",
       "今回の評価",
@@ -143,6 +143,7 @@ describe("レポートの標準の並び", () => {
       "計測値と所見",
       "撮影の条件",
       "毛細血管について",
+      "生活のヒント",
     ]);
   });
 
@@ -283,7 +284,9 @@ describe("レポートの標準の並び", () => {
     expect(alert.textContent).toContain("微小出血");
     expect(alert.textContent).toContain("このレポートをお持ち");
     expect(screen.getByTestId("shape-tip").textContent).toContain("医療機関");
-    expect(headings().slice(0,4)).toEqual(["今回の結果","結果の見方","受診に向けて","今回の観察画像"]);
+    expect(headings().slice(0,3)).toEqual(["今回の結果","結果の見方","今回の観察画像"]);
+    expect(headings().at(-1)).toBe("受診に向けて");
+    expect(screen.getByTestId("report-advice").textContent).not.toContain("麺類");
     expect(headings().filter(h=>h==="今回の結果")).toHaveLength(1);
     const second = screen.getAllByRole("heading", { level: 2 })[1]!;
     expect(alert.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -314,13 +317,16 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(guide.textContent).toContain("ゆるやかに曲がっている血管");
     expect(guide.textContent).toContain("3種類");
     expect(guide.textContent).toContain("次回は同じ場所で本数も");
-    expect(guide.textContent).toContain("湯船につかる日を増やしてみましょう。");
-    expect(guide.textContent).toContain("次回は3か月後を目安にします。");
+    const advice=screen.getByTestId("report-advice");
+    expect(guide.textContent).not.toContain("湯船");
+    expect(advice.textContent).toContain("湯船につかる日を増やしてみましょう。");
+    expect(advice.textContent).toContain("次回は3か月後を目安にします。");
     const shapes = screen.getByRole("heading", { level: 2, name: "見られた形" });
     const conditions = screen.getByRole("heading", { level: 2, name: "撮影の条件" });
     expect(guide.compareDocumentPosition(shapes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(guide.compareDocumentPosition(conditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // 次回の文は目安の中に出すので、別の項目は立てない。
+    expect(conditions.compareDocumentPosition(advice)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(advice.compareDocumentPosition(screen.getAllByTestId("pattern-sheet")[0])&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2, name: "次回について" })).toBeNull();
   });
 
@@ -334,9 +340,12 @@ describe("レポートの書き方（結論から読める）", () => {
 
   it("一般向けは見えた形と実行しやすい生活のヒントを示し、型名から臓器の状態を推測しない",()=>{
     render(<ReportBody obs={obs({patterns:["tortuous","liver_decline"],adviceMemo:null})}/>);
-    const guide=screen.getByTestId("report-guide");
-    expect(guide.querySelectorAll(".patient-hints strong").length).toBe(2);
-    expect(guide.textContent).toContain("無理のない範囲");
+    const hints=screen.getByTestId("report-advice");
+    expect(Array.from(hints.querySelectorAll(".patient-hints strong"),h=>h.textContent)).toEqual(["食事","ストレス","睡眠"]);
+    for(const text of ["減塩","緊張をほぐす","カフェイン"])expect(hints.textContent).toContain(text);
+    expect(document.body.textContent).not.toMatch(/150人|68人|詳細確認/);
+    expect(document.body.textContent).toContain("高血圧の方で本数が少ない");
+    expect(document.body.textContent).toContain("睡眠不足や強いストレス");
     expect(screen.queryByTestId("shape-view")).toBeNull();
     expect(document.body.textContent).not.toContain("肝臓に負担がかかっている");
   });
@@ -574,8 +583,29 @@ it("速度の単位と安定性の測定レベルを独立して表示する",()
   expect(level(3)).toContain("レベル3");
   rerender(<ReportBody obs={{...visit,calibrationUmPerPx:2,flowSpeedMmPerSec:0.12}}/>);
   expect(level(2)).toContain("レベル3");
+  expect(level(2)).toContain("全3区間で速さを計測");
+  expect(level(3)).toContain("動画の前・中・後を比較");
+  expect(screen.getByTestId("measurement-levels").textContent).toContain("健康状態を表す点数ではありません");
   rerender(<ReportBody obs={{...visit,flowCheck:undefined}}/>);
   expect(level(3)).toContain("レベル2");
+});
+
+it("撮影時の切り出し倍率と画面の表示倍率を区別し、元に戻しても撮影記録を保つ",()=>{
+  const frame={frameWidth:3200,frameHeight:1800,fraction:0.5,cameraZoom:null};
+  const counted={...measurement,frame};
+  expect(zoomLabel(counted)).toContain("約2.0倍");
+  expect(zoomLabel({...counted,imageHeightPx:450,frame:{...frame,fraction:1}})).toContain("約2.0倍");
+  expect(zoomLabel({...counted,frame:{...frame,fraction:1,cameraZoom:125}})).toBe("カメラ設定値 125");
+  expect(zoomLabel(measurement)).toBe("");
+  expect(zoomLabel({...counted,frame:{...frame,fraction:0}})).toBe("");
+  render(<ReportBody obs={obs({densityMeasurement:counted})}/>);
+  expect(document.body.textContent).toContain("撮影時のズーム 約2.0倍");
+  fireEvent.click(screen.getByRole("button",{name:"写真を拡大して見る"}));
+  fireEvent.click(screen.getByRole("button",{name:"比較画像を拡大"}));
+  expect(screen.getByTestId("display-zoom").textContent).toContain("表示 1.5倍");
+  fireEvent.click(screen.getByRole("button",{name:"元に戻す"}));
+  expect(screen.queryByTestId("display-zoom")).toBeNull();
+  expect(document.body.textContent).toContain("撮影時のズーム 約2.0倍");
 });
 
 describe("お渡し用の評価と28型の付録",()=>{

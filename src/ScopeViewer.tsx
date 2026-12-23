@@ -4,6 +4,7 @@ import { primaryImageOf, formatSigned } from "./compare";
 import { capillaryPatternByCode, patternNumberByCode } from "./patterns";
 import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, measurements } from "./fieldReview";
+import { zoomLabel } from "./zoomLabel";
 import type { DensityMeasurement } from "./densityCount";
 
 type Photo = {
@@ -68,20 +69,20 @@ function Lightbox({photos, labels}: {photos:(Photo|undefined)[]; labels:string[]
       d.pan.y+100*(e.clientY-d.start.y)/e.currentTarget.clientHeight);
   };
   const transform = "translate("+pan.x+"%,"+pan.y+"%) scale("+zoom+")";
-  return <div className="sv-light" data-testid="scope-viewer">
+  return <div className="sv-light" data-testid="scope-viewer" data-zoomed={zoom>1}>
     <div className="sv-tools no-print">
       {multiple && photos.every(p=>p?.url) && <button type="button" aria-pressed={wipe}
         onClick={()=>setWipe(!wipe)}>{wipe ? "左右に並べる" : "スライダーで比較"}</button>}
       <div className="sv-step">
         <button type="button" aria-label="比較画像を縮小" disabled={zoom<=1} onClick={()=>change(zoom-0.5)}>−</button>
-        <output>{zoom.toFixed(1)}倍</output>
+        <output aria-label="画面の表示倍率">{zoom.toFixed(1)}倍</output>
         <button type="button" aria-label="比較画像を拡大" disabled={zoom>=5} onClick={()=>change(zoom+0.5)}>＋</button>
       </div>
       {hasMarks && <button type="button" aria-pressed={marks} onClick={()=>setMarks(!marks)}>{marks?"印を隠す":"印を表示"}</button>}
       <button type="button" onClick={()=>{change(1);setSplit(50);setMarks(true);setWipe(false);}}>元に戻す</button>
     </div>
     <div className={"sv-columns"+(multiple?"":" sv-single")}>
-      {labels.map((title,i)=><div className="sv-legend" key={i}><b>{title}</b><span>{photos[i]?.title}</span></div>)}
+      {labels.map((title,i)=><div className="sv-legend" key={i}><b>{title}</b><span>{photos[i]?.title}</span>{zoomLabel(photos[i]?.measurement) && <small>{zoomLabel(photos[i]?.measurement)}</small>}</div>)}
     </div>
     <div className={"sv-columns sv-stage"+(wipe?" sv-wipe":"")+(multiple?"":" sv-single")} style={{"--split":split+"%"} as CSSProperties}>
       {photos.map((p,i)=><div className="sv-window" key={i} data-testid="scope-pane"
@@ -96,12 +97,13 @@ function Lightbox({photos, labels}: {photos:(Photo|undefined)[]; labels:string[]
         }}>
         <div className="sv-move" style={{transform}}><Plate photo={p} marks={marks}/></div>
       </div>)}
+      {zoom>1 && <span className="sv-magnification" data-testid="display-zoom">表示 {zoom.toFixed(1)}倍</span>}
       {wipe && <div className="sv-divider no-print"/>}
     </div>
     {wipe && <label className="sv-slider no-print">前回
       <input type="range" aria-label="前回と今回の境目" min="0" max="100" value={split}
         onChange={e=>setSplit(+e.target.value)}/>今回</label>}
-    {zoom>1 && <p className="sv-note no-print">写真をドラッグするか、矢印キーで表示位置を動かせます。</p>}
+    {zoom>1 && <p className="sv-note no-print">画面上の拡大です。撮影時の倍率や測定値は変わりません。写真をドラッグして位置を動かせます。</p>}
     {photos.some(p=>p?.reason) && <div className="sv-columns">
       {photos.map((p,i)=><p className="sv-note" key={i}>{p?.reason}</p>)}
     </div>}
@@ -114,10 +116,10 @@ export function PhotoDetail({obs}: {obs:Visit}) {
   const list = photosFor(obs);
   const photo = list.find(p=>p.id===id) ?? list.find(p=>p.id===primaryImageOf(obs)?.id) ?? list[0];
   if (!photo) return null;
-  return <div className="scope-view no-print">
-    <button type="button" aria-expanded={opened} onClick={()=>setOpened(!opened)}>{opened ? "拡大表示を閉じる" : "写真を拡大して見る"}</button>
+  return <div className="scope-view sv-detail">
+    <button type="button" className="no-print" aria-expanded={opened} onClick={()=>setOpened(!opened)}>{opened ? "拡大表示を閉じる" : "写真を拡大して見る"}</button>
     {opened && <>
-      {list.length>1 && <div className="sv-tools">{list.map(p=><button type="button" key={p.id} aria-pressed={photo.id===p.id} onClick={()=>setId(p.id)}>{p.title}</button>)}</div>}
+      {list.length>1 && <div className="sv-tools no-print">{list.map(p=><button type="button" key={p.id} aria-pressed={photo.id===p.id} onClick={()=>setId(p.id)}>{p.title}</button>)}</div>}
       <Lightbox key={photo.id} photos={[photo]} labels={["今回"]}/>
     </>}
   </div>;
