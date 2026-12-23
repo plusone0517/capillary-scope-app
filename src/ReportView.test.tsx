@@ -534,3 +534,24 @@ describe("実画像と28型の照合", () => {
     expect(readTips(img)).toMatchObject({kind:"scale",count:3});
   });
 });
+
+it("写真・動画の計測が無い場合も4項目の確認方法を案内し、偽の数値を出さない",()=>{
+  render(<ReportBody obs={obs({images:[],patterns:[],densityPerMm:null,densityFields:[],densityMeasurement:null})}/>);
+  const rows=screen.getAllByTestId("measurement-row");
+  expect(rows).toHaveLength(4);
+  expect(rows.every(r=>r.textContent?.includes("レベル1"))).toBe(true);
+  expect(screen.getByTestId("measurement-levels").textContent).not.toMatch(/測定不能|0 mm|0％/);
+});
+it("速度の単位と安定性の測定レベルを独立して表示する",()=>{
+  const visit=obs({flowCheck:{version:1,parts:[30,60,90],issue:"ok"},segmentsPx:[30,60,90],
+    flowSpeedMethod:"auto",flowSpeedPxPerSec:60,flowSpeedMmPerSec:null,calibrationUmPerPx:null});
+  const {rerender}=render(<ReportBody obs={visit}/>);
+  const level=(i:number)=>screen.getAllByTestId("measurement-row")[i].textContent;
+  expect(level(2)).toContain("レベル2");
+  expect(level(3)).toContain("ばらつき 40.8％");
+  expect(level(3)).toContain("レベル3");
+  rerender(<ReportBody obs={{...visit,calibrationUmPerPx:2,flowSpeedMmPerSec:0.12}}/>);
+  expect(level(2)).toContain("レベル3");
+  rerender(<ReportBody obs={{...visit,flowCheck:undefined}}/>);
+  expect(level(3)).toContain("レベル2");
+});

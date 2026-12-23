@@ -1754,6 +1754,8 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
 
   return (
     <FlowMeasure
+      key={obs.video.storagePath}
+      savedCheck={obs.flowCheck}
       observationId={id}
       videoUrl={obs.video.url}
       videoStoragePath={obs.video.storagePath}

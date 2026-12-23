@@ -39,6 +39,7 @@ import { normalizeGrades } from "./examItems";
 import {
   addDoc,
   arrayUnion,
+  runTransaction,
   collection,
   deleteDoc,
   doc,
@@ -157,10 +158,12 @@ export type ObservationVideoRecord = {
   durationSec: number | null;
 };
 
+import { checkedSpeed, readCheck, type FlowCheck } from "./flowSegments";
 import { cleanLinks, type FieldLink } from "./fieldReview";
 
 export type ObservationRecord = {
   fieldLinks?: FieldLink[];
+  flowCheck?: FlowCheck;
   segmentsPx?: number[];
   id: string;
   patientId: string;
@@ -1126,6 +1129,7 @@ async function buildRecord(
     patternMatches,
     fieldLinks: cleanLinks(obs.fieldLinks, images.map(img=>img.id)),
     segmentsPx: obs.flowVelocity?.segmentsPx,
+    flowCheck: readCheck(obs.flowCheck),
     patternFrames,
     video,
     ...flow,
@@ -2188,6 +2192,7 @@ export const api = {
         images,
         videos,
         flowVelocity: null,
+        flowCheck: null,
         status: "draft",
         createdBy: currentUid(),
         createdAt: serverTimestamp(),
@@ -2361,6 +2366,7 @@ export const api = {
         videos: [media],
         ...withoutPatternFrames(data),
         flowVelocity: null,
+        flowCheck: null,
         updatedAt: serverTimestamp(),
       });
     } catch (e) {
@@ -2380,6 +2386,7 @@ export const api = {
       videos: [],
       ...withoutPatternFrames(data),
       flowVelocity: null,
+      flowCheck: null,
       updatedAt: serverTimestamp(),
     });
     for (const old of [...(data.videos ?? []), ...(data.images ?? []).filter(m => m.patternFrame)]) {
@@ -2389,37 +2396,52 @@ export const api = {
   },
 
   async saveFlowMeasurement(args: {
-    segmentsPx?: number[];
     id: string;
+    videoPath: string;
     calibrationUmPerPx: number | null;
-    speedPxPerSec: number;
-    speedMmPerSec: number | null;
+    speedPxPerSec: number | null;
     method: "auto" | "manual";
+    check: FlowCheck;
   }): Promise<{ ok: true }> {
-    const { ref } = await getObservationDoc(args.id);
-    await updateDoc(ref, {
-      flowVelocity: {
-        value: args.speedMmPerSec ?? args.speedPxPerSec,
-        unit: args.speedMmPerSec != null ? "mm_per_sec" : "px_per_sec",
-        method: args.method,
-        ...(args.segmentsPx ? {segmentsPx:args.segmentsPx} : {}),
-        note: encodeFlowNote(args.calibrationUmPerPx, args.speedPxPerSec),
-      },
-      updatedAt: serverTimestamp(),
+    const check=readCheck(args.check);
+    const px=args.speedPxPerSec;
+    const um=args.calibrationUmPerPx;
+    if(!check || (px!=null && !(Number.isFinite(px)&&px>0)) ||
+      (um!=null && !(Number.isFinite(um)&&um>0)) ||
+      (args.method==="auto" ? px!==checkedSpeed(check) : !px || checkedSpeed(check)==null))
+      throw new Error("計測した線と区間をもう一度確認してください。");
+    const ref=doc(db,"observations",args.id);
+    await runTransaction(db,async tx=>{
+      const data=(await tx.get(ref)).data() as Observation|undefined;
+      if(!data || !args.videoPath || data.videos?.[0]?.storagePath!==args.videoPath)
+        throw new Error("動画が変更されています。レポートから開き直してください。");
+      if(px==null && data.flowVelocity) throw new Error("保存済みの速度を残しました。別の位置でもう一度お試しください。");
+      tx.update(ref,{
+        flowVelocity: px==null ? null : {
+          value: um!=null ? px*um/1000 : px,
+          unit: um!=null ? "mm_per_sec" : "px_per_sec",
+          method: args.method,
+          ...(args.method==="auto" && check.issue==="ok" ? {segmentsPx:check.parts} : {}),
+          note: encodeFlowNote(um,px),
+        },
+        flowCheck:args.method==="auto" ? check : null,
+        updatedAt: serverTimestamp(),
+      });
     });
     return { ok: true };
   },
 
-  async clearFlowMeasurement(args: { id: string }): Promise<{ ok: true }> {
-    const { ref } = await getObservationDoc(args.id);
-    await updateDoc(ref, {
-      flowVelocity: null,
-      updatedAt: serverTimestamp(),
+  async clearFlowMeasurement(args: { id: string; videoPath: string }): Promise<{ ok: true }> {
+    const ref=doc(db,"observations",args.id);
+    await runTransaction(db,async tx=>{
+      const data=(await tx.get(ref)).data() as Observation|undefined;
+      if(!args.videoPath || data?.videos?.[0]?.storagePath!==args.videoPath)
+        throw new Error("動画が変更されています。レポートから開き直してください。");
+      tx.update(ref, {flowVelocity:null,flowCheck:null,updatedAt:serverTimestamp()});
     });
     return { ok: true };
   },
 
-  /** QRコードで開くレポート（ログインなし。トークンが鍵）。 */
   async openSharedReport(args: { reportId: string; token: string }): Promise<SharedReportView> {
     const call = httpsCallable<{ reportId: string; token: string }, SharedReportWire>(functions, "openSharedReport");
     const res = await call(args);
