@@ -89,9 +89,16 @@ function LevelRows({items,previous}:{items:Row[];previous?:Row[]}) {
   </div>;
 }
 
-export function MeasurementLevels({obs,prev,compact=false}:{obs:Visit;prev?:Visit|null;compact?:boolean}) {
+export function MeasurementLevels({obs,prev,compact=false,research=false}:{obs:Visit;prev?:Visit|null;compact?:boolean;research?:boolean}) {
   const items=measurementLevels(obs);
   const check=readCheck(obs.flowCheck);
+  // 画面内の移動量は計測・研究用。お客様の速度欄には実長に換算した値だけを表示する。
+  const calibrated=positive(obs.calibrationUmPerPx) && positive(obs.flowSpeedMmPerSec);
+  if(!research && !calibrated){
+    const parts=check?.parts.filter(positive).length ?? 0;
+    items[2]={...items[2],value:"未測定",status:parts ? parts+"区間で動きを確認" : "血液の動き",
+      detail:"血流の速さは、血液が1秒間に進む距離で表します。"};
+  }
   if(obs.densityPerMm==null && !obs.flowSpeedPxPerSec && !obs.flowSpeedMmPerSec && !check){
     const n=new Set(obs.patterns).size;
     const rows=[
@@ -119,7 +126,7 @@ export function MeasurementLevels({obs,prev,compact=false}:{obs:Visit;prev?:Visi
     <h2>4項目の測定レベル</h2>
     <p>写真や動画でどこまで確認できたかを示します。健康状態を表す点数ではありません。<br/>{legend}</p>
     <LevelRows items={items} previous={prev && prev.id!==obs.id && obs.patientId && prev.patientId===obs.patientId ? measurementLevels(prev) : undefined}/>
-    {check && obs.flowSpeedMethod==="auto" && <Intervals check={check} scale={obs.calibrationUmPerPx}/>}
+    {check && (research || calibrated) && obs.flowSpeedMethod==="auto" && <Intervals check={check} scale={obs.calibrationUmPerPx}/>}
   </section>;
 }
 

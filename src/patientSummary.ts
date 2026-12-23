@@ -30,7 +30,6 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const n=obs.densityPerMm;
   const count=n!=null && Number.isFinite(n) && n>=0;
   const fields=measurements(obs);
-  const pending=obs.images.some(i=>i.tipReading && i.tipReading.kind!=="unclear" && !obs.densityFields?.some(f=>f.imageKey===i.id));
   const speed=obs.flowSpeedMmPerSec;
   const flow=speed!=null && speed>0 && obs.calibrationUmPerPx!=null && obs.calibrationUmPerPx>0 ?
     "動画で追った部分の血流速度は、推定で毎秒"+speed.toFixed(2)+"mmです。" : "";
@@ -40,7 +39,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const headline=consult ? "医療機関への受診をおすすめします" :
     pair ? "長く見える血管と、ゆるやかに曲がった血管がありました。" :
     first ? appearance(first) : numeric || flow ||
-    (obs.images.length ? "今回は血管の形と本数を確認できませんでした。" : "今回の記録だけでは、血管の状態は分かりません。");
+    (obs.images.length ? "今回は指先の写真を記録しました。" : "次回の観察で、血管の形と本数を確認しましょう。");
   const facts:string[]=[];
   const assessment:string[]=[];
   if(consult){
@@ -58,7 +57,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   if(!consult && !limited){
     if(focus.includes("elongated")) {
       assessment.push("No.28は、毛細血管が縦に長く見える形です。"+ELONGATED_STUDY);
-      assessment.push("この形だけで血糖値の高低は判断できません。");
+      assessment.push("血糖の状態は血液検査で確かめます。");
     }
     if(focus.includes("tortuous"))assessment.push("ゆるやかな曲がりは健康な人にも見られます。");
     else if(focus.includes("crossing"))assessment.push("血管が交差して見えることは、健康な人にもあります。");
@@ -67,14 +66,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   }
   if(numeric && headline!==numeric)facts.push(numeric);
   if(flow && headline!==flow)facts.push(flow);
-  if(!consult && limited)facts.push(pending
-    ? "写真には血管の先に見える部分があります。どれを1本と数えるかは未確認です。血流の速さも記録されていません。"
-    : "血流の速さも記録されていません。");
-  if(!consult && !count && !flow){
-    if(limited)assessment.push("血管が少ないかどうか、血液の流れが遅いかどうかは、今回の記録からは分かりません。");
-    else if(!focus.includes("elongated"))assessment.push("この形だけで血流が悪いとはいえません。今回は本数と血流の速さの記録がありません。");
-  }else if(!consult && !count)assessment.push("本数は今回の記録からは分かりません。");
-  else if(!consult && !flow)assessment.push("写真で分かるのは写った範囲の本数です。血液の流れる速さは、動画で測ります。");
+  if(!consult && limited)assessment.push("爪の根元では、毛細血管が折り返して並ぶ様子を観察します。");
   const previous=prev && prev.patientId===obs.patientId && prev.id!==obs.id ? prev : null;
   const criteria=previous && comparison(previous,obs);
   if(count && previous && previous.densityPerMm!=null && criteria?.densityDelta) {
@@ -88,17 +80,16 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
       assessment.push(min===max ? "今回数えた場所では、幅1mmあたりの本数が同じでした。" :
         "場所によって、幅1mmあたり"+min+"本から"+max+"本まで差がありました。");
     }
-    if(previous && previous.densityPerMm!=null)assessment.push("前回と同じ場所・条件で撮影したことを確認できないため、今回は本数の増減を比べていません。");
+    if(previous && previous.densityPerMm!=null)assessment.push("今回の本数を基準に、次回は同じ場所を同じ条件で比べましょう。");
     else if(!consult)assessment.push((densityGrade(n).score??6)<=2 ?
-      "このアプリでは本数が少なめの区分です。本数は写った範囲で変わるため、これだけで血流の良し悪しは決まりません。" :
+      "写真に写った範囲では、本数が少なめです。場所によって本数は変わります。" :
       "今回の本数が、今後の変化を見るための基準になります。");
   }
-  if(!assessment.length)assessment.push("写真だけでは原因は分かりません。医師に写真を見せて、今後の対応を相談してください。");
+  if(!assessment.length)assessment.push("医師にこの写真を見せて、今後の対応を相談しましょう。");
   const action=consult ? "指先の色の変化や痛みがあれば、いつから、どんな時に起きるかを医師に伝えてください。" :
-    limited ? "まず、撮影したスタッフと写真を見直してください。形や本数が分かりにくければ、同じ指をもう一度撮影してもらいましょう。" :
+    limited ? "次回はスタッフと一緒に、血管の折り返しを確認しましょう。" :
     focus.includes("elongated") ? ELONGATED_CHECK + "次回は同じ指の同じ場所で、血管の形を比べましょう。" :
-    !count && first ? "次回は同じ指の同じ場所を撮り、今回と同じ形が写るか見比べましょう。"+
-      (!flow ? "血流の速さを知りたいときは、スタッフに動画での測定を依頼してください。" : "写真で本数も数えてもらうと、次回から比較できます。") :
+    !count && first ? "次回は同じ指の同じ場所を撮り、今回と同じ形が写るか見比べましょう。" :
     !first ? "スタッフと写真を見ながら、どんな形の血管が写っているか確認しましょう。" :
     "次回は同じ指の同じ場所を撮り、血管の形や本数を今回の写真と見比べましょう。";
   return {consult,headline,facts,assessment,action,limited};

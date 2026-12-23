@@ -39,7 +39,7 @@ export function IngredientSheet({ compact = false }: { compact?: boolean }) {
   </section>;
   return <section className="ingredient-sheet" data-testid="ingredient-sheet" aria-label={`参考資料　${title}`}>
     <header><div>参考資料</div><h2>{title}</h2>
-      <p>普段の食事に取り入れやすい料理の例と、食材について分かっていることを紹介します。指先の血管の形や本数から、特定の栄養素が不足しているかどうかは分かりません。</p>
+      <p>普段の食事に取り入れやすい料理の例と、食材について分かっていることを紹介します。普段の食事を振り返るときにお役立てください。</p>
     </header>
     {foods.map(({ food, topic, dish, note, source }) => <article key={food}>
       <h3>{food}</h3>

@@ -173,6 +173,9 @@ export function ReportBody({
   trialMode?: boolean;
 }) {
   const prev = supplied && supplied.patientId === obs.patientId && supplied.id !== obs.id ? supplied : null;
+  const showSpeed = (v: Observation) => v.flowSpeedPxPerSec != null && (trialMode ||
+    (v.flowSpeedMmPerSec != null && Number.isFinite(v.flowSpeedMmPerSec) && v.flowSpeedMmPerSec > 0 &&
+      v.calibrationUmPerPx != null && Number.isFinite(v.calibrationUmPerPx) && v.calibrationUmPerPx > 0));
   const flags = activeFlags(obs);
   const primary = obs.images.find((i) => i.isPrimary) ?? obs.images[0];
   const others = obs.images.filter((i) => i !== primary);
@@ -191,7 +194,7 @@ export function ReportBody({
           ? `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}（${formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）`
           : `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}`,
     });
-    compareRows.push({
+    if (trialMode || (showSpeed(prev) && showSpeed(obs))) compareRows.push({
       label: "血流速度（参考値）",
       value:
         criteria?.speedDelta && prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null
@@ -304,12 +307,12 @@ export function ReportBody({
     label: "撮影前の制限の確認",
     value: obs.restrictionsOk ? "確認済み" : "未確認",
   });
-  if (anyMeasurement)
+  if (trialMode && anyMeasurement)
     conditions.push({
       label: "目盛り",
       value: `${CALIBRATION_LABELS[anyMeasurement.calibrationSource ?? "manual"]}（${anyMeasurement.umPerPx.toFixed(2)} μm/px）`,
     });
-  else if (obs.calibrationUmPerPx != null)
+  else if (trialMode && obs.calibrationUmPerPx != null)
     conditions.push({ label: "校正値", value: `${obs.calibrationUmPerPx} μm/px` });
   if (trialMode && obs.trialName)
     conditions.push({ label: "試験名", value: obs.trialName });
@@ -460,8 +463,8 @@ export function ReportBody({
           <h2 className="r-sec">所見のまとめ</h2>
           <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>
         </div>}
-        {(detailed || obs.flowSpeedPxPerSec!=null || impressions.length>0) && <h2 className="r-sec">計測値と所見</h2>}
-        {(detailed || obs.flowSpeedPxPerSec!=null) && <div className={`r-keep grid gap-3 ${obs.flowSpeedPxPerSec != null ? "sm:grid-cols-2" : ""}`}>
+        {(detailed || showSpeed(obs) || impressions.length>0) && <h2 className="r-sec">計測値と所見</h2>}
+        {(detailed || showSpeed(obs)) && <div className={`r-keep grid gap-3 ${showSpeed(obs) ? "sm:grid-cols-2" : ""}`}>
           <div className="r-card">
             <p className="r-small font-bold">{DENSITY_LABEL}</p>
             {obs.densityPerMm != null ? (
@@ -490,7 +493,7 @@ export function ReportBody({
               </p>
             )}
           </div>
-          {obs.flowSpeedPxPerSec != null && (
+          {obs.flowSpeedPxPerSec != null && showSpeed(obs) && (
             <div className="r-card">
               <p className="r-small font-bold">血流速度（参考値）</p>
               {obs.flowSpeedMmPerSec != null ? (
@@ -589,7 +592,7 @@ export function ReportBody({
           </dl>
         </div>
 
-        <MeasurementLevels obs={obs} prev={prev} />
+        <MeasurementLevels obs={obs} prev={prev} research={trialMode} />
         {detailed && <>
         {hasGrades && (
           <>
