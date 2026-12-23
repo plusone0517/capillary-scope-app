@@ -296,3 +296,62 @@
   .rp-dense h2 {margin-top:1mm;padding-top:1.4mm}
   #report-print .r-match figure img {width:auto;max-height:9rem}
 }
+
+.open-measure-guide,.guide-buttons button {font-size:1rem;min-height:46px;background:white;color:#124a79;font-weight:bold;border:1px solid #6383a2;border-radius:7px;padding:7px 13px;white-space:nowrap}
+.open-measure-guide:hover,.guide-buttons button:hover{background:#eff6fa}
+.measure-dialog{margin:auto;padding:0;width:min(780px,96vw);max-height:90dvh;border:none;border-radius:10px;background:#fff;color:#15314b;overflow:auto;overscroll-behavior:contain}
+.measure-dialog::backdrop{background:rgba(6,27,51,.58)}
+.guide-buttons {background:#f1f6fb;position:sticky;top:0;display:flex;gap:12px;padding:10px 5%;justify-content:space-between;border-bottom:1px solid #b4c9dd}
+.guide-buttons button:last-child{background:#0d3356;color:white}
+.measure-sheet{color:#102c48;padding:4% 5%;font-size:17px;line-height:1.7;line-break:strict}
+.measure-sheet header b,.measure-sheet li>span{font-weight:700;color:#1763a2}
+.measure-sheet h2{font-size:1.6em;font-weight:bold;margin-bottom:.4em}
+.measure-sheet li{display:grid;grid-template-columns:2em 1fr;border-top:1px solid #abc2d6;padding:.75em 0;break-inside:avoid}
+.measure-sheet h3{font-size:1.08em;font-weight:bold}
+.measure-sheet footer{border-top:1px solid #2a5d84;padding:.7em 0;color:#465e74;font-size:.9em}
+.advice-picker {min-width:0;display:grid;gap:.5rem;color:var(--text);font-size:1rem;line-height:1.6}
+.advice-picker legend {font-size:1.12rem;font-weight:700;color:var(--heading)}
+.advice-picker label {display:flex;align-items:flex-start;gap:.7em;padding:.8em;background:white;border:1px solid #a8bed0;border-radius:6px;cursor:pointer}
+.advice-picker label:has(:checked){border-color:#17578c;background:#eff6fc}
+.advice-picker input {width:1.35em;height:1.35em;flex-shrink:0;margin-top:.2em}
+.advice-picker small,.advice-picker summary{display:block;color:var(--dim);margin:.3em 0;font-size:.97em}
+.advice-picker summary{display:list-item;cursor:pointer}
+.advice-picker details{overflow-wrap:anywhere}
+@media print{
+ body[data-measure-guide="open"]>.measure-dialog[open],body[data-measure-guide="open"]>.measure-dialog[open] *,
+ body>.measure-sheet,body>.measure-sheet *,body>.ingredient-sheet,body>.ingredient-sheet * {visibility:visible}
+ body[data-measure-guide="open"]>*:not(.measure-dialog){display:none!important}
+ body[data-measure-guide="open"] {height:auto!important;overflow:visible!important;background:white}
+ .measure-dialog[open]{display:block!important;position:static!important;inset:auto;max-height:none;max-width:none;height:auto;width:100%;margin:0;overflow:visible;box-shadow:none}
+ .measure-dialog::backdrop,.guide-buttons{display:none!important}
+ .measure-sheet{padding:3mm;font-size:12pt;line-height:1.57}
+ .measure-sheet li{padding:3mm 0}
+ .rp-entry{font-size:9.9pt;line-height:1.31}
+ .rp-entry>div>b:first-child {font-weight:700}
+ .advice-bottom:empty{display:none}
+}
+
+.ingredient-sheet {margin-top:2em;padding:1.6rem;background:white;color:#112e4c;line-height:1.65;font-size:17px;line-break:strict;overflow-wrap:anywhere}
+.ingredient-sheet header>div,.ingredient-sheet strong{color:#145887;font-weight:700}
+.ingredient-sheet header h2 {font-size:1.65em;letter-spacing:.035em;font-weight:700}
+.ingredient-sheet header {border-bottom:2px solid #195b90;padding-bottom:.9em}
+.ingredient-sheet article {padding:.82em 0;border-bottom:1px solid #aec3d6;break-inside:avoid}
+.ingredient-sheet article>div {display:flex;flex-wrap:wrap;gap:0 1em;justify-content:space-between;align-items:baseline}
+.ingredient-sheet h3 {font-size:1.14em;font-weight:700}
+.ingredient-sheet p {margin:.2em 0}
+.ingredient-sheet small {display:block;color:#4c6379;font-size:.88em}
+.ingredient-sheet footer {padding:.7em 0}
+@media(max-width:600px){.ingredient-sheet{font-size:16px;padding:1em}.ingredient-sheet header h2{font-size:1.28em}}
+@media print {
+ #report-print .ingredient-sheet,.ingredient-sheet {break-before:page;margin:0;padding:3mm;font-size:11.8pt;line-height:1.52}
+ .ingredient-sheet article{padding:3.1mm 0}
+ .ingredient-sheet header h2 {font-size:20pt;margin:0 0 2mm}
+ .ingredient-sheet article h3 {font-size:13.5pt}
+ .ingredient-sheet small{font-size:9pt}
+ .ingredient-sheet footer{border-top:1pt solid #195b90}
+ .rp-three .ingredient-note {font-size:10pt;line-height:1.4;border-top:1px solid #97adc1;padding-top:2mm;margin-top:2.5mm;break-inside:avoid;color:#263f59}
+ .rp-three .ingredient-note p{font-size:10pt;line-height:1.42;margin:1mm 0}
+ .rp-three .digest-pattern .rp-check b,.rp-sheet .rp-check b{color:#114978}
+ .rp-three .advice-end .patient-hints>div{grid-template-columns:6.25em 1fr}
+ .rp-three .digest-foot{margin-left:auto}
+}

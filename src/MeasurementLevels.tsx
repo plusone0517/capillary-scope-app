@@ -2,7 +2,7 @@ import type { ObservationRecord as Visit } from "./api";
 import { measurements } from "./fieldReview";
 import { capillaryPatternByCode } from "./patterns";
 import { formatSpeed } from "./compare";
-import { flowHints, readCheck, variation, type FlowCheck } from "./flowSegments";
+import { readCheck, variation, type FlowCheck } from "./flowSegments";
 
 type Level=1|2|3;
 type Row={label:string;level:Level;value:string;status:string;detail:string};
@@ -25,10 +25,10 @@ export function flowLevels(flow:Pick<Visit,"flowCheck"|"flowSpeedMethod"|"flowSp
     status:manual && measured ? "手動で計測" : count===3 && measured && scale ? "全3区間で速さを計測（mm/秒）" :
       count>0 ? count+"区間で動きを確認"+(measured&&!scale?"・目盛り未確認":"") : measured ? "区間の記録なし" : "動画の計測待ち",
     detail:manual ? "手動で指定した縞から求めた参考値です。" :
-      !check ? measured ? "保存済みの参考値です。動画を再解析すると区間ごとに確認できます。" :
-      "動画で、同じ毛細血管のまっすぐな部分に沿って2点を選びます。" :
-      count<2 ? flowHints[check.issue] :
-      (count===3 ? "動画の前・中・後の平均です。" : "速度を求められた"+count+"区間の平均です。")+(scale?"":"目盛りを合わせると長さに換算できます。")
+      !check ? measured ? "保存済みの参考値です。区間ごとの記録はありません。" :
+      "今回は速さの数値はありません。" :
+      count<2 ? "平均を求められる区間がそろっていません。" :
+      (count===3 ? "動画の前・中・後の平均です。" : "速度を求められた"+count+"区間の平均です。")+(scale?"":"この数値は画面上の移動量です。")
   };
   const stability:Row={
     label:"流れの安定性",
@@ -37,8 +37,7 @@ export function flowLevels(flow:Pick<Visit,"flowCheck"|"flowSpeedMethod"|"flowSp
     status:cv!=null ? (count===3 ? "動画の前・中・後を比較" : "保存した速度から計算") :
       count>=2 ? "区間の一部を確認" : "比較できる区間が不足",
     detail:cv!=null ? "速度のばらつきが小さいほど、動画の中で同じような速さで流れています。" :
-      check && check.issue!=="ok" ? (count<2 ? "同じ場所で前・中・後の3区間が揃うと、速度のばらつきが分かります。" : flowHints[check.issue]) :
-      "同じ場所の動画を自動解析し、前・中・後の3区間の速度を比べます。"
+      "速度のばらつきを計算できる記録がそろっていません。"
   };
   return [speed,stability];
 }
@@ -56,8 +55,8 @@ export function measurementLevels(obs:Visit):Row[] {
     value:n?n+"種類を記録":"形の確認待ち",
     status:n ? (located===n ? "全"+n+"種類の位置を確認" : n+"種類中"+located+"種類の位置を確認") : "形の記録待ち",
     detail:n ? located===n ? "写真の丸印と模式図を見比べられます。" :
-      "位置まで確認できた形は"+n+"種類中"+located+"種類です。折り返し全体を写すと照合しやすくなります。" :
-      "先端から両側が見えるように撮影して、近い形を選びます。"
+      "位置の記録がない形も含みます。" :
+      "今回は形の分類はありません。"
   };
   const fields=measurements(obs);
   const confirmed=Array.from(fields.values()).filter(m=>m.calibrationSource && m.calibrationSource!=="saved").length;
@@ -69,10 +68,10 @@ export function measurementLevels(obs:Visit):Row[] {
     value:hasDensity ? obs.densityPerMm+" 本/mm" : pending ? "先端の候補あり" : "本数の確認待ち",
     status:full ? "目盛りを合わせて"+confirmed+"か所で計測" : hasDensity ? (confirmed===1 ? "1か所で目盛りを確認" : "目盛りや位置の確認待ち") : pending ? "先端の候補を確認" : "本数の記録待ち",
     detail:full ? "写真ごとに幅1mmあたりの本数に直し、平均しました。" :
-      hasDensity ? confirmed===1 && fields.size===1 ? "1か所で確認しました。隣の場所でも数えると平均が出ます。" :
-      "写真ごとに目盛りと数えた位置を確認しましょう。" :
-      pending ? "候補の位置を確かめてから、本数を確定します。" :
-      "目盛りと先端の列が一緒に写るように撮影します。"
+      hasDensity ? confirmed===1 && fields.size===1 ? "この値は１か所の記録です。" :
+      "記録された本数を参考値として表示しています。" :
+      pending ? "本数はまだ確定していません。" :
+      "今回の本数は記録されていません。"
   };
   return [shape,density,...flowLevels(obs)];
 }

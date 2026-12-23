@@ -24,7 +24,8 @@ it("明示した組だけを比較し、写真の順が逆でも位置を取り�
   expect(comparison(a,b).densityDelta).toBe(false);
   b.fieldLinks=pairs;
   expect(comparison(a,b).pairs.map(x=>x.diff)).toEqual([0,2]);
-  expect(fieldSentence(a,b)).toContain("次回も画像2");
+  expect(fieldSentence(a,b)).toContain("今回の画像1は前回と同じ本数、今回の画像2は前回と比べて+2本/mm");
+  expect(fieldSentence(a,b)).not.toContain("次回も画像");
   expect(comparison(a,b).densityDelta).toBe(true);
   expect(comparison(a,{...b,patientId:"2"}).pairs).toEqual([]);
   expect(comparison(a,{...b,fieldLinks:pairs.slice(0,1)}).densityDelta).toBe(false);

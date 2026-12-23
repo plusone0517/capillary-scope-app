@@ -1,3 +1,5 @@
+import { MeasurementGuide } from "./MeasurementGuide";
+import { AdvicePicker } from "./MatchedAdvice";
 // 一般検査モードの「新しい観察」画面。
 //
 // 一般検査は、入力を対象者の名前だけに絞り、撮影 → AI解析 → 28種の結果 →
@@ -142,7 +144,7 @@ export function SimpleNewScreen({
   /* ================= AI解析 ================= */
 
   const aiExam = useAiExam("capillary");
-  // レポートの文章（AIの下書きを、スタッフが直せる）。保存すると「所見のまとめ」「アドバイス」に載る。
+  // まとめだけをAIの下書きにする。生活のヒントは今回の記録と本人の確認に基づく。
   const [summaryText, setSummaryText] = useState("");
   const [adviceText, setAdviceText] = useState("");
   const [aiPhase, setAiPhase] = useState<
@@ -442,7 +444,7 @@ export function SimpleNewScreen({
         setWriteError("AIはまだ設定されていません。");
       } else {
         setSummaryText(res.summary);
-        setAdviceText(res.advice);
+        // AIの自由記載のアドバイスをお渡し用の提案には転記しない。
       }
     } catch (e) {
       await aiExam.release(proExamId, false);
@@ -586,6 +588,7 @@ export function SimpleNewScreen({
           検査をはじめる
         </h1>
         <CaptureToolbar cap={cap} />
+        <MeasurementGuide/>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -603,7 +606,7 @@ export function SimpleNewScreen({
       <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[352px_minmax(0,1fr)] lg:gap-4">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pr-1">
           <section aria-label="対象者" className="order-1 flex flex-col gap-2">
-            <CustomerPicker value={customer} onChange={setCustomer} />
+            <CustomerPicker value={customer} onChange={c=>{if(c?.id!==customer?.id)setAdviceText("");setCustomer(c);}} />
             <ConsentFields
               value={consent}
               onChange={setConsent}
@@ -877,7 +880,7 @@ export function SimpleNewScreen({
                 {writeError}
               </p>
             )}
-            {summaryText || adviceText || manualText ? (
+            {summaryText || manualText ? (
               <>
             <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
               所見のまとめ
@@ -889,17 +892,7 @@ export function SimpleNewScreen({
                 className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-lg text-[var(--text)]"
               />
             </label>
-            <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
-              アドバイス
-              <textarea
-                aria-label="アドバイス"
-                value={adviceText}
-                onChange={(e) => setAdviceText(e.target.value)}
-                rows={5}
-                className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-lg text-[var(--text)]"
-              />
-            </label>
-            <WordingCheck texts={[summaryText, adviceText]} kind="capillary" />
+            <WordingCheck texts={[summaryText]} kind="capillary" />
               </>
             ) : (
               <button
@@ -910,6 +903,11 @@ export function SimpleNewScreen({
                 自分で書く
               </button>
             )}
+            <AdvicePicker evidence={{
+              keys:images.map(i=>i.previewUrl),counts:fieldCounts,
+              density:summarizeFields(images.map(i=>i.previewUrl),fieldCounts).meanDensity,
+              patterns:selectedPatterns,flagged:hasClinicalSelected
+            }} value={adviceText} onChange={setAdviceText}/>
           </section>
           {error && (
             <p role="alert" className="order-6 text-lg font-medium text-[var(--alert)]">
