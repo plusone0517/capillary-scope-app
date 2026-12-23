@@ -698,6 +698,8 @@ try {
       assert.equal(await report.isVisible(),true);
       assert.equal(await extended.count(),0);
       assert.equal(await report.locator(".rp-entry").count(),28);
+      assert.equal(await report.locator(".six-items .six-next").count(),observations.length);
+      assert.ok(await report.locator(".six-items").evaluate(list=>Array.from(list.children).every(row=>row.clientWidth>=list.clientWidth-2)),"full report keeps one item per row");
       await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
       await page.emulateMedia({media:"screen"});
       console.log("comparison drag, zoom, wipe, cancel, 28-pattern positions, matching numbers at top/diagram/appendix and 5 / 7 / full print passed");

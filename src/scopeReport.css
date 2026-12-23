@@ -544,7 +544,9 @@
 
 /* 各行で本人の値と、その値の意味・次に確認する点を一緒に読めるようにする。 */
 .six-note .six-next b{color:#105976;margin-right:.6em}
-.six-results.six-explained dl.six-items{display:block}
+/* 全文印刷の共通スタイルが他の表を3列にするため、この表だけは1行に1項目を保つ。 */
+.six-results.six-explained dl.six-items,
+html[data-print="compact"] #report-print .six-explained dl.six-items{display:block;grid-template-columns:minmax(0,1fr)}
 .six-results.six-explained .six-items>div{
   display:grid;grid-template-columns:minmax(11rem,27%) minmax(0,1fr);column-gap:1.5rem;
   grid-template-rows:auto auto auto auto;align-content:start;padding:1rem 0;
