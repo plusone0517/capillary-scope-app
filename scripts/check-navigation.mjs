@@ -413,7 +413,15 @@ try {
     await button("下書き保存して確認する").click();
     const report = page.locator("#report-print");
     const matches = report.getByTestId("pattern-evidence");
-    await report.getByTestId("measurement-levels").waitFor();
+    const results=report.getByTestId("six-results");
+    await results.waitFor();
+    const observations=await results.locator("[data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item));
+    assert.ok(observations.includes("shape"));
+    assert.equal(observations.includes("count"),mode==="研究");
+    assert.equal(observations.includes("speed"),false);
+    assert.equal(observations.includes("stability"),false);
+    assert.doesNotMatch(await results.innerText(),/未測定|測定不能|評価でき|総合評価|スタッフ用|撮り直し/);
+    await page.getByTestId("staff-report-check").filter({hasText:"動画を追加"}).waitFor();
     await page.getByText("下書き保存済み",{exact:true}).waitFor();
     if(mode==="一般"){
       const review=page.getByRole("dialog",{name:"未記録の項目を確認"});
@@ -427,11 +435,13 @@ try {
       assert.equal(await button("確定して閲覧リンクを発行").isDisabled(),true);
       await address.fill("preview@example.org");
       await button("確定して閲覧リンクを発行").click();
-      await review.getByText("本数",{exact:true}).waitFor();
+      await review.locator("strong").filter({hasText:"本数"}).waitFor();
+      assert.match(await review.innerText(),/動画の計測結果/);
       await review.getByRole("button",{name:"戻って確認する"}).click();
       await button("QRコードで渡す").click();
       await button("レポートを確定してQRを表示").click();
-      await review.getByText("本数",{exact:true}).waitFor();
+      await review.locator("strong").filter({hasText:"本数"}).waitFor();
+      assert.match(await review.innerText(),/動画の計測結果/);
       await review.getByRole("button",{name:"戻って確認する"}).click();
       await button("印刷して渡す").click();
       await button("印刷・PDF保存").click();
@@ -456,13 +466,13 @@ try {
     await page.emulateMedia({media:"screen"});
     await guideDialog.getByRole("button",{name:"閉じる"}).click();
     await guideDialog.waitFor({state:"detached"});
-    assert.equal(await report.getByTestId("measurement-row").count(),4);
+    assert.equal(await report.getByTestId("measurement-row").count(),mode==="研究"?4:0);
     assert.equal((await report.locator("h2").first().innerText()).trim(),"今回の結果");
-    assert.ok(await report.getByTestId("grade-basis").evaluate(el=>!!(document.querySelector("#report-print [data-testid='measurement-levels']").compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
+    assert.ok(await report.getByTestId("grade-basis").evaluate(el=>!!(document.querySelector("#report-print [data-testid='six-results']").compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
     for(const width of [360,820,1280]) {
       await page.setViewportSize({width,height:900});
       assert.ok(await report.getByTestId("visit-overview").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"patient summary overflow "+width);
-      assert.ok(await report.getByTestId("measurement-levels").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"levels overflow "+width);
+      assert.ok(await results.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"results overflow "+width);
     }
     await matches.nth(1).waitFor();
     assert.equal(await matches.count(), 2);
@@ -582,7 +592,7 @@ try {
       }
       for (const name of ["オメガ3","カカオフラバノール","オーツ麦β-グルカン","セイロンシナモン"]) assert.ok(ingredientNote.includes(name));
       assert.equal(await page.locator("#scope-digest .measure-sheet").count(),0);
-      assert.equal(await page.locator("#scope-digest .ml-compact small").count(),4);
+      assert.deepEqual(await page.locator("#scope-digest .six-compact [data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item)),observations);
       assert.doesNotMatch(await page.locator("#scope-digest").innerText(),/150人|68人|詳細確認/);
       assert.equal(await page.locator("#scope-digest .rp-three .rp-blank").count(),0);
     assert.equal(await page.locator("#scope-digest .rp-three article").count(),await report.locator(".rp-focus li").count());
@@ -602,7 +612,8 @@ try {
         }
       }
       assert.deepEqual(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.filter(row=>row.scrollHeight>row.clientHeight+1).map(row=>[row.dataset.code,row.scrollHeight,row.clientHeight])),[],"appendix rows fit");
-      assert.equal(await page.locator(".ml-compact strong").count(),4);
+      assert.equal(await page.locator("#scope-digest .six-compact dt").count(),observations.length);
+      assert.doesNotMatch(await page.locator("#scope-digest .six-compact").innerText(),/スタッフ用|レベル|未測定|未記録|測定不能|総合評価/);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);
             assert.match(await page.title(),/^毛細血管観察レポート_\d{8}_\d{4}_5P$/);
@@ -622,7 +633,8 @@ try {
       await checkPatternNumbers();
       const heads=await extended.locator(".digest-head span").allTextContents();
       assert.deepEqual(heads.map(x=>x.trim().slice(-5)),["1 / 7","2 / 7","3 / 7","4 / 7","5 / 7","6 / 7","7 / 7"]);
-      assert.equal(await extended.locator(".rp-measurements .ml-row").count(),4);
+      assert.deepEqual(await extended.locator(".rp-measurements [data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item)),observations);
+      assert.equal(await extended.locator(".rp-measurements .six-note").count(),observations.length);
       assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
       assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
       assert.equal(await extended.locator(".rp-sheet .rp-entry svg.rp-drawing").count(),28);
@@ -693,9 +705,14 @@ try {
       await page.evaluate(()=>sessionStorage.removeItem("preview-flow-failure"));
       console.log("flow retry and authenticated chunk simulation passed");
       await line(.17);
-      await button("測定レベルだけを保存する").click();
+      await button("同じ動画で測る位置を選び直す").click();
+      await page.getByText(/始まり側をタップ/).waitFor();
+      assert.equal(await button("血流速度と安定性を解析する").isDisabled(),true);
+      await line(.17);
+      await button("スタッフ用に撮影の確認事項を保存する").click();
       await button("レポートで確認する").click();
       await report.getByTestId("measurement-row").nth(2).filter({hasText:"レベル1"}).waitFor();
+      assert.equal(await results.locator('[data-item="speed"],[data-item="stability"]').count(),0);
       await button("血流速度を測る").click();
       await page.getByText(/始まり側をタップ/).waitFor();
       await frame.waitFor({state:"visible"});
@@ -708,6 +725,8 @@ try {
       await levels.nth(2).filter({hasText:"レベル3"}).waitFor();
       assert.match(await levels.nth(2).innerText(),/0\.1[12] mm\/秒/);
       assert.match(await levels.nth(3).innerText(),/ばらつき/);
+      assert.match(await results.locator('[data-item="speed"]').innerText(),/0\.1[12] mm\/秒/);
+      assert.match(await results.locator('[data-item="stability"]').innerText(),/ばらつき/);
       console.log("flow check passed from video upload to level-only and calibrated results");
 
     }
