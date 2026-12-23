@@ -434,3 +434,28 @@
   .rp-measurements .patient-hints p,.rp-measurements .patient-hints strong{font-size:11.5pt;line-height:1.45;margin:0}
   .rp-three .advice-bottom:empty{display:none}
 }
+
+/* 結果、照合写真の横、巻末の図を同じ番号でたどれるようにする。 */
+.rp-numbers {display:flex;flex-wrap:wrap;align-items:baseline;gap:.25em .85em;margin-top:.55em;line-height:1.55;break-inside:avoid}
+.rp-numbers>ul {display:flex;flex:1 1 auto;flex-wrap:wrap;gap:.2em 1.15em;list-style:none;margin:0;padding:0}
+.rp-numbers li {max-width:100%;color:#142f47;overflow-wrap:anywhere}
+.rp-numbers li b,.rp-pattern-caption b,.rp-numbered-diagram figcaption {color:#14558d;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rp-pattern-caption {display:flex;flex-wrap:wrap;gap:0 .5em;align-items:baseline}
+.rp-pattern-caption span {white-space:nowrap}
+@media screen {
+  .rp-numbers {font-size:clamp(1rem,1.65vw,1.15rem)}
+  @media (max-width:560px) {
+    .rp-numbers>ul {flex-basis:100%;flex-direction:column}
+  }
+}
+@media print {
+  #report-print .rp-unmatched.r-pattern-fig {height:auto}
+  #report-print .rp-unmatched svg {height:30mm}
+  .rp-numbers {margin-top:1.5mm;gap:0 3mm;font-size:13pt;line-height:1.4}
+  .rp-one .rp-numbers {font-size:11pt}
+  .rp-one .rp-numbers>ul {gap:0 3mm}
+  .rp-one .rp-numbers li:nth-child(n+4) span {display:none}
+  .rp-numbered-diagram {margin:0;text-align:center}
+  .rp-numbered-diagram figcaption {font-size:10pt;line-height:1.35}
+  .rp-three .digest-pattern .rp-numbered-diagram svg {height:25mm}
+}

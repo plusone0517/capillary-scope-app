@@ -452,6 +452,17 @@ try {
     }
     await matches.nth(1).waitFor();
     assert.equal(await matches.count(), 2);
+    const topNumbers=await report.getByTestId("pattern-numbers").locator("li b").allTextContents();
+    const diagramNumbers=await matches.locator(".rp-pattern-caption b").allTextContents();
+    assert.equal(topNumbers.length,2);
+    assert.deepEqual([...diagramNumbers].sort(),[...topNumbers].sort());
+    assert.ok(topNumbers.includes("No.1"));
+    const checkPatternNumbers=async()=>{
+      const print=page.locator("#scope-digest");
+      assert.deepEqual(await print.locator(".rp-one .rp-numbers li b").allTextContents(),topNumbers);
+      assert.deepEqual(await print.locator(".rp-three .rp-numbered-diagram figcaption").allTextContents(),topNumbers.map(n=>"模式図　"+n));
+      assert.deepEqual((await print.locator(".rp-entry[data-seen=true] .rp-shape b span").allTextContents()).sort(),[...topNumbers].sort());
+    };
     assert.equal(await report.getByTestId("pattern-location").count(), 2);
     if(mode==="一般") {
       assert.doesNotMatch(await report.innerText(),/先端候補 3本|AIの確信度/);
@@ -543,6 +554,7 @@ try {
       await page.emulateMedia({media:"print"});
       await page.locator("#scope-digest").waitFor();
       assert.equal(await page.locator("#scope-digest .digest-page").count(),5);
+      await checkPatternNumbers();
       assert.equal(await page.locator("#scope-digest .rp-one .advice-end").count(),0);
       assert.equal(await page.locator("#scope-digest .rp-three .advice-end").count(),await report.locator(".advice-end").count());
       assert.equal(await page.locator("#scope-digest .ingredient-note").count(),1);
@@ -591,6 +603,7 @@ try {
       const extended=page.locator("#scope-digest");
       await extended.waitFor();
       assert.equal(await extended.locator(".digest-page").count(),7);
+      await checkPatternNumbers();
       const heads=await extended.locator(".digest-head span").allTextContents();
       assert.deepEqual(heads.map(x=>x.trim().slice(-5)),["1 / 7","2 / 7","3 / 7","4 / 7","5 / 7","6 / 7","7 / 7"]);
       assert.equal(await extended.locator(".rp-measurements .ml-row").count(),4);
@@ -619,7 +632,7 @@ try {
       assert.equal(await report.locator(".rp-entry").count(),28);
       await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
       await page.emulateMedia({media:"screen"});
-      console.log("comparison drag, zoom, wipe, cancel, 28-pattern positions and 5 / 7 / full print passed");
+      console.log("comparison drag, zoom, wipe, cancel, 28-pattern positions, matching numbers at top/diagram/appendix and 5 / 7 / full print passed");
       await button("編集する").click();
       await page.evaluate(() => {
         const answer = {configured:true,quality:"partial",candidates:[

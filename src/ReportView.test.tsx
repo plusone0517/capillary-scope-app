@@ -609,6 +609,13 @@ it("形だけの記録では読み取れた範囲と次の行動を案内し、�
   const {rerender}=render(<ReportBody obs={visit}/>);
   const lead=screen.getByTestId("report-guide").textContent;
   expect(lead).toContain("長く見える血管と、ゆるやかに曲がった血管");
+  const index=screen.getByTestId("pattern-numbers");
+  expect(screen.getByTestId("visit-overview").contains(index)).toBe(true);
+  expect(index.textContent).toContain("No.28 長く伸びた形");
+  expect(index.textContent).toContain("No.15 ゆるやかな曲がり");
+  expect(screen.getAllByTestId("pattern-evidence").map(el=>el.querySelector("figcaption")?.textContent)).toEqual([
+    "28型の模式図 No.28","28型の模式図 No.15",
+  ]);
   expect(lead).toContain("3枚のうち1枚");
   expect(lead).toContain("健康な人にも");
   expect(lead).toContain("次にすること");
@@ -735,6 +742,8 @@ describe("お渡し用の評価と28型の付録",()=>{
     const list=screen.getByTestId("shape-focus");
     expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.15","No.21","No.1"]);
     expect(list.textContent).not.toContain("5枚中5枚");
+    expect(Array.from(screen.getByTestId("pattern-numbers").querySelectorAll("li b"),el=>el.textContent))
+      .toEqual(["No.15","No.21","No.1","No.13","No.28"]);
     expect(screen.getByRole("alert").textContent).toContain("医療機関");
     expect(document.querySelectorAll(".rp-entry em").length).toBe(5);
   });
@@ -742,6 +751,8 @@ describe("お渡し用の評価と28型の付録",()=>{
     render(<ReportBody obs={obs({finger:"left_index",patterns:["hemorrhage","normal","elongated","vessel_hardening"],patternMatches:[]})}/>);
     const list=screen.getByTestId("shape-focus");
     expect(list.textContent).toContain("頻度の順位は分かりません");
+    expect(Array.from(document.querySelectorAll(".rp-unmatched .rp-pattern-caption b"),el=>el.textContent))
+      .toEqual(["No.13","No.1","No.28","No.2"]);
     expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.1","No.2","No.13"]);
     expect(screen.queryByTestId("study-mean")).toBeNull();
   });
@@ -750,5 +761,6 @@ describe("お渡し用の評価と28型の付録",()=>{
     expect(screen.queryByTestId("study-mean")).toBeNull();
     expect(screen.queryByTestId("shape-focus")).toBeNull();
     expect(document.querySelectorAll(".rp-entry em").length).toBe(0);
+    expect(screen.queryByTestId("pattern-numbers")).toBeNull();
   });
 });
