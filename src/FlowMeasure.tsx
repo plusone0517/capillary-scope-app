@@ -36,6 +36,7 @@ type Props = {
     mmPerSec: number | null;
     method: string;
   } | null;
+  draft?:boolean;
   onClose: () => void;
 };
 
@@ -51,6 +52,7 @@ export function FlowMeasure({
   initialCalibrationUmPerPx,
   savedCheck,
   savedResult,
+  draft=false,
   onClose,
 }: Props) {
   const queryClient = useQueryClient();
@@ -442,7 +444,7 @@ export function FlowMeasure({
           onClick={onClose}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          レポートに戻る
+          {draft?"作成前の確認に戻る":"レポートに戻る"}
         </button>
       </div>
 
@@ -628,7 +630,7 @@ export function FlowMeasure({
             >
               {save.isPending ? "保存しています…" : autoPx==null ? "スタッフ用に撮影の確認事項を保存する" : "この結果を所見に保存する"}
             </button>}
-            {savedNote && <button type="button" onClick={onClose} className="ml-3 min-h-14 rounded border px-4">レポートで確認する</button>}
+            {savedNote && <button type="button" onClick={onClose} className="ml-3 min-h-14 rounded border px-4">{draft?"6項目を再確認する":"レポートで確認する"}</button>}
         </section>
       )}
     </div>

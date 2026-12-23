@@ -194,10 +194,10 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   </>;
 }
 
-type PrintProps = Props & { host?:HTMLElement|null };
+type PrintProps = Props & { host?:HTMLElement|null; reviewed?:boolean };
 type PrintMode = PageCount | "full";
 
-export function PrintDigest({host,...props}:PrintProps) {
+export function PrintDigest({host,reviewed=false,...props}:PrintProps) {
   const check=useReportSaveCheck();
   const [total,setTotal]=useState<PrintMode|null>(null);
   const [error,setError]=useState("");
@@ -266,7 +266,7 @@ export function PrintDigest({host,...props}:PrintProps) {
   const trigger=<button type="button" aria-haspopup="dialog" disabled={total!==null}
     className={"rp-print-trigger"+(host && props.obs.status==="finalized"?" is-primary":"")}
     onClick={()=>{setError("");check.run({
-      missing:host?missingItems(props.obs):[],label:"この内容で印刷・PDF保存に進む",
+      missing:host && !reviewed?missingItems(props.obs):[],label:"この内容で印刷・PDF保存に進む",
       note:"印刷やPDF保存だけではQRは発行されません。",
       proceed:()=>dialog.current?.showModal()
     });}}>

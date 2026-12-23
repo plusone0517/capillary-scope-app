@@ -341,8 +341,14 @@ try {
   }
   await button("カメラを止める").click();
   await button("下書き保存して確認する").click();
+  const choiceScreen=page.getByTestId("report-review");
+  const partialButton=button("確認できた項目だけでレポートを作成");
+  await choiceScreen.waitFor();
   await page.getByText("下書き保存済み",{exact:true}).waitFor();
-  await button("編集する").click();
+  assert.equal(await page.locator("#report-print").count(),0);
+  assert.equal(await page.getByTestId("delivery-box").count(),0);
+  await button("写真を再読み込みして評価する").click();
+  await page.getByTestId("staff-retry").filter({hasText:"再読み込み完了　5 / 5枚"}).waitFor({timeout:25000});
   const savedZoom=page.getByTestId("registered-zoom");
   await savedZoom.first().waitFor();
   assert.deepEqual((await savedZoom.allTextContents()).map(x=>x.trim()),zooms.map(x=>"ズーム "+x+"倍"));
@@ -412,6 +418,27 @@ try {
     await page.getByText(/まっすぐなヘアピン型がそろって並んでいます/).first().waitFor();
     await button("下書き保存して確認する").click();
     const report = page.locator("#report-print");
+    await choiceScreen.waitFor();
+    assert.equal(await report.count(),0);
+    assert.equal(await page.getByTestId("delivery-box").count(),0);
+    assert.match(await choiceScreen.innerText(),/血流の速さ・流れの安定性/);
+    if(mode==="一般"){
+      await page.setViewportSize({width:360,height:800});
+      assert.ok(await choiceScreen.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.setViewportSize({width:1366,height:900});
+      await button("写真を再読み込みして評価する").click();
+      const photoReview=page.getByTestId("staff-retry");
+      await photoReview.filter({hasText:"再読み込み完了　1 / 1枚"}).waitFor();
+      await button("もう一度読み込む").click();
+      await button("本数・幅・間隔を確認").click();
+      await page.getByTestId("field-row").filter({hasText:"先端候補 3本"}).waitFor();
+      await button("保存して6項目を再確認").click();
+      await choiceScreen.waitFor();
+      assert.match(await choiceScreen.innerText(),/血管の本数/);
+      assert.equal(await report.count(),0);
+      console.log("saved photos reloaded, candidates not counted until confirmed");
+    }
+    await partialButton.click();
     const matches = report.getByTestId("pattern-evidence");
     const results=report.getByTestId("six-results");
     await results.waitFor();
@@ -421,7 +448,7 @@ try {
     assert.equal(observations.includes("speed"),false);
     assert.equal(observations.includes("stability"),false);
     assert.doesNotMatch(await results.innerText(),/未測定|測定不能|評価でき|総合評価|スタッフ用|撮り直し/);
-    await page.getByTestId("staff-report-check").filter({hasText:"動画を追加"}).waitFor();
+    await page.getByTestId("staff-report-check").filter({hasText:"未確認の項目を見直す"}).waitFor();
     await page.getByText("下書き保存済み",{exact:true}).waitFor();
     if(mode==="一般"){
       const review=page.getByRole("dialog",{name:"未記録の項目を確認"});
@@ -436,16 +463,16 @@ try {
       await address.fill("preview@example.org");
       await button("確定して閲覧リンクを発行").click();
       await review.locator("strong").filter({hasText:"本数"}).waitFor();
-      assert.match(await review.innerText(),/動画の計測結果/);
+      assert.match(await review.innerText(),/血流の速さ・流れの安定性/);
       await review.getByRole("button",{name:"戻って確認する"}).click();
       await button("QRコードで渡す").click();
       await button("レポートを確定してQRを表示").click();
       await review.locator("strong").filter({hasText:"本数"}).waitFor();
-      assert.match(await review.innerText(),/動画の計測結果/);
+      assert.match(await review.innerText(),/血流の速さ・流れの安定性/);
       await review.getByRole("button",{name:"戻って確認する"}).click();
       await button("印刷して渡す").click();
       await button("印刷・PDF保存").click();
-      await review.getByRole("button",{name:"この内容で印刷・PDF保存に進む"}).click();
+      assert.equal(await review.isVisible(),false);
       await page.getByRole("dialog",{name:"印刷するレポートを選択"}).getByRole("button",{name:"閉じる"}).click();
       await page.getByText("下書き保存済み",{exact:true}).waitFor();
     }
@@ -671,6 +698,7 @@ try {
       await page.getByRole("button",{name:/^AIに判定させる/}).click();
       await page.getByText(/再解析で中央の折り返しを確認/).first().waitFor();
       await button("変更を保存する").click();
+      await partialButton.click();
       await matches.filter({hasText:"再解析で中央の折り返しを確認"}).waitFor();
       assert.equal(await matches.count(),1);
       assert.equal(await matches.getByTestId("pattern-location").evaluate(el => el.style.left), "52%");
@@ -686,7 +714,10 @@ try {
       await button("動画ファイルで差し替える").waitFor();
       await button("変更を保存する").click();
       await page.evaluate(()=>sessionStorage.setItem("preview-flow-failure","both"));
-      await button("血流速度を測る").click();
+      await choiceScreen.waitFor();
+      const videoChoice=choiceScreen.getByRole("radio",{name:"動画から確認"});
+      if(await videoChoice.count())await videoChoice.check();
+      await button("動画を再読み込みして評価する").click();
       await page.getByText(/動画の通信が途中で止まりました/).waitFor();
       assert.ok(!(await page.getByText(/始まり側をタップ/).isVisible()));
       await page.evaluate(()=>sessionStorage.setItem("preview-flow-failure","storage"));
@@ -710,7 +741,10 @@ try {
       assert.equal(await button("血流速度と安定性を解析する").isDisabled(),true);
       await line(.17);
       await button("スタッフ用に撮影の確認事項を保存する").click();
-      await button("レポートで確認する").click();
+      await button("6項目を再確認する").click();
+      await choiceScreen.waitFor();
+      assert.match(await choiceScreen.innerText(),/血流の速さ・流れの安定性/);
+      await partialButton.click();
       await report.getByTestId("measurement-row").nth(2).filter({hasText:"レベル1"}).waitFor();
       assert.equal(await results.locator('[data-item="speed"],[data-item="stability"]').count(),0);
       await button("血流速度を測る").click();
@@ -720,7 +754,12 @@ try {
       const calibration=page.getByLabel("校正値（μm/px）");
       await calibration.fill("2");
       await button("この結果を所見に保存する").click();
-      await button("レポートで確認する").click();
+      await button("6項目を再確認する").click();
+      await choiceScreen.or(report).first().waitFor();
+      if(await choiceScreen.isVisible()){
+        assert.doesNotMatch(await choiceScreen.locator("fieldset").innerText(),/血流の速さ|流れの安定性/);
+        await partialButton.click();
+      }
       const levels=report.getByTestId("measurement-row");
       await levels.nth(2).filter({hasText:"レベル3"}).waitFor();
       assert.match(await levels.nth(2).innerText(),/0\.1[12] mm\/秒/);

@@ -21,11 +21,45 @@ async function openQr(id: string) {
   const view = render(<QueryClientProvider client={client}>
     <ReportScreen key={id} id={id} go={vi.fn()} mode="simple" />
   </QueryClientProvider>);
+  if(id==="obs-2"){
+    const review=await screen.findByTestId("report-review",{}, {timeout:3000});
+    expect(screen.queryByTestId("delivery-box")).toBeNull();
+    expect(screen.queryByTestId("visit-overview")).toBeNull();
+    expect(review.textContent).toContain("折り返しの幅");
+    expect(review.textContent).toContain("流れの安定性");
+    fireEvent.click(within(review).getByRole("button",{name:"確認できた項目だけでレポートを作成"}));
+  }
   const box = within(await screen.findByTestId("delivery-box", {}, {timeout:3000}));
   fireEvent.click(box.getByText("レポートのお渡し"));
   fireEvent.click(box.getByRole("button",{name:"QRコードで渡す"}));
   return {box,view};
 }
+
+it("再評価では動画も写真も選択でき、確定・共有・AI実行は自動で行わない",async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const base=(await api.getObservation({id:"obs-2"})).observation!;
+  const partial={...base,id:"sample",status:"draft" as const,video:{url:"blob:test",storagePath:"sample/clip",mimeType:"video/webm",durationSec:10}};
+  vi.spyOn(api,"getObservation").mockImplementation(async({id})=>({observation:id==="sample"?partial:null}));
+  const issue=vi.spyOn(api,"finalizeObservation");
+  const ai=vi.spyOn(api,"analyzeImagePatterns");
+  const go=vi.fn();
+  render(<QueryClientProvider client={client}><ReportScreen id="sample" go={go} mode="simple"/></QueryClientProvider>);
+  const review=await screen.findByTestId("report-review",{}, {timeout:3000});
+  fireEvent.click(within(review).getByRole("button",{name:"写真を再読み込みして評価する"}));
+  expect(go).toHaveBeenCalledWith({kind:"edit",id:"sample",recheck:"photos"});
+  fireEvent.click(within(review).getByRole("radio",{name:"動画から確認"}));
+  fireEvent.click(within(review).getByRole("button",{name:"動画を再読み込みして評価する"}));
+  expect(go).toHaveBeenCalledWith({kind:"measure",id:"sample"});
+  expect(screen.queryByTestId("visit-overview")).toBeNull();
+  fireEvent.click(within(review).getByText("確認できた項目だけでレポートを作成"));
+  expect(screen.getByTestId("six-results").querySelector('[data-item="shape"]')).toBeTruthy();
+  expect(screen.getByTestId("six-results").querySelector('[data-item="speed"]')).toBeNull();
+  fireEvent.click(screen.getByText("未確認の項目を見直す"));
+  expect(screen.queryByTestId("visit-overview")).toBeNull();
+  expect(screen.getByTestId("report-review")).toBeTruthy();
+  expect(issue).not.toHaveBeenCalled();
+  expect(ai).not.toHaveBeenCalled();
+});
 
 it("下書きの確定→実際のQR描画→手動で記録→スマホの受取画面", async () => {
   const save = vi.spyOn(api, "addReportDelivery");

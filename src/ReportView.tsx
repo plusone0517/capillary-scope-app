@@ -159,12 +159,14 @@ export function ReportBody({
   obs,
   prev: supplied,
   printHost,
+  reviewed=false,
   qrDataUrl,
   trialMode = false,
   history,
 }: {
   obs: Observation;
   printHost?: HTMLElement | null;
+  reviewed?:boolean;
   /** 同じ顧客の、この回までの本数の記録（推移グラフ用）。2回分以上あるときだけグラフを出す。 */
   history?: TrendInput[];
   /** 同じ対象者の直前の観察（ビフォアアフター比較欄用）。なければ欄ごと出さない。 */
@@ -349,7 +351,7 @@ export function ReportBody({
       </div>
 
       <div className="px-5 py-4 sm:px-7">
-        <PrintDigest key={obs.id} host={printHost} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
+        <PrintDigest key={obs.id} host={printHost} reviewed={reviewed} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
         <Overview obs={obs} prev={prev} guide={guide}/>
         {flags.length>0 && <p className="r-small mt-2">
           {flags.map(f=>capillaryClinicalFlagLabels[f]).join("、")}。{obs.referralGiven && "受診のご案内をしました。"}
@@ -592,7 +594,7 @@ export function ReportBody({
           </dl>
         </div>
 
-        {trialMode && <MeasurementLevels obs={obs} prev={prev} research />}
+        {trialMode && <div className="no-print"><MeasurementLevels obs={obs} prev={prev} research /></div>}
         {detailed && <>
         {hasGrades && (
           <>

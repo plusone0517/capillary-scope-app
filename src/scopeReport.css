@@ -504,3 +504,27 @@
   .rp-measurements .six-results .six-title {font-size:13pt}
   .rp-measurements .six-results dd:first-of-type {font-size:14pt}
 }
+
+/* Staff-only review before making a report */
+.rv-page {background:var(--surface);max-width:48rem;margin:1rem auto;padding:clamp(1rem,3vw,2rem);color:var(--text);line-height:1.65;border:1px solid var(--border);border-radius:var(--radius);overflow-wrap:anywhere}
+.rv-top {display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;color:var(--accent-strong)}
+.rv-top button {min-height:44px;text-decoration:underline;text-underline-offset:.22rem}
+.rv-page h1 {font-size:clamp(1.35rem,3vw,1.7rem);font-weight:700;color:var(--heading);margin:.4em 0}
+.rv-page p[role=status] {font-size:1.14rem;font-weight:600}
+.rv-recorded {margin-top:.4rem}
+.rv-page fieldset {min-width:0;margin:1.3rem 0 0}
+.rv-page legend {font-weight:700;color:var(--heading);font-size:1.07rem}
+.rv-source {display:flex;gap:.65rem;padding:.7rem .9rem;border:1px solid var(--border);margin-top:.55rem;border-radius:var(--radius)}
+.rv-source:has(input) {cursor:pointer}
+.rv-source input {margin-top:.25em;flex:none;align-self:flex-start;width:1.3rem;height:1.3rem;accent-color:var(--accent)}
+.rv-source > span > span {display:block}
+.rv-source b {color:var(--heading)}
+.rv-selected {border-color:var(--accent);background:var(--bg);box-shadow:inset 3px 0 var(--accent)}
+.rv-page .rv-retry,.rv-page .rv-skip,.rv-actions button {min-height:52px;border-radius:var(--radius);padding:.7rem;font-weight:700;border:1px solid var(--accent);color:var(--accent-strong)}
+.rv-page .rv-retry,.rv-page .rv-skip {display:block;width:100%;margin:1.25rem 0 .35rem;font-size:1.16rem}
+.rv-page .rv-retry {background:var(--accent);color:white}
+.rv-actions {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}
+.rv-actions button {background:var(--surface)}
+.rv-actions button:disabled {opacity:.6}
+.rv-reload {padding:1rem;background:var(--surface);border-left:4px solid var(--accent);line-height:1.65}
+.rv-reload h2 {color:var(--heading);font-size:1.2rem;font-weight:bold}

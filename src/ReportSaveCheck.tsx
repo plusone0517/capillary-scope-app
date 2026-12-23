@@ -18,7 +18,7 @@ export function missingItems(record:RecordParts):string[] {
   return result;
 }
 
-type Request={label:string; note:string; missing:string[]; proceed:()=>void};
+type Request={reviewed?:boolean; label:string; note:string; missing:string[]; proceed:()=>void};
 
 // 下書きはいつでも保存可。お渡し・確定・公開済みの記録の変更は操作ごとに確認。
 export function useReportSaveCheck(){
@@ -47,7 +47,9 @@ export function useReportSaveCheck(){
     onCancel={event=>{event.preventDefault();finish(false);}}>
     {request && <div>
       <h2>お渡し内容の確認</h2>
-      <p>今回は<strong>{request.missing.join("・")}</strong>を含めず、確認できた内容を掲載します。撮影や計測の途中の項目は減点しません。</p>
+      {request.reviewed
+        ? <p>選択した内容でレポートを確定します。<br/>省く項目　<strong>{request.missing.join("・")}</strong></p>
+        : <p>今回は<strong>{request.missing.join("・")}</strong>を含めず、確認できた内容を掲載します。撮影や計測の途中の項目は減点しません。</p>}
       <p>{request.note}</p>
       <button autoFocus type="button" onClick={()=>finish(false)}><b>戻って確認する</b></button>
       <button type="button" onClick={()=>finish(true)}>{request.label}</button>
