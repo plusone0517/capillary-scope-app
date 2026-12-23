@@ -57,7 +57,6 @@ formatSigned,
 formatSpeed,
 patternBaseline,
 patternDiff,
-patternNamesOf,
 } from "./compare";
 import {
 interventionLine,
@@ -176,7 +175,9 @@ export function ReportBody({
   trialMode?: boolean;
 }) {
   const prev = supplied && supplied.patientId === obs.patientId && supplied.id !== obs.id ? supplied : null;
-  const showSpeed = (v: Observation) => v.flowSpeedPxPerSec != null && (trialMode || hasMeasuredSpeed(v));
+  // 研究モードの未確定値は画面専用の MeasurementLevels に残し、全文印刷からも除く。
+  const showSpeed = hasMeasuredSpeed;
+  const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm) && obs.densityPerMm>=0;
   const flags = activeFlags(obs);
   const primary = obs.images.find((i) => i.isPrimary) ?? obs.images[0];
   const others = obs.images.filter((i) => i !== primary);
@@ -188,21 +189,21 @@ export function ReportBody({
   const steps = milestones(history ?? [],prev,obs);
   const compareRows: { label: string; value: string }[] = [];
   if (prev && prevPd) {
-    if (trialMode || (criteria?.densityDelta && prev.densityPerMm!=null && obs.densityPerMm!=null)) compareRows.push({
+    if (hasCount && prev.densityPerMm!=null && (trialMode || criteria?.densityDelta)) compareRows.push({
       label: DENSITY_LABEL,
       value:
         criteria?.densityDelta && prev.densityPerMm != null && obs.densityPerMm != null
           ? `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}（${formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）`
           : `${formatDensity(prev.densityPerMm)} → ${formatDensity(obs.densityPerMm)}`,
     });
-    if (trialMode || (criteria?.speedDelta && showSpeed(prev) && showSpeed(obs))) compareRows.push({
+    if (showSpeed(prev) && showSpeed(obs) && (trialMode || criteria?.speedDelta)) compareRows.push({
       label: "血流速度（参考値）",
       value:
         criteria?.speedDelta && prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null
           ? `${formatSpeed(prev)} → ${formatSpeed(obs)}（${formatSigned(obs.flowSpeedMmPerSec - prev.flowSpeedMmPerSec, 2)} mm/秒）`
           : `${formatSpeed(prev)} → ${formatSpeed(obs)}`,
     });
-    if (trialMode || (prev.flow && obs.flow && criteria?.speedDelta)) compareRows.push({
+    if (prev.flow && obs.flow && (trialMode || criteria?.speedDelta)) compareRows.push({
       label: "流れの印象",
       value: `${flowLabel(prev.flow)} → ${flowLabel(obs.flow)}`,
     });
@@ -220,18 +221,9 @@ export function ReportBody({
       if (prevPd.removed.length > 0)
         shapeParts.push(`前回のみ記録した形：${prevPd.removed.join("、")}`);
     }
-    if (trialMode || (baseline==="both" && !prevWarnings.length)) compareRows.push({
+    if (baseline==="both" && (trialMode || !prevWarnings.length)) compareRows.push({
       label: "形の変化",
-      value:
-        baseline === "before_missing"
-          ? `今回の形：${patternNamesOf(obs).join("、")}（前回は形の記録がないため、今回を基準として記録しました）`
-          : baseline === "after_missing"
-            ? `前回の形：${patternNamesOf(prev).join("、")}（今回は形の記録がありません）`
-            : baseline === "none"
-              ? "形の記録がありません"
-              : shapeParts.length > 0
-                ? shapeParts.join("／")
-                : "前回と同じ種類の形を記録しました",
+      value: shapeParts.length ? shapeParts.join("／") : "前回と同じ種類の形を記録しました",
     });
     compareRows.push({
       label: "臨床フラグ",
@@ -320,9 +312,9 @@ export function ReportBody({
   if (trialMode && obs.trialGroup)
     conditions.push({ label: "群", value: obs.trialGroup });
 
-  const hasCount=obs.densityPerMm!=null && obs.densityPerMm>=0 && densityGrade(obs.densityPerMm).score!==null;
-  const detailed=trialMode || hasCount;
-  const hasGrades=(obs.patterns.some(p=>Object.hasOwn(capillaryPatternByCode,p)) && shapeGrade(obs.patterns,flags.length).score!==null) || hasCount;
+  const ratedCount=hasCount && densityGrade(obs.densityPerMm).score!==null;
+  const detailed=trialMode || ratedCount;
+  const hasGrades=(obs.patterns.some(p=>Object.hasOwn(capillaryPatternByCode,p)) && shapeGrade(obs.patterns,flags.length).score!==null) || ratedCount;
 
   return (
     <div id="report-print" className="bg-[var(--surface)]">
@@ -457,26 +449,20 @@ export function ReportBody({
               );
             })}
           </div>
-        ) : (
-          (trialMode && <p className="r-body">今回は、形の記録がありません。</p>)
-        )}
+        ) : null}
 
         {obs.summaryNote?.trim() && <div className="patient-note">
           <h2 className="r-sec">所見のまとめ</h2>
           <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>
         </div>}
-        {(detailed || showSpeed(obs) || impressions.length>0) && <h2 className="r-sec">計測値と所見</h2>}
-        {(detailed || showSpeed(obs)) && <div className={`r-keep grid gap-3 ${detailed && showSpeed(obs) ? "sm:grid-cols-2" : ""}`}>
-          {detailed && <div className="r-card">
+        {(hasCount || showSpeed(obs) || impressions.length>0) && <h2 className="r-sec">計測値と所見</h2>}
+        {(hasCount || showSpeed(obs)) && <div className={`r-keep grid gap-3 ${hasCount && showSpeed(obs) ? "sm:grid-cols-2" : ""}`}>
+          {hasCount && <div className="r-card">
             <p className="r-small font-bold">{DENSITY_LABEL}</p>
-            {obs.densityPerMm != null ? (
-              <p>
-                <span className="r-big">{obs.densityPerMm}</span>
-                <span className="r-num"> 本/mm</span>
-              </p>
-            ) : (
-              <p className="r-small">{trialMode && pendingTips ? "未確定（先端候補あり）" : "記録なし"}</p>
-            )}
+            <p>
+              <span className="r-big">{obs.densityPerMm}</span>
+              <span className="r-num"> 本/mm</span>
+            </p>
             {fieldsValid && fieldSummary.countedCount >= 2 ? (
               <p className="r-small">
                 {fieldSummary.countedCount}か所で数えた平均（{fieldSummary.densities.join("、")} 本/mm）
@@ -495,21 +481,14 @@ export function ReportBody({
               </p>
             )}
           </div>}
-          {obs.flowSpeedPxPerSec != null && showSpeed(obs) && (
+          {obs.flowSpeedMmPerSec != null && showSpeed(obs) && (
             <div className="r-card">
               <p className="r-small font-bold">血流速度（参考値）</p>
-              {obs.flowSpeedMmPerSec != null ? (
-                <p>
-                  <span className="r-big">{obs.flowSpeedMmPerSec.toFixed(2)}</span>
-                  <span className="r-num"> mm/秒</span>
-                </p>
-              ) : (
-                <p>
-                  <span className="r-big">{obs.flowSpeedPxPerSec.toFixed(1)}</span>
-                  <span className="r-num"> ピクセル/秒</span>
-                </p>
-              )}
-              {trialMode && obs.flowSpeedMethod === "auto" && <p className="r-small">{flowText(obs.segmentsPx,obs.calibrationUmPerPx)}</p>}
+              <p>
+                <span className="r-big">{obs.flowSpeedMmPerSec<0.01 ? "0.01未満" : obs.flowSpeedMmPerSec.toFixed(2)}</span>
+                <span className="r-num"> mm/秒</span>
+              </p>
+              {trialMode && obs.flowSpeedMethod === "auto" && (obs.flowCheck==null || obs.flowCheck.issue==="ok") && <p className="r-small">{flowText(obs.segmentsPx,obs.calibrationUmPerPx)}</p>}
               {prev && criteria?.speedDelta && prev.flowSpeedMmPerSec != null && obs.flowSpeedMmPerSec != null && (
                 <p className="r-small">
                   前回 {prev.flowSpeedMmPerSec.toFixed(2)} mm/秒（

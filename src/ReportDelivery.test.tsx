@@ -9,6 +9,7 @@ import { SharedReportPage } from "./SharedReportPage";
 import { api } from "./api";
 import { analysisTargets, type AnalyzedImageInput } from "./aiAnalysis";
 import { zoomLabel, photoFrame } from "./zoomLabel";
+import { summarizeLoopWidths } from "./loopWidth";
 import type { DensityMeasurement } from "./densityCount";
 import { SiteExamHistory } from "./SiteExamHistory";
 
@@ -59,6 +60,41 @@ it("再評価では動画も写真も選択でき、確定・共有・AI実行�
   expect(screen.getByTestId("report-review")).toBeTruthy();
   expect(issue).not.toHaveBeenCalled();
   expect(ai).not.toHaveBeenCalled();
+});
+
+it("未確認の項目が変わったら再確認し、6項目そろえば選択画面を省く",async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const base=(await api.getObservation({id:"obs-2"})).observation!;
+  const id="draft-test";
+  const photo={id:"field-1",url:"blob:test",isPrimary:true};
+  const empty={...base,id,status:"draft" as const,patterns:[],images:[photo],
+    densityPerMm:null,densityMeasurement:null,densityFields:[],flowSpeedPxPerSec:null,
+    flowSpeedMmPerSec:null,flowCheck:undefined,segmentsPx:undefined,flowSpeedMethod:null,
+    video:{url:"blob:test",storagePath:"sample/clip",mimeType:"video/webm",durationSec:10}};
+  vi.spyOn(api,"getObservation").mockImplementation(async(args)=>({observation:args.id===id?empty:null}));
+  render(<QueryClientProvider client={client}><ReportScreen id={id} go={vi.fn()} mode="simple"/></QueryClientProvider>);
+  const first=await screen.findByTestId("report-review");
+  expect(first.textContent).toContain("6項目はまだ評価できていません");
+  fireEvent.click(within(first).getByText("撮影記録だけでレポートを作成"));
+  expect(screen.queryByTestId("six-results")).toBeNull();
+  expect(screen.getByTestId("visit-overview")).toBeTruthy();
+  const measurement:DensityMeasurement={
+    method:"manual_tap",points:[{x:.3,y:.3},{x:.5,y:.32},{x:.7,y:.35}],
+    line:{start:{x:.25,y:.2},end:{x:.75,y:.25}},umPerPx:1.25,calibrationSource:"auto_scale",
+    imageWidthPx:1600,imageHeightPx:900,lengthMm:1,count:3,densityPerMm:3,
+    loopWidth:summarizeLoopWidths([30,40,50])};
+  const counted={...empty,patterns:["normal"],densityPerMm:3,
+    densityFields:[{imageKey:photo.id,status:"counted",measurement}],densityMeasurement:measurement,
+    flowSpeedMethod:"auto",flowSpeedPxPerSec:60,flowSpeedMmPerSec:0.12,calibrationUmPerPx:2,
+    flowCheck:{version:1,parts:[60,null,60],issue:"contrast"}};
+  client.setQueryData(["observation",id],{observation:counted});
+  const again=await screen.findByTestId("report-review");
+  expect(again.textContent).toContain("1項目はまだ評価できていません");
+  expect(again.querySelector("fieldset")!.textContent).toContain("流れの安定性");
+  expect(screen.queryByTestId("visit-overview")).toBeNull();
+  client.setQueryData(["observation",id],{observation:{...counted,flowCheck:{version:1,parts:[60,60,60],issue:"ok"}}});
+  expect((await screen.findByTestId("six-results")).querySelectorAll("[data-item]")).toHaveLength(6);
+  expect(screen.queryByTestId("report-review")).toBeNull();
 });
 
 it("下書きの確定→実際のQR描画→手動で記録→スマホの受取画面", async () => {

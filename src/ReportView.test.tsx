@@ -652,7 +652,11 @@ it("数値がないとき、低評価や受診の理由を作らない。研究�
   expect(screen.queryByTestId("six-results")).toBeNull();
   expect(screen.queryByTestId("measurement-levels")).toBeNull();
   expect(screen.getByTestId("report-guide").textContent).not.toMatch(/測定不能|評価でき|医師|未測定|0点|総合評価/);
-  rerender(<ReportBody obs={visit} trialMode/>);
+  rerender(<ReportBody reviewed obs={{...visit,flowSpeedPxPerSec:60,flowSpeedMethod:"auto"}} trialMode/>);
+  expect(screen.queryByText("今回は、形の記録がありません。")).toBeNull();
+  expect(screen.queryByText("本数（1mmあたり）")).toBeNull();
+  expect(screen.queryByText("血流速度（参考値）")).toBeNull();
+  expect(screen.getByTestId("measurement-levels").closest(".no-print")).toBeTruthy();
   expect(screen.getAllByTestId("measurement-row")).toHaveLength(4);
   expect(screen.getByTestId("measurement-levels").textContent).not.toMatch(/測定不能|0 mm|0％/);
 });

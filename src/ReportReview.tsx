@@ -39,10 +39,11 @@ export function ReportReview({obs, rows, onRetry, onSkip, onExit}:{
   const needs=(id:Item["id"])=>photos.some(row=>row.id===id);
   const names=(items:Item[])=>items.map(r=>r.label).join("・");
   if(!missing.length)return null;
-  const photoHint=obs.images.length===0 ? "写真を追加するか、保存した動画から静止画を選びます。" :
+  const photoHint=obs.images.length===0 ? (obs.video ? "写真を追加するか、保存した動画から静止画を選びます。" : "撮影した写真を追加します。") :
     (needs("shape") ? "写真と図を見比べて形を選びます。" : "")+
     (needs("count") ? "目盛りと血管の先端を確認して本数を記録します。" :
       needs("width") || needs("spacing") ? "目盛りを合わせ、隣り合う先端と両側の輪郭が見える写真で数え直します。" : "");
+  const hasMedia=!!(obs.images.length || obs.video);
   const group=(key:ReviewTarget,title:string,items:Item[],hint:string)=>items.length>0 && (
     <label className={"rv-source"+(both && choice===key?" rv-selected":"")}>
       {both && <input type="radio" name="recheck-source" value={key} checked={choice===key}
@@ -66,7 +67,7 @@ export function ReportReview({obs, rows, onRetry, onSkip, onExit}:{
     </button>
     <p>保存後に6項目を再確認します。そろうまで何度でもやり直せます。</p>
     <button type="button" className="rv-skip" onClick={onSkip}>
-      {recorded.length ? "確認できた項目だけでレポートを作成" : "撮影記録だけでレポートを作成"}
+      {recorded.length ? "確認できた項目だけでレポートを作成" : hasMedia ? "撮影記録だけでレポートを作成" : "基本情報だけでレポートを作成"}
     </button>
     <p>{recorded.length ? "未確認の項目は掲載せず、減点もしません。" : "数値や評価を付けずに作成します。"}この操作では送信も確定もしません。</p>
   </section>;

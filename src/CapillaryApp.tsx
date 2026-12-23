@@ -1542,7 +1542,7 @@ function EditScreen({
           onClick={() => go({ kind: "report", id })}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          {retrying ? "保存せずに確認へ戻る" : "レポートに戻る"}
+          {retrying ? "作成前の確認に戻る" : "レポートに戻る"}
         </button>
       </div>
 
@@ -1569,10 +1569,10 @@ function EditScreen({
                 </div>
               </>}
             </> : <>
-              <h2>動画を追加して再確認</h2>
-              <p>{obs.video ? "動画を追加しました。保存後に動画を開いて、血流を測ります。" : "下のボタンで今回の動画を追加してください。保存後に測る位置を選びます。"}</p>
+              <h2>{obs.video ? "動画を確認" : "動画を追加して再確認"}</h2>
+              <p>{obs.video ? "撮り直した場合は、下のボタンで動画を差し替えてください。" : "下のボタンで今回の動画を追加してください。保存後に測る位置を選びます。"}</p>
             </>}
-            <p>変更を保存すると、残りの項目を確認できます。</p>
+            <p>写真・動画の変更はその場で保存されます。所見を保存すると、6項目を再確認します。</p>
           </section>}
           {obs.images.length < 5 && (
             <div className="order-2 flex flex-col gap-3">
@@ -1603,7 +1603,7 @@ function EditScreen({
             {obs.video ? (
               <>
                 <p className="text-base text-[var(--dim)]">
-                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。計測はレポート画面の「血流速度を測る」から行います。
+                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。{retrying ? "保存後に「動画を再読み込みして評価する」を選んでください。" : "計測はレポート画面の「血流速度を測る」から行います。"}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -1816,7 +1816,10 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
     );
 
   return (
-    <><MeasurementGuide/>
+    <><div className="rv-actions">
+      <MeasurementGuide/>
+      {obs.status==="draft" && <button type="button" onClick={()=>go({kind:"edit",id,recheck:"video"})}>撮り直した動画を選ぶ画面へ</button>}
+    </div>
     <FlowMeasure
       key={obs.video.storagePath}
       draft={obs.status==="draft"}
