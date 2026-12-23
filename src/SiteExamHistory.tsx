@@ -87,7 +87,7 @@ function OpenSiteExam({ exam, previous, subjectName, customerId }: { customerId:
   return (
     <>
       <ReportDeliveryBox customerId={customerId} reportKind={exam.target} reportId={exam.id} observedAt={exam.observedAt} qr={qr} />
-      <SiteExamReport exam={exam} previous={previous} subjectName={subjectName} qrDataUrl={qr.dataUrl} />
+      <SiteExamReport exam={exam} previous={previous} subjectName={subjectName} qrDataUrl={qr.dataUrl} printInDelivery />
     </>
   );
 }
@@ -99,7 +99,9 @@ export function SiteExamReport({
   subjectName,
   actions,
   qrDataUrl,
+  printInDelivery,
 }: {
+  printInDelivery?: boolean;
   exam: SiteExamRecord;
   previous: SiteExamRecord | null;
   subjectName: string;
@@ -120,6 +122,7 @@ export function SiteExamReport({
       comment={exam.comment}
       actions={actions}
       qrDataUrl={qrDataUrl}
+      printInDelivery={printInDelivery}
     />
   );
 }

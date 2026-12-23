@@ -1,19 +1,15 @@
-// レポートをお客様にお渡ししたことの記録（2026-11-30、ユーザーの指示「顧客へのレポート記録も顧客管理に残したい」）。
-// ・ReportDeliveryBox：レポートの画面に置く。「お渡しを記録する」で方法を選んで残す。印刷のあとは記録をすすめる。
-// ・DeliveryHistory：顧客の画面に置く。その方へのお渡しの一覧。
-// 記録は顧客の文書（patients.deliveries）に入る。消せるのは記録した本人と管理者。
-
+// 方法を選んでお渡しし、完了を確認したスタッフがカルテに記録する。
+import { ReportMail } from "./ReportMail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, describeFirebaseError } from "./api";
 import {
   DELIVERY_METHODS,
   REPORT_KIND_LABEL,
-  type DeliveryMethod,
   type ReportDelivery,
   type ReportKind,
 } from "./customer";
-import { formatDate, formatDateTime, ReceiveQr, type useReportQr } from "./ReportView";
+import { formatDate, formatDateTime, printReport, ReceiveQr, type useReportQr } from "./ReportView";
 
 const card =
   "rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]";
@@ -63,7 +59,10 @@ function DeliveryLine({ d, onRemove, busy }: { d: ReportDelivery; onRemove: () =
 type DeliveryQr = ReturnType<typeof useReportQr> & {
   draft: boolean;
   busy: boolean;
-  issue: () => void;
+  issue: (channel?:"qr"|"email") => void;
+  includesVideo?:boolean;
+  videoControl?:ReactNode;
+  resetVideo?:()=>void;
   error?: string | null;
 };
 
@@ -75,150 +74,131 @@ export function DeliveryQrPanel({ qr }: { qr: DeliveryQr }) {
       {(qr.error || qr.failed) && <p role="alert" className="text-[var(--alert)]">
         {qr.failed ? "QRコードを表示できませんでした。" : qr.error}
       </p>}
-      <button type="button" className={primary} onClick={qr.failed ? qr.retry : qr.issue}>
+      <button type="button" className={primary} onClick={qr.failed ? qr.retry : ()=>qr.issue("qr")}>
         {qr.failed ? "表示を再試行する" : qr.draft ? "レポートを確定してQRを表示" : "QRコードを発行する"}
       </button>
-      {!qr.failed && !qr.draft && <p className="text-base text-[var(--dim)]">発行すると以前の未使用のQRは無効になります。</p>}
+      {!qr.failed && !qr.draft && <p className="text-base text-[var(--dim)]">新しく発行すると、以前の未使用のQRとメールのリンクは無効になります。</p>}
     </div>
   );
 }
 
+const options = [
+  ["email","メールで送る"], ["qr","QRコードで渡す"], ["paper","印刷して渡す"],
+  ["screen","画面で一緒に見る"], ["other","その他"],
+] as const;
+type Choice=typeof options[number][0];
+const doneLabels:Record<Choice,string>={
+  email:"送信済みとして記録する",qr:"QRでのお渡しを記録する",paper:"手渡し済みとして記録する",
+  screen:"一緒に見たことを記録する",other:"この内容で記録する",
+};
+
 export function ReportDeliveryBox({
-  customerId,
-  reportKind,
-  reportId,
-  observedAt,
-  qr,
+  customerId,reportKind,reportId,observedAt,qr,setPrintHost,
 }: {
   qr: DeliveryQr;
-  customerId: string;
-  reportKind: ReportKind;
-  reportId: string;
-  observedAt: string;
+  customerId:string; reportKind:ReportKind; reportId:string; observedAt:string;
+  setPrintHost?:(node:HTMLSpanElement|null)=>void;
 }) {
-  const queryClient = useQueryClient();
-  const customer = useDeliveries(customerId);
-  const [open, setOpen] = useState(false);
-  const [printed, setPrinted] = useState(false);
-  const [method, setMethod] = useState<DeliveryMethod>("paper");
-  const [note, setNote] = useState("");
-  const remove = useRemoveDelivery(customerId);
-  const add = useMutation({
-    mutationFn: () => api.addReportDelivery({ customerId, reportKind, reportId, observedAt, method, note }),
-    onSuccess: () => {
-      setOpen(false);
-      setPrinted(false);
-      setNote("");
-      void queryClient.invalidateQueries({ queryKey: ["customer", customerId] });
+  const queryClient=useQueryClient();
+  const customer=useDeliveries(customerId);
+  const record=customer.data?.customer;
+  const [open,setOpen]=useState(false);
+  const [printed,setPrinted]=useState(false);
+  const [method,setMethod]=useState<Choice|null>(null);
+  const [note,setNote]=useState("");
+  const remove=useRemoveDelivery(customerId);
+  const close=()=>{
+    setOpen(false); setPrinted(false); setMethod(null); setNote(""); qr.resetVideo?.();
+  };
+  const add=useMutation({
+    mutationFn:(choice:Choice)=>api.addReportDelivery({customerId,reportKind,reportId,observedAt,method:choice,note}),
+    onSuccess:()=>{
+      close();
+      void queryClient.invalidateQueries({queryKey:["customer",customerId]});
     },
   });
-
-  // 印刷したあとは、お渡しの記録をすすめる（紙で手渡しを選んだ状態で開く）。
-  useEffect(() => {
-    const after = () => {
-      setPrinted(true);
-      setMethod("paper");
-      setOpen(true);
+  const busy=add.isPending || qr.busy;
+  // 印刷の終了はキャンセルでも届く。紙を渡した記録にはしない。
+  useEffect(()=>{
+    const after=()=>{
+      if(busy || (open && method && method!=="paper") || document.querySelector("dialog.measure-dialog[open]"))return;
+      setPrinted(true); setMethod("paper"); setOpen(true);
     };
-    window.addEventListener("afterprint", after);
-    return () => window.removeEventListener("afterprint", after);
-  }, []);
+    window.addEventListener("afterprint",after);
+    return ()=>window.removeEventListener("afterprint",after);
+  },[busy,open,method]);
 
-  const canRecord = !add.isPending && (method !== "qr" || !!qr.dataUrl);
-  const mine = (customer.data?.customer?.deliveries ?? []).filter((d) => d.reportId === reportId);
-
+  const canRecord=!busy && !!method && (method!=="qr" || !!qr.dataUrl);
+  const mine=(record?.deliveries??[]).filter(d=>d.reportId===reportId && d.reportKind===reportKind);
+  const finish=method && <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{
+    e.preventDefault();
+    if(canRecord)add.mutate(method);
+  }}>
+    <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-base text-[var(--dim)]">
+      メモ（任意・カルテ用）
+      <input aria-label="お渡しのメモ" value={note} maxLength={500} disabled={busy}
+        onChange={e=>setNote(e.target.value)}
+        onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}
+        placeholder="例　次回の来店日をお伝えした"
+        className="min-h-12 w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-white px-3 text-lg text-[var(--text)]"/>
+    </label>
+    <button type="submit" className={primary} disabled={!canRecord}>
+      {add.isPending?"記録しています…":doneLabels[method]}
+    </button>
+  </form>;
   return (
-    <section aria-label="お渡しの記録" data-testid="delivery-box" className={`no-print ${card} flex flex-col gap-2 p-3`}>
+    <section aria-label="レポートのお渡し" data-testid="delivery-box" className={`no-print ${card} flex min-w-0 flex-col gap-3 p-3`}>
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-bold text-[var(--heading)]">お渡しの記録</h2>
-        <span className="text-base text-[var(--dim)]" data-testid="delivery-status">
-          {mine.length === 0 ? "未記録" : `${mine.length}回お渡し済み`}
+        <button type="button" className={open?plain:primary} aria-expanded={open} disabled={busy}
+          onClick={()=>{add.reset();if(open)close();else setOpen(true);}}>
+          {open?"閉じる":"レポートのお渡し"}
+        </button>
+        {open && <h2 className="text-lg font-bold text-[var(--heading)]">レポートのお渡し</h2>}
+        {!open && <span className="text-base text-[var(--dim)]">メール・QRコード・印刷など</span>}
+        <span className="ml-auto text-base text-[var(--dim)]" data-testid="delivery-status">
+          {mine.length===0?"未記録":mine.length+"回お渡し済み"}
         </span>
-        {!open && (
-          <button type="button" className={`${primary} ml-auto`} onClick={() => setOpen(true)}>
-            お渡しを記録する
-          </button>
-        )}
       </div>
-
-      {!open && !qr.draft && <DeliveryQrPanel qr={qr} />}
-      {open && (
-        <form
-          className="flex flex-col gap-3 rounded-[var(--radius)] bg-[var(--paper)] p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (canRecord) add.mutate();
-          }}
-        >
-          {printed && (
-            <p className="text-base font-bold text-[var(--heading)]">印刷しました</p>
-          )}
-          <fieldset className="flex flex-wrap gap-2">
-            <legend className="mb-1 text-base text-[var(--dim)]">お渡しの方法</legend>
-            {(Object.keys(DELIVERY_METHODS) as DeliveryMethod[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={method === m}
-                onClick={() => setMethod(m)}
-                className={
-                  method === m
-                    ? "min-h-12 rounded-[var(--radius)] bg-[var(--heading)] px-4 text-lg font-bold text-white"
-                    : plain
-                }
-              >
-                {DELIVERY_METHODS[m]}
-              </button>
-            ))}
-          </fieldset>
-          {method === "qr" && (
-            <div className="flex flex-col gap-2">
-              <DeliveryQrPanel qr={qr} />
-              {qr.dataUrl && <p>お客様のスマートフォンでレポートが開いたら、下のボタンで記録してください。</p>}
-            </div>
-          )}
-          <label className="flex flex-col gap-1 text-base text-[var(--dim)]">
-            メモ（任意）
-            <input
-              aria-label="お渡しのメモ"
-              value={note}
-              maxLength={500}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="ご家族に渡した、次回の来店日をお伝えした、など"
-              className="w-full rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" className={primary} disabled={!canRecord}>
-              {add.isPending ? "記録しています…" : method === "qr" ? "QRでのお渡しを記録する" : "この内容で記録する"}
-            </button>
-            <button
-              type="button"
-              className={plain}
-              onClick={() => {
-                setOpen(false);
-                setPrinted(false);
-              }}
-            >
-              {printed ? "まだ渡していない" : "やめる"}
-            </button>
-          </div>
-        </form>
-      )}
-
+      <div hidden={!open} className="rounded-[var(--radius)] bg-[var(--paper)] p-3">
+        {open && <fieldset className="flex min-w-0 flex-wrap gap-2" disabled={busy}>
+          <legend className="mb-2 text-lg font-bold">お渡しの方法を選んでください</legend>
+          {options.map(([key,label])=><button key={key} type="button" aria-pressed={method===key}
+            onClick={()=>{if(method!==key){qr.resetVideo?.();setMethod(key);setPrinted(false);setNote("");add.reset();}}}
+            className={method===key?"min-h-12 rounded-[var(--radius)] bg-[var(--heading)] px-4 text-lg font-bold text-white":plain}>
+            {label}
+          </button>)}
+        </fieldset>}
+        <div hidden={!open || method!=="paper"} className="mt-3">
+          {setPrintHost ? <span ref={setPrintHost}/> :
+            <button type="button" className={primary} onClick={()=>printReport("large")}>印刷する</button>}
+          <p className="mt-2">印刷したレポートをお渡ししたら、カルテに記録してください。</p>
+          {printed && <button type="button" className={plain} disabled={busy} onClick={close}>まだ渡していない</button>}
+        </div>
+        {open && method && <div className="mt-3 flex min-w-0 flex-col gap-3">
+          {method==="qr" && <>
+            {qr.videoControl}
+            <DeliveryQrPanel qr={qr}/>
+            {qr.dataUrl && <p>お客様のスマートフォンで開いたら、カルテに記録してください。</p>}
+          </>}
+          {method==="email" ? (
+            customer.isError ? <p>カルテを読み込めません。もう一度開いてください。</p> :
+            !record || record.id!==customerId ? <p role="status">{customer.isPending?"カルテを確認しています…":"お客様のカルテを確認できません。"}</p> :
+            <ReportMail name={record.displayName} email={record.email} link={qr.shareUrl} hasVideo={!!qr.includesVideo}
+              busy={busy} issue={()=>qr.issue("email")} draft={qr.draft} error={qr.error}>{finish}</ReportMail>
+          ) : finish}
+        </div>}
+      </div>
       {(add.error || remove.error || customer.error) && (
-        <p role="alert" className="text-base font-bold" style={{ color: "#C1272D" }}>
+        <p role="alert" className="text-base font-bold text-[var(--alert)]">
           {describeFirebaseError(add.error ?? remove.error ?? customer.error)}
         </p>
       )}
-
-      {mine.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {mine.map((d) => (
-            <DeliveryLine key={d.id} d={d} busy={remove.isPending} onRemove={() => remove.mutate(d.id)} />
-          ))}
+      {mine.length>0 && <details>
+        <summary className="cursor-pointer text-base font-bold">お渡し履歴（{mine.length}件）</summary>
+        <ul className="mt-2 flex flex-col gap-2">
+          {mine.map(d=><DeliveryLine key={d.id} d={d} busy={remove.isPending} onRemove={()=>remove.mutate(d.id)}/>)}
         </ul>
-      )}
+      </details>}
     </section>
   );
 }
@@ -241,7 +221,7 @@ export function DeliveryHistory({
       <h2 className="text-xl font-bold text-[var(--heading)]">レポートのお渡し（{deliveries.length}件）</h2>
       {deliveries.length === 0 ? (
         <p className="text-base text-[var(--dim)]">
-          まだ記録がありません。レポートの画面の「お渡しを記録する」で残せます。
+          まだ記録がありません。レポートの画面の「レポートのお渡し」から記録できます。
         </p>
       ) : (
         <>

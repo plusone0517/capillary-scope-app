@@ -1001,7 +1001,10 @@ const CLAIM_TOKEN_KEY = (reportId: string) => `capillary-claim-token-v2:${JSON.s
 function cachedClaimToken(reportId: string | null): string | null {
   if (!reportId) return null;
   try {
-    return window.sessionStorage.getItem(CLAIM_TOKEN_KEY(reportId));
+    const key=CLAIM_TOKEN_KEY(reportId);
+    const expiresAt=window.sessionStorage.getItem(key+":expires");
+    if (expiresAt && !(Date.parse(expiresAt)>Date.now())) return null;
+    return window.sessionStorage.getItem(key);
   } catch {
     return null;
   }
@@ -2030,7 +2033,7 @@ export const api = {
     method: DeliveryMethod;
     note?: string;
   }): Promise<{ delivery: ReportDelivery }> {
-    if (!(args.method in DELIVERY_METHODS)) throw new Error("お渡しの方法を選んでください。");
+    if (args.method === "line" || !Object.hasOwn(DELIVERY_METHODS, args.method)) throw new Error("お渡しの方法を選んでください。");
     const note = (args.note ?? "").trim();
     if (note.length > 500) throw new Error("メモは500文字までです。");
     const access = getAccess();
@@ -2498,8 +2501,11 @@ export const api = {
     const issue = httpsCallable<typeof args, { claimId: string; token: string; expiresAt: string; includesVideo?:boolean }>(functions, "issueClaimToken");
     const res = await issue(args.includeVideoPath ? args : {reportId:args.reportId});
     try {
-      window.sessionStorage.setItem(CLAIM_TOKEN_KEY(args.reportId), res.data.token);
-      window.sessionStorage.setItem(CLAIM_TOKEN_KEY(args.reportId)+":clip",res.data.includesVideo===true?"1":"0");
+      const key=CLAIM_TOKEN_KEY(args.reportId);
+      window.sessionStorage.removeItem(key);
+      window.sessionStorage.setItem(key+":expires",res.data.expiresAt);
+      window.sessionStorage.setItem(key+":clip",res.data.includesVideo===true?"1":"0");
+      window.sessionStorage.setItem(key,res.data.token);
     } catch {
       // 保存できなくても、この画面の表示には戻り値のトークンを使う。
     }

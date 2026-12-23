@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
+import { reportAddress } from "./ReportMail";
 import { ReportScreen } from "./CapillaryApp";
 import { SharedReportPage } from "./SharedReportPage";
 import { api } from "./api";
@@ -21,8 +22,8 @@ async function openQr(id: string) {
     <ReportScreen key={id} id={id} go={vi.fn()} mode="simple" />
   </QueryClientProvider>);
   const box = within(await screen.findByTestId("delivery-box", {}, {timeout:3000}));
-  fireEvent.click(box.getByText("お渡しを記録する"));
-  fireEvent.click(box.getByRole("button",{name:"QRコードで受け取り"}));
+  fireEvent.click(box.getByText("レポートのお渡し"));
+  fireEvent.click(box.getByRole("button",{name:"QRコードで渡す"}));
   return {box,view};
 }
 
@@ -52,7 +53,7 @@ it("下書きの確定→実際のQR描画→手動で記録→スマホの受�
   expect(submit.disabled).toBe(false);
   fireEvent.click(submit);
   await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({method:"qr",reportId:"obs-2",customerId:"p-2"})));
-  await box.findByText("お渡しを記録する");
+  await box.findByText("レポートのお渡し");
   const url = new URL(String(encode.mock.calls[0]![0]));
   expect(url.pathname).toBe("/r/rep-obs-2");
   view.unmount();
@@ -79,8 +80,8 @@ it("発行失敗でも他のお渡し方法は選べる", async () => {
   fireEvent.click(box.getByText("QRコードを発行する"));
   await screen.findByRole("alert");
   expect((box.getByText("QRでのお渡しを記録する") as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(box.getByText("紙で手渡し"));
-  expect((box.getByText("この内容で記録する") as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(box.getByText("印刷して渡す"));
+  expect((box.getByText("手渡し済みとして記録する") as HTMLButtonElement).disabled).toBe(false);
 });
 
 it("肌・頭皮の履歴からも同じ場所で発行できる", async () => {
@@ -89,11 +90,58 @@ it("肌・頭皮の履歴からも同じ場所で発行できる", async () => {
   </QueryClientProvider>);
   fireEvent.click((await screen.findAllByTestId("site-exam-row"))[0]!);
   const box = within(await screen.findByTestId("delivery-box"));
-  fireEvent.click(box.getByText("お渡しを記録する"));
-  fireEvent.click(box.getByText("QRコードで受け取り"));
+  fireEvent.click(box.getByText("レポートのお渡し"));
+  fireEvent.click(box.getByText("QRコードで渡す"));
   fireEvent.click(box.getByText("QRコードを発行する"));
   await box.findByTestId("report-qr");
   expect(screen.getByTestId("site-report-qr")).toBeTruthy();
+});
+
+it("メールの宛先は一件だけ。区切り、ヘッダーの追加、改行は許可しない",()=>{
+  for(const input of ["a@example.org,b@example.org","a@example.org?bcc=b@example.org",
+      "test%0Abcc@example.org","a@example.org\r\nbcc:b@example.org","xx..yy@mail.jp","abc","a@-server.jp"]){
+    expect(reportAddress(input)).toBe("");
+  }
+  expect(reportAddress("staff+1@example.jp")).toBe("staff+1@example.jp");
+});
+
+it("カルテのアドレスか今回だけの宛先で作成し、作成だけでは記録しない",async()=>{
+  const issue=vi.spyOn(api,"issueReportQr");
+  const save=vi.spyOn(api,"addReportDelivery");
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ReportScreen id="obs-5" go={vi.fn()} mode="simple" /></QueryClientProvider>);
+  const box=within(await screen.findByTestId("delivery-box",{}, {timeout:3000}));
+  expect(box.queryByText("QRコードを発行する")).toBeNull();
+  fireEvent.click(box.getByRole("button",{name:"レポートのお渡し"}));
+  expect(box.queryByText(/LINE/)).toBeNull();
+  fireEvent.click(box.getByText("メールで送る"));
+  await box.findByText("hanako@example.com");
+  expect(issue).not.toHaveBeenCalled();
+  fireEvent.click(box.getByText("閲覧リンクを発行"));
+  const anchor=await box.findByRole("link",{name:"メールアプリを開く"});
+  const url=new URL(anchor.getAttribute("href")!);
+  expect(url.protocol).toBe("mailto:");
+  expect(url.pathname).toBe("hanako@example.com");
+  expect(url.searchParams.get("body")).toContain("/r/rep-5#t=preview-token-for-ui-check");
+  expect(url.searchParams.get("body")).not.toMatch(/山田|花子|hanako@example/);
+  expect(issue).toHaveBeenCalledTimes(1);
+  expect(box.queryByText("送信済みとして記録する")).toBeNull();
+  anchor.addEventListener("click",event=>event.preventDefault(),{once:true});
+  fireEvent.click(anchor);
+  expect(save).not.toHaveBeenCalled();
+  expect(box.getByText("送信済みとして記録する")).toBeTruthy();
+  fireEvent.click(box.getByText("直接入力"));
+  expect(box.queryByRole("link")).toBeNull();
+  const field=box.getByLabelText("送信先メールアドレス");
+  fireEvent.change(field,{target:{value:"another+1@example.org"}});
+  expect(box.queryByText("送信済みとして記録する")).toBeNull();
+  expect(box.getByRole("link").getAttribute("href")).toContain("another%2B1@example.org");
+  fireEvent.click(box.getByText("顧客カルテのアドレス"));
+  expect(box.getByRole("link").getAttribute("href")).toContain("hanako@example.com");
+  fireEvent.click(box.getByText("QRコードで渡す"));
+  await box.findByTestId("report-qr");
+  expect(issue).toHaveBeenCalledTimes(1);
+  expect(save).not.toHaveBeenCalled();
 });
 
 const img = (name: string): AnalyzedImageInput => ({dataBase64:name,previewUrl:"blob:"+name,mimeType:"image/jpeg"});
