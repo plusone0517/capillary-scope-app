@@ -3,13 +3,13 @@ import { createPortal } from "react-dom";
 import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel, formatDensity, formatSpeed, primaryImageOf } from "./compare";
 import { CountedImage } from "./CountedImage";
-import { comparison, fieldSentence, geometry, measurements, milestones } from "./fieldReview";
+import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
 import { MeasurementLevels } from "./MeasurementLevels";
-import { flowText } from "./flowSegments";
 import { capillaryPatternByCode, patternNumberByCode } from "./patterns";
 import { evidencePhoto, photosFor } from "./ScopeViewer";
 import { PatternDiagram } from "./PatternDiagram";
 import type { ReportGuide } from "./reportGuide";
+import { patientSummary } from "./patientSummary";
 import { LogoMark } from "./Logo";
 
 type Steps = ReturnType<typeof milestones>;
@@ -28,30 +28,31 @@ export function ThreeVisits({steps}: {steps:Steps}) {
   </section>;
 }
 
-export function Overview({obs,prev}:Pick<Props,"obs"|"prev">) {
-  const n=measurements(obs).size;
-  const hits=obs.patterns.filter(c=>evidencePhoto(obs,c)?.url);
-  const lead=obs.densityPerMm!=null ?
-    (n>1 ? n+"か所の平均で" : "")+"1mmあたり"+obs.densityPerMm+"本を確認しました" :
-    obs.images.length ? "今回の観察写真は"+obs.images.length+"枚です" : "今回の観察記録";
-  const common=prev && prev.finger===obs.finger ? obs.patterns.filter(c=>!!capillaryPatternByCode[c] && prev.patterns.includes(c)) : [];
-  const range=Array.from(measurements(obs).entries()).map(([key,m])=>({
-    photo:1+obs.images.findIndex(i=>i.id===key),value:m.densityPerMm
-  })).sort((a,b)=>a.value-b.value);
-  const spread=n>1 && range[0].value!==range[n-1].value ?
-    "画像"+range[0].photo+"では"+range[0].value+"本/mm、画像"+range[n-1].photo+"では"+range[n-1].value+"本/mmでした。" : "";
-  const summary = common.length ? "前回と今回の両方で、"+common.slice(0,2).map(name).join("、")+
-    (common.length>2?"など":"")+"に近い形が記録されています。" :
-    hits.length ? "28型のうち、"+hits.slice(0,2).map(name).join("、")+(hits.length>2?"など":"")+"の照合写真があります。" :
-    n>0 ? "写真の番号は、実際に数えた先端の位置を示します。" : "";
-  return <div className="sv-summary" data-testid="visit-overview">
-    <strong>{lead}</strong>
-    {(spread || summary) && <p className="r-body">{spread}{summary}</p>}
-    {prev && <p className="r-small">{comparison(prev,obs).assessment}</p>}
+export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
+  const result=patientSummary(obs,prev,guide);
+  return <div data-testid="visit-overview" className="patient-reading">
+    <h2 className="r-sec" style={{marginTop:0}}>今回の結果</h2>
+    <div data-testid="report-guide" data-level={guide.level}>
+      <div className="patient-lead r-keep" role={result.consult ? "alert" : undefined}>
+        <p className="r-guide">{result.headline}</p>
+        {result.facts.map(line=><p className="r-body" key={line}>{line}</p>)}
+      </div>
+      <h2 className="r-sec">結果の見方</h2>
+      {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
+      <h2 className="r-sec">{result.consult ? "受診に向けて" : "生活のヒント"}</h2>
+      {obs.adviceMemo?.trim() && <p data-testid="staff-advice" className="r-body whitespace-pre-wrap">{obs.adviceMemo}</p>}
+      <div className="patient-hints">
+        {result.hints.map(([label,body])=><div key={label} className="r-keep">
+          <strong>{label}</strong><p className="r-body">{body}</p>
+        </div>)}
+      </div>
+      {obs.nextNote?.trim() && <p className="r-body whitespace-pre-wrap mt-3"><b>次回の確認　</b>{obs.nextNote}</p>}
+    </div>
   </div>;
 }
 
 function Sheets({obs,prev,steps,qr,guide}:Props) {
+  const result=patientSummary(obs,prev,guide);
   const source=photosFor(obs);
   const primary=source.find(p=>p.id===primaryImageOf(obs)?.id) ?? source[0];
   const links=prev ? comparison(prev,obs).pairs : [];
@@ -74,15 +75,17 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
   return <>
     <section className="digest-page">
       {mast(1,"今回の観察結果")}
-      {guide.level==="consult" && <strong className="digest-important">{guide.headline}</strong>}
-      <Overview obs={obs} prev={prev}/>
+      <div className="sv-summary">
+        <strong className={result.consult?"digest-important":undefined}>{result.headline}</strong>
+        <p>{result.facts.join("")}</p>
+      </div>
+      <h2>結果の見方</h2>
+      <p>{result.assessment.join("")}</p>
       <div className="digest-main">{image(primary,"観察写真")}</div>
       <MeasurementLevels compact obs={obs}/>
-      {obs.flowSpeedMethod==="auto" && <p>{flowText(obs.segmentsPx,obs.calibrationUmPerPx)}</p>}
-      <h2>今回の目安</h2>
-      <p>{guide.headline}</p>
-      {obs.summaryNote?.trim() && obs.summaryNote.length<=180 ? <p>{obs.summaryNote}</p> :
-        <p>{obs.summaryNote ? "所見の全文は詳細版をご覧ください。" : "次のページに写真ごとの記録をまとめました。"}</p>}
+      <h2>{result.consult ? "受診に向けて" : "生活のヒント"}</h2>
+      {obs.adviceMemo?.trim() && <p>{obs.adviceMemo.length<=120 ? obs.adviceMemo : "担当者からのアドバイスは詳細版をご覧ください。"}</p>}
+      {result.hints.map(([title,body])=><p key={title}><b>{title}　</b>{body}</p>)}
     </section>
     <section className="digest-page">
       {mast(2, prev ? "前回と今回の比較" : "次回と比べるための記録")}
@@ -126,7 +129,8 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
       {selected.length>3 && <p>ほか{selected.length-3}種類を記録しています。全ての形は詳細版でご覧いただけます。</p>}
       <h2>次回に向けて</h2>
       <p>{guide.level==="consult" ? guide.headline : obs.nextNote || "同じ指と撮影位置で、形と本数を確認します。"}</p>
-      {obs.adviceMemo && <p>{obs.adviceMemo.length<=120 ? obs.adviceMemo : "アドバイスの全文は詳細版をご覧ください。"}</p>}
+      {obs.summaryNote?.trim() && <p>{obs.summaryNote.length<=130 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
+      <p><b>評価の見方　</b>測定レベルは写真や動画で確認できた範囲を示します。形と本数の評価の根拠は詳細版の最後にあります。</p>
       <div className="digest-foot">{qr && <img src={qr} alt="詳細版のQRコード"/>}
         <p>{qr && "QRコードから詳細版を開けます。"}この資料は観察の要約です。所見と撮影条件は詳細版で確認できます。</p>
       </div>

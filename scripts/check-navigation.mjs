@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { execFileSync } from "node:child_process";
-execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs","run","src/fieldReview.test.ts"], {stdio:"inherit"});
+execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs","run","src/fieldReview.test.ts","src/CustomerForm.test.tsx","src/flowVideo.test.ts","src/capillaryGrades.test.ts","src/reportGuide.test.ts"], {stdio:"inherit"});
 
 const server = await createServer({
   configFile: "vite.preview.config.ts", logLevel: "error",
@@ -183,6 +183,40 @@ try {
   await page.setViewportSize({width:820,height:1180});
   await open("顧客カルテ");
   await heading("顧客カルテ");
+  await button("お客様を登録する").click();
+  const form=page.getByLabel("お客様の登録",{exact:true});
+  const birthday=form.getByLabel("生年月日",{exact:true});
+  assert.equal(await birthday.getAttribute("inputmode"),"numeric");
+  await form.getByLabel("お名前",{exact:true}).fill("確認 花子");
+  const kana=form.getByLabel("ふりがな",{exact:true});
+  await kana.fill("カクニン ハナコ");
+  await birthday.fill("19840229");
+  assert.equal(await kana.inputValue(),"かくにん はなこ");
+  await form.getByText("1984年2月29日",{exact:true}).waitFor();
+  await page.setViewportSize({width:360,height:800});
+  assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"registration overflow");
+  await birthday.fill("19830229");
+  await form.getByRole("button",{name:"登録する",exact:true}).click();
+  await form.getByRole("alert").waitFor();
+  await birthday.fill("１９８４０２２９");
+  await form.getByRole("button",{name:"登録する",exact:true}).click();
+  const info=page.getByLabel("基本情報",{exact:true});
+  await info.getByText("かくにん はなこ",{exact:true}).waitFor();
+  await info.getByText(/1984\/02\/29/).waitFor();
+  await button("基本情報を編集").click();
+  assert.equal(await info.getByLabel("生年月日",{exact:true}).inputValue(),"19840229");
+  await info.getByLabel("生年月日",{exact:true}).fill("1984/3/1");
+  await info.getByRole("button",{name:"保存する",exact:true}).click();
+  await info.getByText(/1984\/03\/01/).waitFor();
+  await button("顧客カルテの一覧に戻る").click();
+  await page.setViewportSize({width:820,height:1180});
+  await page.getByLabel("お客様を探す").fill("カクニン ハナコ");
+  await button("検索").click();
+  await page.getByRole("button",{name:/確認.*花子.*のカルテを開く/}).first().click();
+  await info.getByText(/1984\/03\/01/).waitFor();
+  await info.getByText("かくにん はなこ",{exact:true}).waitFor();
+  await button("顧客カルテの一覧に戻る").click();
+  console.log("birthday and kana registration, search, edit, reopen passed");
   await page.getByLabel("お客様を探す").fill("山田");
   await button("検索").click();
   const customer = page.getByRole("button",{name:/山田.*のカルテを開く/}).first();
@@ -272,8 +306,11 @@ try {
     const matches = report.getByTestId("pattern-evidence");
     await report.getByTestId("measurement-levels").waitFor();
     assert.equal(await report.getByTestId("measurement-row").count(),4);
+    assert.equal((await report.locator("h2").first().innerText()).trim(),"今回の結果");
+    assert.ok(await report.getByTestId("grade-basis").evaluate(el=>!!(document.querySelector("#report-print [data-testid='measurement-levels']").compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
     for(const width of [360,820,1280]) {
       await page.setViewportSize({width,height:900});
+      assert.ok(await report.getByTestId("visit-overview").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"patient summary overflow "+width);
       assert.ok(await report.getByTestId("measurement-levels").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"levels overflow "+width);
     }
     await matches.nth(1).waitFor();
@@ -364,10 +401,15 @@ try {
       });
       await button("動画ファイルで差し替える").waitFor();
       await button("変更を保存する").click();
+      await page.evaluate(()=>sessionStorage.setItem("preview-flow-failure","both"));
       await button("血流速度を測る").click();
+      await page.getByText(/動画の通信が途中で止まりました/).waitFor();
+      assert.ok(!(await page.getByText(/始まり側をタップ/).isVisible()));
+      await page.evaluate(()=>sessionStorage.setItem("preview-flow-failure","storage"));
+      await button("動画をもう一度読み込む").click();
       const frame=page.locator("canvas[aria-label^='動画の1フレーム']");
       await page.getByText(/始まり側をタップ/).waitFor();
-      await page.getByText("動画を読み込んでいます…").waitFor({state:"hidden"});
+      await frame.waitFor({state:"visible"});
       const pos=async(x,y)=>frame.evaluate((el,[x,y])=>({x:Math.floor(el.clientWidth*x),y:Math.floor(el.clientHeight*y)}),[x,y]);
       const line=async(y)=>{
         await frame.click({position:await pos(.08,y)});
@@ -376,13 +418,15 @@ try {
         await page.locator(".ml-parts").waitFor({timeout:30000});
         console.log("flow check",await page.locator(".ml-report").last().innerText());
       };
+      await page.evaluate(()=>sessionStorage.removeItem("preview-flow-failure"));
+      console.log("flow retry and authenticated chunk simulation passed");
       await line(.17);
       await button("測定レベルだけを保存する").click();
       await button("レポートで確認する").click();
       await report.getByTestId("measurement-row").nth(2).filter({hasText:"レベル1"}).waitFor();
       await button("血流速度を測る").click();
       await page.getByText(/始まり側をタップ/).waitFor();
-      await page.getByText("動画を読み込んでいます…").waitFor({state:"hidden"});
+      await frame.waitFor({state:"visible"});
       await line(.50);
       const calibration=page.getByLabel("校正値（μm/px）");
       await calibration.fill("2");

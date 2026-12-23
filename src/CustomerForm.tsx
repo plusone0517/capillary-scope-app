@@ -1,7 +1,8 @@
 // 顧客の登録・編集フォーム（顧客一覧・顧客の画面・観察時の新規登録で共用）。
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   customerSexLabels,
+  birthDateFromText, hiraganaReading, isValidBirthDate,
   formatPhone,
   validateCustomerInput,
   type CustomerInput,
@@ -36,7 +37,14 @@ export function CustomerForm({
   const looksLikeNumber = /^[A-Za-z0-9\-－ー]+$/.test(q) && /\d/.test(q);
   const [displayName, setDisplayName] = useState(initial?.displayName ?? (looksLikeNumber ? "" : q));
   const [nameKana, setNameKana] = useState(initial?.nameKana ?? "");
-  const [birthDate, setBirthDate] = useState(initial?.birthDate ?? "");
+  const [birthText, setBirthText] = useState(initial?.birthDate?.replace(/-/g,"") ?? "");
+  const [touched, setTouched] = useState(false);
+  const birthHint = useId();
+  const kanaHint = useId();
+  const birthDate = birthDateFromText(birthText);
+  const validDate = !!birthDate && isValidBirthDate(birthDate);
+  const showDateError = !!birthDate && !validDate && (touched || birthDate.length >= 10);
+  const dateLabel = validDate ? birthDate.split("-").map(Number) : null;
   const [sex, setSex] = useState<CustomerSex | "">(initial?.sex ?? "");
   const [memberNumber, setMemberNumber] = useState(
     initial?.memberNumber ?? (looksLikeNumber ? q : ""),
@@ -51,9 +59,11 @@ export function CustomerForm({
   const [localError, setLocalError] = useState<string | null>(null);
 
   const submit = () => {
+    setTouched(true);
+    if (birthDate && !validDate) { setLocalError(null); return; }
     const input: CustomerInput = {
       displayName,
-      nameKana: nameKana || undefined,
+      nameKana: (initial?.nameKana === nameKana ? nameKana : hiraganaReading(nameKana)) || undefined,
       birthDate: birthDate || undefined,
       sex: sex || undefined,
       memberNumber: memberNumber || undefined,
@@ -79,11 +89,12 @@ export function CustomerForm({
         submit();
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <p className="text-base text-[var(--text)]">お名前と、生年月日か会員番号のどちらかを入力してください。</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className={labelClass}>
-          お名前（必須）
+          <strong>お名前（必須）</strong>
           <input
-            aria-label="お名前"
+            aria-label="お名前" autoComplete="off" aria-required="true"
             className={inputClass}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
@@ -91,17 +102,35 @@ export function CustomerForm({
           />
         </label>
         <label className={labelClass}>
-          ふりがな
+          <strong>お名前のふりがな（任意）</strong>
           <input
-            aria-label="ふりがな"
+            aria-label="ふりがな" aria-describedby={kanaHint} autoComplete="off"
+            onBlur={()=>{ if (initial?.nameKana !== nameKana) setNameKana(hiraganaReading(nameKana)); }}
             className={inputClass}
             value={nameKana}
             onChange={(e) => setNameKana(e.target.value)}
             placeholder="例：やまだ はなこ"
           />
+          <span id={kanaHint} className="text-sm text-[var(--dim)]">ひらがな・カタカナのどちらでも入力できます。</span>
         </label>
         <label className={labelClass}>
-          ルーツマイル会員番号
+          <strong>生年月日（西暦）</strong>
+          <input
+            aria-label="生年月日" aria-invalid={showDateError} aria-describedby={birthHint}
+            type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
+            className={inputClass} placeholder="例：19850403"
+            value={birthText}
+            onChange={e=>{ setBirthText(e.target.value); setTouched(false); setLocalError(null); }}
+            onBlur={()=>setTouched(true)}
+          />
+          <span id={birthHint} aria-live="polite" className={showDateError ? "font-bold text-[var(--alert)]" : "text-[var(--dim)]"}>
+            {dateLabel ? dateLabel[0]+"年"+dateLabel[1]+"月"+dateLabel[2]+"日" :
+              showDateError ? "日付を確認してください。西暦から8桁で、今日までの日付を入力します。" :
+              "数字8桁で入力します。1985年4月3日なら 19850403"}
+          </span>
+        </label>
+        <label className={labelClass}>
+          <strong>ルーツマイル会員番号</strong>
           <input
             aria-label="ルーツマイル会員番号"
             className={inputClass}
@@ -111,16 +140,6 @@ export function CustomerForm({
             autoCapitalize="characters"
             autoComplete="off"
             spellCheck={false}
-          />
-        </label>
-        <label className={labelClass}>
-          生年月日
-          <input
-            aria-label="生年月日"
-            type="date"
-            className={inputClass}
-            value={birthDate}
-            onChange={(e) => setBirthDate(e.target.value)}
           />
         </label>
         <label className={labelClass}>
@@ -204,10 +223,8 @@ export function CustomerForm({
           </label>
         </div>
       </fieldset>
-      <p className="text-base leading-relaxed text-[var(--dim)]">
-        同じお名前の方と区別するため、会員番号か生年月日のどちらかは必ず入力してください。
-      </p>
-      {shown && (
+      {showDateError && <p role="alert" className="font-bold text-[var(--alert)]">生年月日を確認してください。</p>}
+      {!showDateError && shown && (
         <p role="alert" className="rounded-[var(--radius)] bg-[var(--alert-bg)] p-3 text-base font-bold text-[var(--alert)]">
           {shown}
         </p>

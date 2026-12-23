@@ -2983,6 +2983,11 @@ export const api = {
    * （ダウンロードURL経由だと canvas の読み取り制限にかかる場合があるため、
    * 認証つきの SDK 取得で Blob 化してから扱う）。
    */
+  async fetchFlowPart(req:import("./flowVideo").FlowRequest):Promise<import("./flowVideo").FlowPart> {
+    const call=httpsCallable<typeof req,import("./flowVideo").FlowPart>(functions,"readFlowVideo",{timeout:25000});
+    return (await call(req)).data;
+  },
+
   async fetchStoredBlob(storagePath: string): Promise<Blob> {
     return getBlob(storageRef(storage, storagePath));
   },

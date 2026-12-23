@@ -24,7 +24,7 @@ import { shapeGuideByCode } from "./reportGuide";
 import { capillaryPatternByCode } from "./patterns";
 import { scoreLetter } from "./examItems";
 
-export const CAPILLARY_GRADE_VERSION = "cap-grade-2026-12-12a";
+export const CAPILLARY_GRADE_VERSION = "cap-grade-2026-12-23a";
 
 /** 健康な方にも多い形（B に入る形）。 */
 export const COMMON_HEALTHY_SHAPES = ["tortuous", "crossing"] as const;
@@ -37,8 +37,8 @@ export type CapillaryGrade = {
 };
 
 export const SHAPE_GRADE_TEXT: Record<string, string> = {
-  A: "正常な形だけ",
-  B: "健康な方にも多い形だけ",
+  A: "まっすぐに折り返す形がそろっています",
+  B: "曲がりや交差が見られます",
   C: "継続して見たい形が1種",
   D: "継続して見たい形が2種",
   E: "継続して見たい形が3種以上",
@@ -63,8 +63,13 @@ export function shapeGrade(patterns: string[], flagCount: number): CapillaryGrad
   const common = known.filter((code) => (COMMON_HEALTHY_SHAPES as readonly string[]).includes(code));
   const note =
     watch.length > 0 && common.length > 0
-      ? `（${common.map((c) => capillaryPatternByCode[c]?.name ?? c).join("・")}は健康な方にも多い形のため数えていません）`
+      ? `（${common.map((c) => capillaryPatternByCode[c]?.name ?? c).join("・")}はこの種類数に含めません）`
       : "";
+  if (score === 5) {
+    const curve=known.includes("tortuous"), crossed=known.includes("crossing");
+    return { score, detail:curve && crossed ? "ゆるやかに曲がる部分と、交差して見える部分があります" :
+      curve ? "血管がゆるやかに曲がっています" : "血管が交差して見える部分があります" };
+  }
   return { score, detail: SHAPE_GRADE_TEXT[scoreLetter(score)]! + note };
 }
 
@@ -95,7 +100,7 @@ export function capillaryGradeLines(patterns: string[], flagCount: number, densi
   const shape = shapeGrade(patterns, flagCount);
   if (shape.score !== null) {
     lines.push(
-      `形の整い ${scoreLetter(shape.score)}（${shape.detail}。区切り：A 正常な形だけ／B ヘアピン型・うねる形・1〜2回の交差といった、健康な方にも多い形だけ／C〜E それ以外の形の種類が1種・2種・3種以上／F 医療機関で確かめたい形がある）`,
+      `形の整い ${scoreLetter(shape.score)}（${shape.detail}。区切り：A まっすぐに折り返す形がそろっている／B ゆるやかな曲がりや交差が見える／C〜E それ以外の形の種類が1種・2種・3種以上／F 医療機関で確かめたい形がある）`,
     );
   }
   const count = densityGrade(density);

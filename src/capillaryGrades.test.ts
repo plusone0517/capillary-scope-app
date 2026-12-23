@@ -50,7 +50,7 @@ describe("capillaryGradeLines（AIに渡す評価と区切り）", () => {
   it("形と本数の文字と区切りを渡す", () => {
     const lines = capillaryGradeLines(["normal"], 0, 6.4);
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toMatch(/^形の整い A（正常な形だけ。/);
+    expect(lines[0]).toMatch(/^形の整い A（まっすぐに折り返す形がそろっています。/);
     expect(lines[1]).toMatch(/^本数 C（1mmあたり6.4本。区切り：A 8本以上／/);
     expect(findBannedPhrases(lines, "capillary")).toEqual([]);
     expect(lines.join("")).not.toMatch(/強皮症|糖尿病|診断/);
@@ -64,8 +64,10 @@ describe("capillaryGradeLines（AIに渡す評価と区切り）", () => {
 describe("健康な方にも多い形の添え書き", () => {
   it("C〜E のとき、数えていない形の名前を添える", () => {
     expect(shapeGrade(["tortuous", "sugar_excess", "liver_decline"], 0).detail).toBe(
-      "継続して見たい形が2種（蛇行は健康な方にも多い形のため数えていません）",
+      "継続して見たい形が2種（蛇行はこの種類数に含めません）",
     );
-    expect(shapeGrade(["tortuous", "crossing"], 0).detail).toBe("健康な方にも多い形だけ");
+    expect(shapeGrade(["tortuous", "crossing"], 0).detail).toBe("ゆるやかに曲がる部分と、交差して見える部分があります");
+    expect(shapeGrade(["tortuous"],0).detail).not.toContain("交差");
+    expect(shapeGrade(["crossing"],0).detail).not.toContain("曲が");
   });
 });

@@ -28,7 +28,7 @@ export function CapillaryGradeChart({
         <GradeRow id="density" label="本数" score={density.score} prevScore={prevDensity} detail={density.detail} />
       </div>
       <p className="r-src" style={{ marginTop: 6 }}>
-        A〜F の6段階です（A がいちばん上）。
+        A〜Fは、撮影した範囲の形と本数を分けた目安です。詳しい見方は最後にまとめています。
         {trialMode
           ? `本数の区切りは仮のもので、このスコープでの値が集まったら見直します（${CAPILLARY_GRADE_VERSION}）。`
           : ""}
