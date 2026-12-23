@@ -434,7 +434,9 @@ try {
       assert.equal(await page.locator("#scope-digest .rp-three article, #scope-digest .rp-three .rp-blank").count(),3);
       for(const root of ["#scope-digest","#report-print"]){
         assert.equal(await page.locator(root+" .rp-sheet").count(),2);
-        assert.equal(await page.locator(root+" .rp-entry svg").count(),28);
+        assert.equal(await page.locator(root+" .rp-entry svg.rp-drawing").count(),28);
+        assert.equal(await page.locator(root+" .rp-entry .rp-key-icon svg").count(),28);
+        assert.equal(await page.locator(root+" .rp-sheet .rp-legend .rp-key-icon").count(),6);
         assert.equal(await page.locator(root+" .rp-sheet .digest-head :is(img,svg)").count(),0);
         for(const body of await page.locator(root+" .rp-sheet").allTextContents()){
           assert.match(body,/参考資料　毛細血管の28型/);
@@ -463,7 +465,9 @@ try {
       assert.equal(await extended.locator(".rp-measurements .ml-row").count(),4);
       assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
       assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
-      assert.equal(await extended.locator(".rp-sheet .rp-entry svg").count(),28);
+      assert.equal(await extended.locator(".rp-sheet .rp-entry svg.rp-drawing").count(),28);
+      assert.equal(await extended.locator(".rp-entry .rp-key-icon svg").count(),28);
+      assert.equal(await extended.locator(".rp-legend .rp-key-icon").count(),6);
       assert.equal(await extended.locator(".rp-sheet .digest-head :is(svg,img)").count(),0);
       for(const body of await extended.locator(".rp-sheet").allTextContents())assert.doesNotMatch(body,/メディプロ|MEDIPRO|Ｎ血流スコープ/i);
       assert.ok(await extended.locator(".rp-entry").evaluateAll(rows=>rows.every(row=>row.scrollHeight<=row.clientHeight+1)),"seven-page appendix fits");

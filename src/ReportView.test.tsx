@@ -630,7 +630,7 @@ describe("お渡し用の評価と28型の付録",()=>{
   it("巻末に14種類ずつ並べ、記録済みの型だけに印を付ける",()=>{
     render(<ReportBody obs={obs({patterns:["normal","tortuous"]})}/>);
     const sheets=screen.getAllByTestId("pattern-sheet");
-    expect(sheets.map(s=>s.querySelectorAll(".rp-entry svg").length)).toEqual([14,14]);
+    expect(sheets.map(s=>s.querySelectorAll(".rp-entry svg.rp-drawing").length)).toEqual([14,14]);
     for(const sheet of sheets){
       expect(sheet.textContent).toContain("参考資料　毛細血管の28型");
       expect(sheet.textContent).toContain("独自の分類");
@@ -638,6 +638,17 @@ describe("お渡し用の評価と28型の付録",()=>{
       expect(sheet.querySelector(".digest-head svg, .digest-head img")).toBeNull();
       expect(sheet.querySelector(".rp-source")?.textContent).toContain("10.1186/s42358-018-0046-4");
     }
+    for(const sheet of sheets){
+      const legend=sheet.querySelector(".rp-legend");
+      expect(legend?.querySelectorAll(".rp-key-icon svg")).toHaveLength(3);
+      for(const label of ["医学的根拠","一般的見解","研究段階"])expect(legend?.textContent).toContain(label);
+      expect(sheet.querySelectorAll(".rp-entry .rp-key-icon svg")).toHaveLength(14);
+      expect(sheet.querySelectorAll(".rp-entry .rp-point")).toHaveLength(14);
+    }
+    expect(sheets[0].querySelector('[data-code="giant"] .rp-key-icon')?.getAttribute("data-kind")).toBe("medical");
+    expect(sheets[1].querySelector('[data-code="inflammation"] .rp-key-icon')?.getAttribute("data-kind")).toBe("general");
+    expect(sheets[0].querySelector('[data-code="sugar_excess"] .rp-key-icon')?.getAttribute("data-kind")).toBe("research");
+    expect(sheets[1].querySelector('[data-code="renal_decline"] .rp-key-icon')?.getAttribute("data-kind")).toBe("research");
     expect(sheets[0].textContent).toContain("レイノー現象");
     expect(sheets[0].querySelector('[data-code="giant"]')?.textContent).toContain("全身性強皮症");
     expect(sheets[1].querySelector('[data-code="renal_decline"]')?.textContent).toContain("高血圧");
