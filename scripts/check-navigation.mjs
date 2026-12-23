@@ -316,6 +316,7 @@ try {
     await page.emulateMedia({media:"print"});
     assert.equal(await report.isVisible(),false);
     assert.ok(await guideDialog.isVisible());
+    assert.ok(await guideDialog.locator(".measure-sheet li").last().isVisible());
     const guidePdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
     assert.equal((guidePdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length,1,"staff sheet only");
     await page.emulateMedia({media:"screen"});

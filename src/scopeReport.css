@@ -318,6 +318,8 @@
 .advice-picker summary{display:list-item;cursor:pointer}
 .advice-picker details{overflow-wrap:anywhere}
 @media print{
+ body[data-measure-guide="open"]>.measure-dialog[open],body[data-measure-guide="open"]>.measure-dialog[open] *,
+ body>.measure-sheet,body>.measure-sheet *,body>.ingredient-sheet,body>.ingredient-sheet * {visibility:visible}
  body[data-measure-guide="open"]>*:not(.measure-dialog){display:none!important}
  body[data-measure-guide="open"] {height:auto!important;overflow:visible!important;background:white}
  .measure-dialog[open]{display:block!important;position:static!important;inset:auto;max-height:none;max-width:none;height:auto;width:100%;margin:0;overflow:visible;box-shadow:none}
