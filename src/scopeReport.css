@@ -356,3 +356,37 @@
  .rp-three .advice-end .patient-hints>div{grid-template-columns:6.25em 1fr}
  .rp-three .digest-foot{margin-left:auto}
 }
+
+.rp-print-trigger{min-height:48px;padding:9px 18px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);font-size:18px;color:var(--text)}
+.rp-print-trigger.is-primary{min-height:56px;padding-inline:24px;background:var(--accent);border-color:var(--accent);font-weight:700;color:white}
+.rp-print-trigger:disabled{opacity:.55}
+.rp-print-dialog{position:fixed;margin:auto;max-height:92dvh;width:min(530px,94vw);max-width:none;border:0;border-radius:12px;padding:0;color:#143352;background:white;overflow:auto;overscroll-behavior:contain;box-shadow:0 8px 40px #081c3440}
+.rp-print-dialog::backdrop{background:rgb(6 27 51 / 56%)}
+.rp-print-dialog>div{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:clamp(14px,3vw,26px)}
+.rp-print-dialog h2{font-size:clamp(19px,5vw,23px);font-weight:700}
+.rp-print-dialog p,.rp-print-dialog span{font-size:16px;line-height:1.55;color:#3c5670}
+.rp-print-dialog [role=alert]{color:var(--alert,#a42624);font-weight:600}
+.rp-print-dialog button{background:#fff;border:1px solid #92aabe;border-radius:7px;text-align:left;padding:12px 15px;min-height:48px;color:#143352}
+.rp-print-dialog button b,.rp-print-dialog button span{display:block}
+.rp-print-dialog button b{color:#125999;font-size:19px}
+.rp-print-dialog button:last-child{justify-self:end;text-align:center;min-width:110px}
+.rp-print-dialog button:hover,.rp-print-dialog button:focus-visible,.rp-print-trigger:focus-visible{outline:2px solid #1765ac;outline-offset:1px}
+.rp-print-dialog button:hover,.rp-print-dialog button:focus-visible{background:#f1f7fd}
+@media print {
+  .rp-print-trigger,.rp-print-dialog {display:none!important}
+  .rp-food .ingredient-sheet{break-before:auto;margin:0;padding:4mm 0 0}
+  .rp-food .ingredient-sheet header>div{display:none}
+  .rp-food .ingredient-sheet header h2{border:0;padding:0;margin:0 0 2mm;font-size:20pt}
+  .rp-food .ingredient-sheet p{font-size:11.5pt;line-height:1.42;margin:.6mm 0}
+  .rp-food .ingredient-sheet footer{padding-bottom:0}
+  .rp-measurements .ml-report{margin:3mm 0}
+  .rp-measurements .ml-row{grid-template-columns:1fr 1.25fr 2.35fr;gap:2.5mm;padding:3.1mm 0}
+  .rp-measurements .ml-info{grid-column:auto}
+  .rp-measurements .ml-row strong,.rp-measurements .ml-info b{font-size:12.5pt}
+  .rp-measurements .ml-stage,.rp-measurements .ml-info span,.rp-measurements .ml-stage small{font-size:11pt;line-height:1.45}
+  .rp-measurements .advice-end{break-inside:avoid;margin-top:3mm}
+  .rp-measurements .patient-hints{margin-top:2mm}
+  .rp-measurements .patient-hints>div{grid-template-columns:6.5em 1fr;gap:2mm;margin:1.4mm 0}
+  .rp-measurements .patient-hints p,.rp-measurements .patient-hints strong{font-size:11.5pt;line-height:1.45;margin:0}
+  .rp-three .advice-bottom:empty{display:none}
+}

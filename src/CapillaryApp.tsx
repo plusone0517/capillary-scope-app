@@ -43,7 +43,6 @@ import {
 } from "./densityFields";
 import {
 ReportBody,
-printReport,
 formatDateTime,
 isDummySubject,
 useReportQr,
@@ -1047,6 +1046,7 @@ export function ReportScreen({
   mode: AppMode;
 }) {
   const queryClient = useQueryClient();
+  const [printHost, setPrintHost] = useState<HTMLSpanElement | null>(null);
   const authState = useAuth();
   // 観察の削除は Firestore ルールで管理者（admin）のみ許可されているため、
   // ボタンも管理者にだけ出す（一般スタッフでは必ず失敗する操作を出さない）。
@@ -1180,15 +1180,7 @@ export function ReportScreen({
             血流速度を測る
           </button>
         )}
-        {obs.status !== "finalized" && (
-          <button
-            type="button"
-            onClick={() => printReport("large")}
-            className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
-          >
-            印刷する
-          </button>
-        )}
+        {obs.status !== "finalized" && <span ref={setPrintHost} />}
         {/* 主要アクションは1つだけを右端に大きく置く。
             未確定なら「確定」、確定済みなら「印刷」が主要になる。 */}
         {obs.status !== "finalized" ? (
@@ -1205,13 +1197,7 @@ export function ReportScreen({
             <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-sm font-bold text-white">
               確定済み
             </span>
-            <button
-              type="button"
-              onClick={() => printReport("large")}
-              className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white"
-            >
-              印刷する
-            </button>
+            <span ref={setPrintHost} />
           </span>
         )}
       </div>
@@ -1242,6 +1228,7 @@ export function ReportScreen({
 
       <div className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] shadow-sm">
         <ReportBody
+          printHost={printHost}
           obs={obs}
           prev={prevObs}
           history={(history.data?.observations ?? [])
