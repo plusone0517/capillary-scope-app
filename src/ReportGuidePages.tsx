@@ -44,28 +44,26 @@ export function PatternAppendix({obs,digest=false}:{obs:Visit;digest?:boolean}) 
   const marked=new Set(obs.patterns);
   return <>{[0,14].map((offset,side)=><section key={offset} className={"rp-sheet"+(digest?" digest-page":"")}
     aria-label={"毛細血管の28型　"+(offset+1)+"〜"+(offset+14)} data-testid="pattern-sheet">
-    <div className="digest-head"><LogoMark size={32}/><b>毛細血管の28型</b>
+    <div className="digest-head"><LogoMark size={32}/><b>付録　毛細血管の28型</b>
       <span>メディプロ医薬　{digest ? (side+4)+" / 5" : "資料 "+(side+1)+" / 2"}</span></div>
-    <div className="rp-title"><b>形の見方　No.{offset+1}〜{offset+14}</b>
+    <div className="rp-title"><b>形の理由と症状　No.{offset+1}〜{offset+14}</b>
       <span>「今回」はこの観察で記録した形です。</span></div>
-    <div className="rp-preamble">{side===0 ?
-      "爪の根元で見える形をアプリ独自に分類しました。生まれつきの違いや血管の重なり、指の押し方で見え方は変わります。写真だけで原因は決められません。" :
-      "睡眠不足や強いストレスは、血管の反応や指先の血流に影響することがあります。特定の形だけから、高血圧や睡眠不足、ストレスの強さは判断できません。"}</div>
+    <div className="rp-preamble">28型はこのアプリ独自の分類です。「症状」はご本人に確認する例で、写真から症状を判断したものではありません。形と症状が一対一で対応するわけではありません。</div>
     <div className="rp-atlas">
       {capillaryPatterns.slice(offset,offset+14).map(({code})=>{
-        const [title,why,next]=shapeNotes[code];
+        const [title,why,symptoms]=shapeNotes[code];
         return <div key={code} className="rp-entry" data-code={code} data-seen={marked.has(code)}>
           <div><PatternDiagram code={code} title={title+"の参考図"}/>
             <b><span>No.{patternNumberByCode[code]}</span>　{title}</b>
             {marked.has(code)&&<em>今回</em>}
           </div>
-          <div>{why}</div>
-          <div className="rp-check">{next}</div>
+          <div><b>理由　</b>{why}</div>
+          <div className="rp-check" data-testid="shape-symptom"><b>症状　</b>{symptoms}</div>
         </div>;
       })}
     </div>
     <div className="rp-source">参考資料　{side===0 ?
-      "形の個人差　DOI 10.1186/s42358-018-0046-4　　指の圧迫・外傷　Best Pract Res Clin Rheumatol 2023, 101849" :
-      "高血圧と本数　PMID 32603698　　睡眠と血管の反応　PMID 19910332　　緊張と指先の血流　PMID 2960272"}</div>
+      "形の特徴　DOI 10.1186/s42358-018-0046-4　　指の変色　NHS Raynaud’s　　爪の周りの炎症　DermNet Paronychia" :
+      "血圧と本数　PMID 32603698　　指の変色　NHS Raynaud’s　　爪の周りの炎症　DermNet Paronychia"}</div>
   </section>)}</>;
 }

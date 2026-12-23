@@ -100,7 +100,7 @@ export function comparison(a: Visit, b: Visit) {
   const assessment = !same ? "撮影条件が異なるため、各回の記録を別々にご覧ください。" :
     !pairs.length ? "撮影位置は未確認です。写真ごとに見える範囲が異なる場合があります。" :
     "同じ場所と確認した写真が" + pairs.length + "組あります。" +
-    (all ? "" : verified.length ? "比較できる組だけに本数の差を表示します。" : "本数の差を出すには両方の計測条件を確認してください。");
+    (all ? "" : verified.length ? "比較できる組だけに本数の差を表示します。" : "計測条件がそろっていないため本数の差は表示していません。");
   return { pairs, assessment, all, missing,
     densityDelta: same && !missing.length && all,
     speedDelta: same && !missing.length && all && a.flowSpeedMethod==="auto" && b.flowSpeedMethod==="auto" &&
@@ -114,10 +114,8 @@ export function fieldSentence(a: Visit, b: Visit) {
   if (!values.length) return assessment;
   const changes = values.map(p => "今回の画像" + (p.j+1) + "は" +
     (p.diff === 0 ? "前回と同じ本数" : "前回と比べて" + formatSigned(p.diff!,1) + "本/mm"));
-  const target = [...values].sort((x,y)=>Math.abs(y.diff!) - Math.abs(x.diff!))[0];
   return assessment + changes.join("、") + "でした。" +
-    (missing.length ? "撮影条件に未確認の項目があり、数値は参考です。" : "") +
-    (target.diff ? "次回も画像" + (target.j+1) + "の位置で同じ範囲を確認します。" : "");
+    (missing.length ? "撮影条件に未確認の項目があり、数値は参考です。" : "");
 }
 
 export function milestones(history: TrendInput[], previous: Visit | null | undefined, current: Visit) {

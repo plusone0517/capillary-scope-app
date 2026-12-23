@@ -11,6 +11,7 @@ import { cleanMatches, matchedFrames, selectedMatches } from "./reportMatches";
 import { aggregateCandidates } from "./aiAnalysis";
 import { readTips } from "./tipReading";
 import { zoomLabel } from "./zoomLabel";
+import { adviceOptions, resultAdvice } from "./MatchedAdvice";
 import { ReportBody } from "./ReportView";
 
 afterEach(cleanup);
@@ -99,7 +100,7 @@ function obsBase(over: Partial<ObservationRecord> = {}): ObservationRecord {
   } as ObservationRecord;
 }
 
-const headings = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent?.trim());
+const headings = () => screen.getAllByRole("heading", { level: 2 }).filter(h=>!h.closest(".ingredient-sheet")).map((h) => h.textContent?.trim());
 
 describe("レポートの標準の並び", () => {
   it("項目がそろっているときは、決まった順に並ぶ", () => {
@@ -127,7 +128,6 @@ describe("レポートの標準の並び", () => {
       "前回との比較（ビフォアアフター）",
       "撮影の条件",
       "毛細血管について",
-      "生活のヒント",
     ]);
   });
 
@@ -143,7 +143,6 @@ describe("レポートの標準の並び", () => {
       "計測値と所見",
       "撮影の条件",
       "毛細血管について",
-      "生活のヒント",
     ]);
   });
 
@@ -272,7 +271,7 @@ describe("レポートの標準の並び", () => {
 
   it("形は「No.番号 正式名称」で出す", () => {
     render(<ReportBody obs={obs()} />);
-    const names = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    const names = screen.getAllByRole("heading", { level: 3 }).filter(h=>!h.closest(".ingredient-sheet")).map((h) => h.textContent);
     expect(names[0]).toMatch(/^No\.1 正常$/);
     expect(names[1]).toMatch(/^No\.\d+ 蛇行$/);
   });
@@ -316,17 +315,14 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(guide.getAttribute("role")).toBeNull();
     expect(guide.textContent).toContain("ゆるやかに曲がっている血管");
     expect(guide.textContent).toContain("3種類");
-    expect(guide.textContent).toContain("次回は同じ場所で本数も");
-    const advice=screen.getByTestId("report-advice");
-    expect(guide.textContent).not.toContain("湯船");
-    expect(advice.textContent).toContain("湯船につかる日を増やしてみましょう。");
-    expect(advice.textContent).toContain("次回は3か月後を目安にします。");
+    expect(guide.textContent).toContain("本数の比較はありません");
+    expect(screen.queryByTestId("report-advice")).toBeNull();
+    expect(document.body.textContent).not.toContain("湯船につかる");
+    expect(document.body.textContent).not.toContain("次回は3か月後");
     const shapes = screen.getByRole("heading", { level: 2, name: "見られた形" });
     const conditions = screen.getByRole("heading", { level: 2, name: "撮影の条件" });
     expect(guide.compareDocumentPosition(shapes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(guide.compareDocumentPosition(conditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(conditions.compareDocumentPosition(advice)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(advice.compareDocumentPosition(screen.getAllByTestId("pattern-sheet")[0])&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2, name: "次回について" })).toBeNull();
   });
 
@@ -340,12 +336,9 @@ describe("レポートの書き方（結論から読める）", () => {
 
   it("一般向けは見えた形と実行しやすい生活のヒントを示し、型名から臓器の状態を推測しない",()=>{
     render(<ReportBody obs={obs({patterns:["tortuous","liver_decline"],adviceMemo:null})}/>);
-    const hints=screen.getByTestId("report-advice");
-    expect(Array.from(hints.querySelectorAll(".patient-hints strong"),h=>h.textContent)).toEqual(["食事","ストレス","睡眠"]);
-    for(const text of ["減塩","緊張をほぐす","カフェイン"])expect(hints.textContent).toContain(text);
-    expect(document.body.textContent).not.toMatch(/150人|68人|詳細確認/);
-    expect(document.body.textContent).toContain("高血圧の方で本数が少ない");
-    expect(document.body.textContent).toContain("睡眠不足や強いストレス");
+    expect(screen.queryByTestId("report-advice")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/150人|68人|詳細確認|カフェインを控え/);
+    expect(screen.getAllByTestId("shape-symptom")).toHaveLength(28);
     expect(screen.queryByTestId("shape-view")).toBeNull();
     expect(document.body.textContent).not.toContain("肝臓に負担がかかっている");
   });
@@ -359,36 +352,50 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(screen.getByTestId("report-guide").textContent).toContain("交差して");
     expect(screen.getByTestId("report-guide").textContent).not.toContain("減りました");
   });
-  it("研究表示では形ごとの分類メモと資料も確認できる", () => {
-    render(<ReportBody obs={obs({ patterns: ["tortuous", "liver_decline", "congestion"] })} trialMode />);
-    const text = document.getElementById("report-print")!.textContent ?? "";
-    expect(text).toContain("ゆるやかにうねるループが見られます。");
-    expect(screen.getAllByTestId("shape-view").map((el) => el.textContent)).toEqual([
-      "この一覧での見方：血圧の負担が血管にかかっている傾向として見る形です。",
-      "この一覧での見方：肝臓に負担がかかっている傾向として見る形です。",
-      "この一覧での見方：血の戻りが悪く、めぐりが滞っている傾向として見る形です。",
-    ]);
-    // 研究で分かっていることは、文献で確かめた形にだけ出す（うっ血・血流停滞には無い）。
-    const known = screen.getAllByTestId("shape-known").map((el) => el.textContent);
-    expect(known).toHaveLength(2);
-    expect(known[0]).toContain("糖尿病のある方に多いと報告されています。健康な方でも4割ほどに見られ");
-    const tips = screen.getAllByTestId("shape-tip").map((el) => el.textContent);
-    expect(tips[1]).toContain("生活のヒント：お酒の量を減らして休肝日をつくり");
-    expect(tips[2]).toContain("水分もこまめにとりましょう");
-    expect(text).toContain("原因：");
-    expect(screen.getAllByTestId("shape-level").map((el) => el.textContent)).toEqual([
-      "継続して観察",
-      "継続して観察",
-      "継続して観察",
-    ]);
-    expect(screen.getAllByTestId("shape-detail")).toHaveLength(3);
+  it("研究表示でも臓器の状態の推測・無関係な生活指導を渡さない",()=>{
+    render(<ReportBody obs={obs({patterns:["tortuous","liver_decline","congestion"]})} trialMode/>);
+    expect(screen.getAllByTestId("shape-known")).toHaveLength(2);
+    expect(screen.getAllByTestId("shape-level")).toHaveLength(3);
+    expect(document.body.textContent).not.toMatch(/休肝日|未病の見方|肝臓に負担|湯船につかる/);
   });
 
-  it("研究用の表示のときだけ、もとの説明（原因など）も出す", () => {
-    render(<ReportBody obs={obs({ patterns: ["tortuous"] })} trialMode />);
-    const detail = screen.getByTestId("shape-detail");
-    expect(detail.textContent).toContain("原因：");
-    expect(detail.textContent).toContain("未病の見方：");
+  it("個別に確認した提案だけを表示し、所見が消えた場合や受診時は掲載しない",()=>{
+    const data=obs({flow:"slow",color:"pale"});
+    const options=adviceOptions({keys:["a"],counts:{},density:null,flow:"slow",color:"pale",patterns:[],flagged:false});
+    const memo=options.find(x=>x.title==="ストレス")!.text;
+    expect(resultAdvice(data,false)).toBeNull();
+    const {rerender}=render(<ReportBody obs={{...data,adviceMemo:memo}}/>);
+    const advice=screen.getByTestId("report-advice");
+    expect(advice.textContent).toContain("やや遅い");
+    expect(advice.textContent).toContain("緊張で指先が冷える");
+    expect(advice.textContent).not.toMatch(/カフェイン|減塩|オメガ3|麺類/);
+    expect(screen.getByTestId("grade-basis").compareDocumentPosition(advice)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rerender(<ReportBody obs={{...data,adviceMemo:memo,color:"bright_red"}}/>);
+    expect(screen.queryByTestId("report-advice")).toBeNull();
+    rerender(<ReportBody obs={{...data,adviceMemo:memo,flagLoss:true}}/>);
+    expect(screen.getByTestId("report-advice").textContent).toContain("受診に向けて");
+    expect(screen.getByTestId("report-advice").textContent).not.toContain("緊張で指先が冷える");
+  });
+  it("本数の手入力・単独の1枚・旧目盛り・確認なしでは減塩を提案しない",()=>{
+    const a={status:"counted" as const,measurement};
+    const d={keys:["a","b"],counts:{a,b:a},density:3,patterns:["normal"],flagged:false};
+    expect(adviceOptions(d).map(o=>o.title)).toEqual(["食事"]);
+    expect(adviceOptions({...d,keys:["a"]})).toHaveLength(0);
+    expect(adviceOptions({...d,density:8})).toHaveLength(0);
+    expect(adviceOptions({...d,counts:{a,b:{...a,measurement:{...measurement,calibrationSource:"saved"}}}})).toHaveLength(0);
+    const visit=obs({images:[{id:"a",url:"a",isPrimary:true},{id:"b",url:"b",isPrimary:false}],
+      densityFields:[{...a,imageKey:"a"},{...a,imageKey:"b"}],adviceMemo:null});
+    expect(resultAdvice(visit,false)).toBeNull();
+    expect(resultAdvice({...visit,adviceMemo:adviceOptions(d)[0].text},false)?.rows[1][0]).toBe("食事");
+  });
+  it("成分は28型の直前の参考資料。測り方と関係のない助言は掲載しない",()=>{
+    render(<ReportBody obs={obs({images:[],patterns:[],densityPerMm:null,densityFields:[]})}/>);
+    const sheet=screen.getByTestId("ingredient-sheet");
+    expect(sheet.querySelectorAll("article")).toHaveLength(5);
+    expect(sheet.nextElementSibling).toBe(screen.getAllByTestId("pattern-sheet")[0]);
+    for(const name of ["ゼアキサンチン","セイロンシナモン","オメガ3","カカオフラバノール","オーツ麦β-グルカン"])expect(sheet.textContent).toContain(name);
+    expect(document.body.textContent).not.toMatch(/測り方ガイド|２点を選|2点を選|ピントを合わせ|目盛りを合わせま|撮りましょう/);
+    expect(screen.queryByTestId("report-advice")).toBeNull();
   });
 
   it("自動で組み立てたまとめは出さず、スタッフが書いたまとめだけを出す", () => {

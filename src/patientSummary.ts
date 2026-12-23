@@ -15,20 +15,6 @@ function appearance(code:string) {
     default: return shapeGuideByCode[code].seen.replace(/ループ/g,"血管");
   }
 }
-// 通常のヒントは健康づくりの一般情報。写真の形から原因や習慣は決めない。
-// 厚労省「高血圧の食事」「腹式呼吸をくりかえす」「健康づくりのための睡眠ガイド2023」
-export function dailyAdvice(consult:boolean) {
-  if (consult) return [
-    ["相談の準備","今回の写真と以前の記録を一緒に持参すると、変化を医師に伝えやすくなります。"],
-    ["伝えたいこと","気になる症状は、いつから、どんな時に気づいたかをメモしておきましょう。"],
-  ];
-  return [
-    ["食事","血圧が気になる方は、麺類の汁を残すと、麺や具を減らさずに減塩できます。"],
-    ["ストレス","緊張をほぐすために、肩の力を抜き、口からゆっくり吐いて鼻から吸いましょう。"],
-    ["睡眠","寝つきが気になる方は、夕方からコーヒーを麦茶に替えてカフェインを控えましょう。"],
-  ];
-}
-
 export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const consult=guide.level==="consult";
   const codes=[...new Set(obs.patterns.filter(c=>Object.hasOwn(shapeGuideByCode,c)))];
@@ -59,7 +45,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
 
   const assessment:string[]=[];
   if(focus.length>1 && !consult)assessment.push(appearance(focus.find(c=>c!==first)!));
-  if(focus.length>2 && !consult)assessment.push("今回は計"+codes.length+"種類の形を記録しました。下の「見られた形」で写真と図を比べられます。");
+  if(focus.length>2 && !consult)assessment.push("今回は計"+codes.length+"種類の形を記録しました。写真と模式図でそれぞれの特徴を示します。");
   const previous=prev && prev.patientId===obs.patientId && prev.id!==obs.id ? prev : null;
   const criteria=previous && comparison(previous,obs);
   if(count && previous && previous.densityPerMm!=null && criteria?.densityDelta) {
@@ -75,12 +61,12 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
     }
     if(previous && previous.densityPerMm!=null)assessment.push("前回と同じ場所・条件で撮影したことを確認できないため、今回は本数の増減を比べていません。");
     else if(!consult)assessment.push((densityGrade(n).score??6)<=2 ?
-      "このアプリでは本数が少なめの区分です。写る範囲で数が変わるため、次回は同じ場所とその隣でも確かめましょう。" :
-      "次回は同じ指の同じ場所を撮り、見える本数が今回とどう違うかを比べます。");
+      "このアプリでは本数が少なめの区分です。本数は写った範囲で変わるため、これだけで血流の良し悪しは決まりません。" :
+      "今回の本数が、今後の変化を見るための基準になります。");
   } else if(!consult)assessment.push(pending ?
-    "写真の目盛りと血管の先端を一つずつ確かめると、幅1mmあたりの本数を記録できます。" :
-    first ? "今回は血管の形を記録しました。次回は同じ場所で本数も数えると、変化を追いやすくなります。" :
-    "次回は血管が折り返す部分と目盛りを一緒に写して、形と本数を確かめましょう。");
+    "血管の先端の候補は、本数の評価には含めていません。" :
+    first ? "今回は血管の形を記録しました。本数の比較はありません。" :
+    "今回の記録には、形・本数の評価に使える情報がありません。");
   const check=readCheck(obs.flowCheck);
   const cv=obs.flowSpeedMethod==="auto" && check?.issue==="ok" && (obs.flowSpeedPxPerSec??0)>0 ? variation(check.parts) : null;
   if(cv!=null)assessment.push("動画を前・中・後に分けると、3区間の速度のばらつきは"+cv+"％でした。");

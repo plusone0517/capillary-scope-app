@@ -1,3 +1,4 @@
+import { AdvicePicker } from "./MatchedAdvice";
 // 所見入力フォーム（撮影の型どおりの項目）。
 // 新規作成と編集で共用する。値の保持は親コンポーネント側。
 
@@ -393,7 +394,6 @@ export function FindingsForm({
       }
       set({
         summary: res.summary || value.summary,
-        adviceMemo: res.advice || value.adviceMemo,
       });
       setDraftStatus("done");
     } catch (e) {
@@ -490,6 +490,7 @@ export function FindingsForm({
             onChange={(customer) =>
               set({
                 customer,
+                ...(customer?.id!==value.customer?.id ? {adviceMemo:""}:{}),
                 subjectName: customer?.displayName ?? "",
                 subjectId: customer?.localCode ?? "",
               })
@@ -906,7 +907,7 @@ export function FindingsForm({
               </button>
             </div>
             <p className="text-sm leading-relaxed text-[var(--dim)]">
-              所見から「所見のまとめ」と「アドバイス」の下書きを作ります。確かめて手直ししてから保存してください（氏名・IDは送りません）。
+              所見から「所見のまとめ」を下書きします。生活のヒントは下で選びます。確かめて手直ししてから保存してください（氏名・IDは送りません）。
             </p>
             {draftStatus === "not-configured" && (
               <p className="text-base text-[var(--text)]">
@@ -939,17 +940,12 @@ export function FindingsForm({
             placeholder="ここに書くと、この文がレポートの「所見のまとめ」に表示されます。空のままなら、この項目はレポートに出ません。"
           />
         </label>
-        <label className={labelClass}>
-          アドバイスメモ
-          <textarea
-            aria-label="アドバイスメモ"
-            className={`${inputClass} min-h-28 py-3`}
-            rows={4}
-            value={value.adviceMemo}
-            onChange={(e) => set({ adviceMemo: e.target.value })}
-          />
-        </label>
-        <WordingCheck texts={[value.summary, value.adviceMemo]} kind="capillary" />
+        <AdvicePicker evidence={{
+          keys:measureImages.map(i=>i.key),counts:value.densityFields,
+          density:value.densityPerMm.trim() ? Number(value.densityPerMm) : null,
+          patterns:value.patterns,flagged:hasAnyFlag||value.referralGiven,flow:value.flow,color:value.color
+        }} value={value.adviceMemo} onChange={text=>set({adviceMemo:text})}/>
+        <WordingCheck texts={[value.summary]} kind="capillary" />
       </section>
 
       {trialMode && (

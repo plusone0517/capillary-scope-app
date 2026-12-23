@@ -1,3 +1,4 @@
+import { MeasurementGuide } from "./MeasurementGuide";
 // 毛細血管 分析アプリ：院内スタッフ向けの観察・レポートツール。
 // 主な入口は「検査履歴」「顧客カルテ」「検査をはじめる」。
 // 対応環境は Windows PC（Chrome/Edge）と iPad（Safari）。
@@ -942,6 +943,7 @@ function NewScreen({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">検査をはじめる</h1>
         <CaptureToolbar cap={cap} />
+        <MeasurementGuide/>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -1168,6 +1170,7 @@ export function ReportScreen({
             前回と比べる（ビフォアアフター）
           </button>
         )}
+        <MeasurementGuide/>
         {obs.video && (
           <button
             type="button"
@@ -1490,8 +1493,9 @@ function EditScreen({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">レポートを編集</h1>
+        <MeasurementGuide/>
         <button
           type="button"
           onClick={() => go({ kind: "report", id })}
@@ -1753,6 +1757,7 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
     );
 
   return (
+    <><MeasurementGuide/>
     <FlowMeasure
       key={obs.video.storagePath}
       savedCheck={obs.flowCheck}
@@ -1770,7 +1775,7 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
           : null
       }
       onClose={() => go({ kind: "report", id })}
-    />
+    /></>
   );
 }
 

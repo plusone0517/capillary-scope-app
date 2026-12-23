@@ -1,4 +1,5 @@
-// 結果・読み方・生活のヒントを先に、観察写真と模式図、計測の詳細、評価の根拠と撮影条件を後に載せる。
+import { IngredientSheet } from "./IngredientSheet";
+// 観察結果、計測・比較、評価の根拠の順で掲載。生活提案は今回に該当するときだけ表示する。
 // 数値の変化は事実の表示に留め、良し悪しの判定文は出さない。
 // 印刷時は #report-print だけがA4レイアウトで出る（theme.css の @media print）。
 
@@ -67,7 +68,7 @@ export type ObservationDetail = ObservationRecord | null;
 type Observation = ObservationRecord;
 
 const DISCLAIMER =
-  "このレポートは観察の記録と生活アドバイスです。診断は症状と検査を合わせて医療機関で行います。";
+  "このレポートは指先の毛細血管の観察記録です。診断は症状と検査を合わせて医療機関で行います。";
 
 /** 種データのダミーレポートかどうか（対象者名に「（ダミー）」を含む）。 */
 /**
@@ -402,7 +403,7 @@ export function ReportBody({
               const pattern = capillaryPatternByCode[code];
               if (!pattern) return null;
               const shape = shapeGuideByCode[code];
-              const title = trialMode || !shapeNotes[code] || ["normal","tortuous","crossing"].includes(code) ? pattern.name : shapeNotes[code][0];
+              const title = !shapeNotes[code] || ["normal","tortuous","crossing"].includes(code) ? pattern.name : shapeNotes[code][0];
               const matched = obs.patternMatches?.some(m => m.code === code &&
                 (obs.images.some(img => img.id === m.imageKey) || obs.patternFrames?.some(img => img.id === m.imageKey)));
               return (
@@ -437,32 +438,14 @@ export function ReportBody({
                           <p className="r-body">{shape.seen}</p>
                           {shapeNotes[code] && <>
                             <p className="r-small"><b>なぜこう見える？　</b>{shapeNotes[code][1]}</p>
-                            {shape.level!=="consult" && <p className="r-small"><b>確かめる点　</b>{shapeNotes[code][2]}</p>}
+                            <p className="r-small rp-check"><b>症状について　</b>{shapeNotes[code][2]}</p>
                           </>}
-                          {shape.level === "consult" ? (
-                            <p className="r-small font-bold" data-testid="shape-tip">{shape.view}{shape.tip}</p>
-                          ) : trialMode && (
-                            <>
-                              <p className="r-small" data-testid="shape-view"><b>この一覧での見方：</b>{shape.view}</p>
-                              <p className="r-small" data-testid="shape-tip"><b>生活のヒント：</b>{shape.tip}</p>
-                            </>
-                          )}
-                          {trialMode && shape.known && (
-                            <p className="r-small" data-testid="shape-known"><b>研究で分かっていること：</b>{shape.known}</p>
-                          )}
+                          {shape.level === "consult" && <p className="r-small font-bold" data-testid="shape-tip">
+                            この形は医療機関での確認をおすすめします。
+                          </p>}
+                          {trialMode && shape.known && <p className="r-small" data-testid="shape-known"><b>研究報告　</b>{shape.known}</p>}
                         </>
-                      ) : (
-                        <p className="r-body">{pattern.feature}</p>
-                      )}
-                      {/* 研究用の表示のときだけ、もとの説明（特徴・原因・症状・未病の見方）も出す。 */}
-                      {trialMode && (
-                        <div data-testid="shape-detail" className="mt-1 border-t border-[var(--border)] pt-1">
-                          <p className="r-small">{pattern.feature}</p>
-                          <p className="r-why">原因：{pattern.why}</p>
-                          <p className="r-small">重なりやすい症状：{pattern.symptoms}</p>
-                          <p className="r-small">未病の見方：{pattern.mibyo}</p>
-                        </div>
-                      )}
+                      ) : <p className="r-body">{pattern.feature}</p>}
                     </div>
                   </div>
                 </article>
@@ -682,6 +665,7 @@ export function ReportBody({
 
         <p className="r-src mt-6 border-t border-[var(--border)] pt-3">{DISCLAIMER}</p>
       </div>
+      <IngredientSheet/>
       <PatternAppendix obs={obs}/>
     </div>
   );
