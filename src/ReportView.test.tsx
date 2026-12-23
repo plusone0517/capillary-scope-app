@@ -642,13 +642,36 @@ describe("お渡し用の評価と28型の付録",()=>{
       const legend=sheet.querySelector(".rp-legend");
       expect(legend?.querySelectorAll(".rp-key-icon svg")).toHaveLength(3);
       for(const label of ["医学的根拠","一般的見解","研究段階"])expect(legend?.textContent).toContain(label);
-      expect(sheet.querySelectorAll(".rp-entry .rp-key-icon svg")).toHaveLength(14);
-      expect(sheet.querySelectorAll(".rp-entry .rp-point")).toHaveLength(14);
+      for(const entry of sheet.querySelectorAll(".rp-entry")){
+        const rows=Array.from(entry.querySelectorAll(".rp-point"));
+        expect([2,3]).toContain(rows.length);
+        const kinds=rows.map(row=>row.querySelector(".rp-key-icon")?.getAttribute("data-kind"));
+        expect(new Set(kinds).size).toBe(rows.length);
+        expect(entry.querySelectorAll(".rp-key-icon svg")).toHaveLength(rows.length);
+        for(const row of rows){
+          const link=row.querySelector("a");
+          if(row.querySelector('[data-kind="research"]'))expect(link).not.toBeNull();
+          if(link){
+            expect(link.getAttribute("href")).toMatch(/^https:\/\//);
+            expect(link.getAttribute("rel")).toContain("noreferrer");
+          }
+        }
+      }
     }
-    expect(sheets[0].querySelector('[data-code="giant"] .rp-key-icon')?.getAttribute("data-kind")).toBe("medical");
-    expect(sheets[1].querySelector('[data-code="inflammation"] .rp-key-icon')?.getAttribute("data-kind")).toBe("general");
-    expect(sheets[0].querySelector('[data-code="sugar_excess"] .rp-key-icon')?.getAttribute("data-kind")).toBe("research");
-    expect(sheets[1].querySelector('[data-code="renal_decline"] .rp-key-icon')?.getAttribute("data-kind")).toBe("research");
+    function content(code:string,kind:string){
+      return document.querySelector('.rp-entry[data-code="'+code+'"] [data-kind="'+kind+'"]')?.parentElement?.textContent;
+    }
+    expect(content("giant","medical")).toContain("全身性強皮症");
+    expect(content("inflammation","general")).toContain("痛み");
+    expect(content("sugar_excess","research")).toContain("寝つき");
+    expect(content("sugar_excess","research")).not.toContain("糖尿病");
+    expect(content("renal_decline","medical")).toContain("血流");
+    expect(content("renal_decline","research")).toContain("高血圧");
+    expect(content("renal_decline","general")).toContain("家庭血圧");
+    expect(content("vessel_hardening","research")).toContain("HbA1c");
+    expect(content("dilated_loop","research")).toContain("喫煙");
+    expect(content("deformity","research")).toContain("腹部肥満");
+    expect(content("crossing","research")).toBeUndefined();
     expect(sheets[0].textContent).toContain("レイノー現象");
     expect(sheets[0].querySelector('[data-code="giant"]')?.textContent).toContain("全身性強皮症");
     expect(sheets[1].querySelector('[data-code="renal_decline"]')?.textContent).toContain("高血圧");
