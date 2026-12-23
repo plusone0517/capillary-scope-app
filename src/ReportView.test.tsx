@@ -1081,6 +1081,8 @@ describe("お渡し前の読み直し",()=>{
     expect(top.querySelectorAll(".tp-grade")).toHaveLength(1);
     expect(top.textContent).toContain("長く伸びた形");
     expect(top.textContent).toContain("健診の結果");
+    expect(top.textContent).toContain("2型糖尿病の方では");
+    expect(top.querySelector(".tp-grade")?.textContent).toContain("1種類（No.28）");
     expect(top.textContent).not.toMatch(/血圧|本数は|1mmに/);
     expect(top.querySelector(".sv-ring")).toBeNull();
   });

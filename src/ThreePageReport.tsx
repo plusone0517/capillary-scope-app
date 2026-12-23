@@ -84,7 +84,8 @@ function Picture({photo,title}:{photo?:Photo;title:string}){
 
 function ShapeKey({obs,code}:{obs:Visit;code:string}){
   const photo=evidencePhoto(obs,code);
-  const point=photo?.point;
+  const loc=photo?.point;
+  const point=loc && [loc.x,loc.y].every(n=>Number.isFinite(n) && n>=0 && n<=100) ? loc : null;
   return <figure className="tp-key">
     <figcaption><b>{shapeName(code)}</b></figcaption>
     <div>
@@ -136,7 +137,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     count?.direction==="down" && gap?.includes("広い") ?
     "血管どうしの間隔も広がり、同じ範囲に写った本数も減っています。":"";
   const conclusion=!prev ? firstVisit?"今回が初回です。次回はこの記録と比べます。":"今回の記録を次回の比較に使いましょう。":
-    !hasValue?"右側が今回の記録です。判定がある項目だけを表に載せています。":
+    !hasValue?"今回は撮影記録です。今回の欄に判定や数値はありません。":
     !comparable?"撮影した場所や条件を確認できないため、２回の記録を並べました。":
     changeText?changeText+"。":same.length?same.map(r=>r.label).join("・")+"は前回と同じです。":
     "２回の記録を並べました。両方に値がある項目から比べましょう。";
@@ -206,6 +207,11 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         </div>)}
         <p className="tp-muted">No.は28種類の図の番号です。数字の大きさは重症度を表しません。</p>
       </div>}
+      {available.length===4 && !consult && count && rows.find(r=>r.id==="spacing")?.result && <div className="tp-focus">
+        <b>本数と間隔を一緒に見ると</b>
+        <p>{together || "同じ本数でも、血管が片側に集まると、反対側に広いすき間ができます。"}</p>
+        <p>{count.outlook}</p>
+      </div>}
       {hasValue && available.length<=3 && <div className="tp-focus"><b>これから見ていくこと</b><p>{focus}</p></div>}
       {rows.some(r=>(r.id==="width"||r.id==="spacing")&&r.result)&&<p className="tp-ref">
         健康な方の調査で中央にあたる値は、{rows.filter(r=>(r.id==="width" || r.id==="spacing")&&r.result)
@@ -235,7 +241,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       <div className="tp-focus">
         <b>{consult?"優先してほしいこと":prev?"次に確かめたいこと":"次回の見どころ"}</b>
         <p>{focus}</p>
-        {!consult && available.some(r=>r.id==="spacing") && count && <p>{together || "すき間が広がった所では、同じ範囲の本数も減ったかを見ましょう。"}</p>}
+        {!consult && available.some(r=>r.id==="spacing") && count && <p>{available.length!==4 && together || "すき間が広がった所では、同じ範囲の本数も減ったかを見ましょう。"}</p>}
         {!consult && shapes.length>0 && count && <p>形は「{shapeName(shapes[0]!.code)}」が同じ場所にあるかを見ましょう。</p>}
       </div>
     </section>
