@@ -268,11 +268,11 @@ describe("レポートの標準の並び", () => {
     expect(screen.queryByText(/数えた本数/)).toBeNull();
   });
 
-  it("形は「No.番号 正式名称」で出す", () => {
+  it("形は平易な説明に正式名称と番号を添える", () => {
     render(<ReportBody obs={obs()} />);
     const names = screen.getAllByRole("heading", { level: 3 }).filter(h=>!h.closest(".ingredient-sheet")).map((h) => h.textContent);
-    expect(names[0]).toMatch(/^No\.1 正常$/);
-    expect(names[1]).toMatch(/^No\.\d+ 蛇行$/);
+    expect(names[0]).toMatch(/^No\.1 まっすぐな折り返し（正常）$/);
+    expect(names[1]).toMatch(/^No\.\d+ ゆるやかな曲がり（蛇行）$/);
   });
 
   it("臨床フラグがあるときは、受診案内が先頭の「今回の結果」に出る", () => {
@@ -314,7 +314,7 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(guide.getAttribute("role")).toBeNull();
     expect(guide.textContent).toContain("ゆるやかに曲がっている血管");
     expect(guide.textContent).toContain("3種類");
-    expect(guide.textContent).toContain("本数と血流の速さを測れていません");
+    expect(guide.textContent).toContain("本数と血流の速さの記録がありません");
     expect(screen.queryByTestId("report-advice")).toBeNull();
     expect(document.body.textContent).not.toContain("湯船につかる");
     expect(document.body.textContent).not.toContain("次回は3か月後");
@@ -565,7 +565,7 @@ describe("実画像と28型の照合", () => {
     expect(document.body.textContent).not.toContain("先端候補 5本");
     expect(document.body.textContent).not.toContain("9 本/mm");
     const lead=screen.getByTestId("report-guide").textContent;
-    expect(lead).toContain("血管の形と本数はまだ分かりません");
+    expect(lead).toContain("血管の形と本数を確認できませんでした");
     expect(lead).toContain("同じ指をもう一度撮影");
     expect(screen.queryByTestId("reading-key")).toBeNull();
     expect(screen.queryByTestId("study-mean")).toBeNull();

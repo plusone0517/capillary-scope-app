@@ -40,7 +40,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const headline=consult ? "医療機関への受診をおすすめします" :
     pair ? "長く見える血管と、ゆるやかに曲がった血管がありました。" :
     first ? appearance(first) : numeric || flow ||
-    (obs.images.length ? "今回は写真を撮りましたが、血管の形と本数はまだ分かりません。" : "今回の記録だけでは、血管の状態は分かりません。");
+    (obs.images.length ? "今回は血管の形と本数を確認できませんでした。" : "今回の記録だけでは、血管の状態は分かりません。");
   const facts:string[]=[];
   const assessment:string[]=[];
   if(consult){
@@ -56,7 +56,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
     if(focus.length>2)facts.push("今回記録した"+codes.length+"種類の形は、下の図と写真で確認できます。");
   }
   if(!consult && !limited){
-    if(focus.includes("elongated"))assessment.push("血管は、根元まで写ると長く見えます。");
+    if(focus.includes("elongated"))assessment.push("血管は根元まで写ると長く見えます。");
     if(focus.includes("tortuous"))assessment.push("ゆるやかな曲がりは健康な人にも見られます。");
     else if(focus.includes("crossing"))assessment.push("血管が交差して見えることは、健康な人にもあります。");
     if(first && !assessment.length)
@@ -64,10 +64,12 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   }
   if(numeric && headline!==numeric)facts.push(numeric);
   if(flow && headline!==flow)facts.push(flow);
-  if(!consult && limited && pending)facts.push("写真の中に血管の先に見える部分はありますが、何本あるかは確かめられていません。");
+  if(!consult && limited)facts.push(pending
+    ? "写真には血管の先に見える部分があります。どれを1本と数えるかは未確認です。血流の速さも記録されていません。"
+    : "血流の速さも記録されていません。");
   if(!consult && !count && !flow){
     if(limited)assessment.push("血管が少ないかどうか、血液の流れが遅いかどうかは、今回の記録からは分かりません。");
-    else assessment.push("今回は本数と血流の速さを測れていません。形だけでは、血液の流れが悪いとはいえません。");
+    else assessment.push("この形だけで血流が悪いとはいえません。今回は本数と血流の速さの記録がありません。");
   }else if(!consult && !count)assessment.push("本数は今回の記録からは分かりません。");
   else if(!consult && !flow)assessment.push("写真で分かるのは写った範囲の本数です。血液の流れる速さは、動画で測ります。");
   const previous=prev && prev.patientId===obs.patientId && prev.id!==obs.id ? prev : null;
@@ -90,8 +92,9 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   }
   if(!assessment.length)assessment.push("写真だけでは原因は分かりません。医師に写真を見せて、今後の対応を相談してください。");
   const action=consult ? "指先の色の変化や痛みがあれば、いつから、どんな時に起きるかを医師に伝えてください。" :
-    limited ? "撮影したスタッフと写真を見直しましょう。血管の形や本数が分かりにくいときは、同じ指をもう一度撮影してもらいましょう。" :
-    !count ? "まずスタッフに、今回の写真で血管を何本数えられるか確認してもらいましょう。"+(!flow && obs.video ? "血流の速さは、撮影した動画で測れるか確認してもらいましょう。" : "") :
+    limited ? "まず、撮影したスタッフと写真を見直してください。形や本数が分かりにくければ、同じ指をもう一度撮影してもらいましょう。" :
+    !count && first ? "次回は同じ指の同じ場所を撮り、今回と同じ形が写るか見比べましょう。"+
+      (!flow ? "血流の速さを知りたいときは、スタッフに動画での測定を依頼してください。" : "写真で本数も数えてもらうと、次回から比較できます。") :
     !first ? "スタッフと写真を見ながら、どんな形の血管が写っているか確認しましょう。" :
     focus.includes("elongated") ? "次回は同じ指の同じ場所を撮り、長く見えた血管が同じように写るか見比べましょう。" :
     "次回は同じ指の同じ場所を撮り、血管の形や本数を今回の写真と見比べましょう。";

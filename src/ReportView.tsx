@@ -402,7 +402,7 @@ export function ReportBody({
               const pattern = capillaryPatternByCode[code];
               if (!pattern) return null;
               const shape = shapeGuideByCode[code];
-              const title = !shapeNotes[code] || ["normal","tortuous","crossing"].includes(code) ? pattern.name : shapeNotes[code][0];
+              const title = !shapeNotes[code] ? pattern.name : ["normal","tortuous","crossing"].includes(code) ? shapeNotes[code][0]+"（"+pattern.name+"）" : shapeNotes[code][0];
               const matched = obs.patternMatches?.some(m => m.code === code &&
                 (obs.images.some(img => img.id === m.imageKey) || obs.patternFrames?.some(img => img.id === m.imageKey)));
               return (
@@ -420,7 +420,7 @@ export function ReportBody({
                         className="r-level"
                         style={{ color: shape.level === "consult" ? "var(--alert)" : "var(--heading)" }}
                       >
-                        {FOLLOW_LEVEL_LABELS[shape.level]}
+                        {trialMode || shape.level==="consult" ? FOLLOW_LEVEL_LABELS[shape.level] : shape.level==="watch" ? "次回も同じ場所を確認" : "よく見られる形"}
                       </span>
                     )}
                   </div>
@@ -436,7 +436,7 @@ export function ReportBody({
                         <>
                           {(trialMode || !shapeNotes[code]) && <p className="r-body">{shape.seen}</p>}
                           {shapeNotes[code] && <>
-                            <p className="r-small"><b>なぜこう見える？　</b>{shapeNotes[code][1]}</p>
+                            <p className="r-small"><b>{code==="tortuous"?"ゆるやかな曲がり　":code==="crossing"?"交差して見える理由　":"なぜこう見える？　"}</b>{shapeNotes[code][1]}</p>
                             {(trialMode || shape.level==="consult") && <p className="r-small rp-check"><b>相談の目安　</b>{shapeNotes[code][2]}</p>}
                           </>}
                           {shape.level === "consult" && <p className="r-small font-bold" data-testid="shape-tip">

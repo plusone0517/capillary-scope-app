@@ -101,14 +101,14 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       {total===5 && <MeasurementLevels compact obs={obs}/>}
       {obs.summaryNote?.trim() && <p><b>所見のまとめ　</b>{obs.summaryNote.length<=60 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
     </section>
-    <section className={"digest-page rp-two"+(source.length>=4 ? " rp-dense":"")}>
+    <section className={"digest-page rp-two"+((source.length>=3 || steps.length>0) ? " rp-dense":"")}>
       {mast(2,prev?"前回と今回の写真":"今回の写真と本数")}
       {source.length>0 && <div className="digest-pair">
         {prev ? image(left,"前回 "+date(prev.observedAt)) : image(primary,"代表の写真")}
         {prev ? image(right,"今回 "+date(obs.observedAt)) : second && image(second,"別の写真")}
       </div>}
       {prev && <p>{fieldSentence(prev,obs)}</p>}
-      {hasCount && <div className="digest-numbers">
+      {hasCount && !steps.length && <div className="digest-numbers">
         {prev?.densityPerMm!=null && <div>前回の本数<b>{formatDensity(prev.densityPerMm)}</b></div>}
         <div>今回の本数<b>{formatDensity(obs.densityPerMm)}</b></div></div>}
       {!hasCount && <><h2>本数が分からない理由</h2>
@@ -130,8 +130,8 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       })}
       {source.length>5 && <p>残りの画像は詳細版をご覧ください。</p>}
       {(obs.roomTempC!=null || obs.restMinutes!=null) && <p>{obs.roomTempC!=null && "室温 "+obs.roomTempC+"℃"}　{obs.restMinutes!=null && "安静時間 "+obs.restMinutes+"分"}</p>}
-      {hasCount && <ReadingKey obs={obs}/>}
-      <ResearchMean obs={obs}/>
+      {hasCount && <ReadingKey obs={obs} compact/>}
+      <ResearchMean obs={obs} compact/>
     </section>
     <section className="digest-page rp-three rp-dense">
       {mast(3,selected.length?"写真に写った血管の形":"写真で見る毛細血管")}
