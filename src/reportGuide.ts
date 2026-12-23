@@ -24,7 +24,12 @@
 
 import { capillaryPatternByCode } from "./patterns";
 
-export const REPORT_GUIDE_VERSION = "guide-2026-11-29b";
+export const REPORT_GUIDE_VERSION = "guide-2026-12-23c";
+
+// PMID 37424059（横断研究）。比較対象は2型糖尿病の方のHbA1c別の平均長。
+// アプリの分類番号そのものや、個人の血糖値・原因の推定には使わない。
+export const ELONGATED_STUDY = "2型糖尿病の方を対象にした研究があります。血糖値が高めのグループで、爪の根元の毛細血管が平均して長めでした。";
+export const ELONGATED_CHECK = "血糖の状態は、健診の血糖値やHbA1cで確かめましょう。";
 
 /** 対応の目安。keep＝今の状態を保つ、watch＝継続して観察、consult＝医療機関へ相談。 */
 export type FollowLevel = "keep" | "watch" | "consult";
@@ -274,11 +279,11 @@ export const shapeGuideByCode: Record<string, ShapeGuide> = {
   },
   elongated: {
     level: "watch",
-    seen: "長めのループが見られます。",
-    view: "血管が長く伸びてきた変化として見る形です。",
-    known: `${LENGTH_VARIES}${LIFESTYLE_KNOWN}`,
-    tip: "睡眠を十分にとり、たばことお酒を控えめにしましょう。次回は、長さの変化を比べます。",
-    action: "睡眠を十分に",
+    seen: "縦に長く見える毛細血管がありました。",
+    view: "爪の根元で血管の折り返しが縦に長く見えるかを見ます。",
+    known: ELONGATED_STUDY,
+    tip: ELONGATED_CHECK,
+    action: "健診の血糖値を確認",
   },
 };
 

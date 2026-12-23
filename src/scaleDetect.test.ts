@@ -36,6 +36,33 @@ describe("目盛りの自動検出", () => {
     });
     expect(detectScaleBar(img)?.lengthPx).toBe(400);
   });
+  it.each([1, -1])("文字と縦目盛りが重なっても両端の中心間を測る（向き %i）", (dir) => {
+    const img = image(960, 540, (set) => {
+      const at = (x: number, y: number, v: number) => set(dir > 0 ? x : 959 - x, y, v);
+      for (let x=183; x<=784; x++) {
+        // 0 と最初の目盛りの上に数字・単位。4px離れた参照行が暗い。
+        if(x<236) at(x, 56, 28);
+        if(x<236) at(x, 57, 26);
+        at(x,60,9);
+        at(x,61,19);
+      }
+      for(let x=183;x<=783;x+=30) for(let y=62;y<=65;y++) {
+        at(x,y,12); at(x+1,y,15);
+      }
+    });
+    const bar=detectScaleBar(img)!;
+    expect(bar.lengthPx).toBe(600);
+    expect(bar.start.x).toBe(dir>0 ? 183.5 : 175.5);
+    expect(bar.end.x).toBe(dir>0 ? 783.5 : 775.5);
+  });
+  it("隣にある離れた黒い字や太い影を横線に含めない", () => {
+    const img=image(900,400,set=>{
+      for(let x=190;x<=560;x++)set(x,90,15);
+      for(let x=150;x<190;x++)for(let y=79;y<=100;y++)set(x,y,20);
+      for(let x=565;x<=590;x++)set(x,90,12);
+    });
+    expect(detectScaleBar(img)?.lengthPx).toBe(370);
+  });
   it("目盛りの無い画像では何も返さない", () => {
     expect(detectScaleBar(image(800, 450, () => {}))).toBeNull();
   });

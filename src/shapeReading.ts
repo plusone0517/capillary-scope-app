@@ -1,6 +1,6 @@
 import type { ObservationRecord as Visit } from "./api";
 import { capillaryPatterns, patternNumberByCode } from "./patterns";
-import { shapeGuideByCode } from "./reportGuide";
+import { ELONGATED_CHECK, ELONGATED_STUDY, shapeGuideByCode } from "./reportGuide";
 import { COMMON_HEALTHY_SHAPES, DENSITY_BANDS, densityGrade, shapeGrade } from "./capillaryGrades";
 import { scoreLetter } from "./examItems";
 import { measurements } from "./fieldReview";
@@ -36,7 +36,7 @@ export const shapeNotes: Record<string, [string,string,string]> = {
   comma: ["短く曲がる形","根元が皮膚に隠れ、片側へ曲がった部分だけが写ると、読点のように見えます。","痛みやしびれがない人にも見られます。血管が途中で切れているという意味ではありません。"],
   branching_neo: ["途中から分かれる形","血管が新たに伸びる過程などで、１本の途中から複数の細い枝が伸びることがあります。","指の皮膚がつっぱる、指がむくんで曲げにくい、物を握りづらいといった変化が続くときは医師に相談しましょう。"],
   disarray: ["向きや間隔のばらつき","湾曲した爪の縁に沿う列は、高さや向きが不ぞろいに見えることがあります。","指の色が繰り返し変わる、指先に治りにくい傷がある、皮膚が硬くなってきた場合は、早めに医療機関へ。"],
-  elongated: ["長く伸びた形","爪の根元では血管が皮膚に沿って走るため、根元まで見えると長く写ります。","２型糖尿病の人の研究では、血糖が高めの人で長い傾向がありました。強いのどの渇きや急な体重減少は内科で相談を。"],
+  elongated: ["長く伸びた形","毛細血管が縦に長く見える形です。根元まで写ると、長く見えることがあります。",ELONGATED_STUDY + ELONGATED_CHECK],
 };
 
 export function followLabel(code:string) {

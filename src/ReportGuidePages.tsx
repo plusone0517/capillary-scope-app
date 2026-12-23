@@ -198,9 +198,9 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
     ["general","指先の治りにくい傷、皮膚の硬さや色の変化がある場合は早めに受診を。",4],
   ],
   elongated: [
-    ["medical","奥まで透けると長く見えます。",2],
-    ["general","強い渇きや尿の増加は内科へ。",19],
-    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より長めでした。",3],
+    ["medical","根元まで写ると長く見えます。",2],
+    ["general","血糖値は健診で確認します。",19],
+    ["research","2型糖尿病の方で、血糖値が高めの群は毛細血管が平均して長めでした。",3],
   ],
 };
 
@@ -262,7 +262,7 @@ export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
           <ul className="rp-detail" data-testid="shape-symptom">
             {notes.map(([kind,text,source])=><li className="rp-point" key={kind}>
               <ReferenceKey kind={kind}/>
-              <span>{text.split(/(高血圧|寝つき|飲酒の頻度|喫煙頻度|皮膚筋炎|関節リウマチ|腹部肥満|全身性強皮症|全身性エリテマトーデス|乾癬|HbA1c|網膜症|白や紫|しびれ|発疹|息切れ|膿|傷が治りにくい|強い渇き|むくみ|関節の痛み)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
+              <span>{text.split(/(血糖値|高血圧|寝つき|飲酒の頻度|喫煙頻度|皮膚筋炎|関節リウマチ|腹部肥満|全身性強皮症|全身性エリテマトーデス|乾癬|HbA1c|網膜症|白や紫|しびれ|発疹|息切れ|膿|傷が治りにくい|強い渇き|むくみ|関節の痛み)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
                 aria-label={"出典"+source+"を開く"} className="rp-cite">[{source}]</a>}</span>
             </li>)}
           </ul>

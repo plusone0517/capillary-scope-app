@@ -84,11 +84,52 @@ export function detectScaleBar(img: RgbaImage): ScaleBar | null {
   while (y1 + 1 < H && overlaps(rowBest[y1 + 1])) y1++;
   if (y1 - y0 + 1 > MAX_THICKNESS) return null;
 
+  // 数字や縦目盛りが近いと、上下4pxの片側が文字に重なり、線の端が欠ける。
+  // まず上の厳しい条件で横線を確定し、その同じ高さだけで両端をたどり直す。
+  const inside = (x: number, y: number) => luma(data, (y * W + x) * 4);
+  function continues(x: number) {
+    let darkest = 255, above = 0, below = 0;
+    for (let iy = y0; iy <= y1; iy++) darkest = Math.min(darkest, inside(x, iy));
+    if (darkest >= MAX_LUMA) return false;
+    for (let dy = 2; dy <= NEIGHBOR + 2; dy++) {
+      if (y0 >= dy) above = Math.max(above, inside(x, y0 - dy));
+      if (y1 + dy < H) below = Math.max(below, inside(x, y1 + dy));
+    }
+    return Math.min(above, below) - darkest > MIN_CONTRAST;
+  }
+  function endpoint(anchor: number, direction: -1 | 1) {
+    let end = anchor;
+    for (let x = anchor + direction; x >= 0 && x < W; x += direction) {
+      if (continues(x)) end = x;
+      else if (Math.abs(x - end) > MAX_GAP) break;
+    }
+    return end;
+  }
+  const left = endpoint(main.s, -1);
+  const right = endpoint(main.e, 1);
+
+  // 端の縦目盛りが複数画素にまたがる場合は、外縁でなく目盛りの中心間を測る。
+  function tickCentre(x: number, inward: -1 | 1) {
+    const tick = (xx: number) => {
+      if (xx < 0 || xx >= W) return false;
+      return [y0 - 2, y1 + 2].some(yy => {
+        if (yy < 0 || yy >= H) return false;
+        const base = xx + 2 * NEIGHBOR * inward;
+        return base >= 0 && base < W && inside(xx, yy) < MAX_LUMA &&
+          inside(base, yy) - inside(xx, yy) > MIN_CONTRAST;
+      });
+    };
+    let n = 0;
+    while (n <= MAX_THICKNESS && tick(x + n * inward)) n++;
+    return n > 0 && n <= MAX_THICKNESS ? x + inward * (n - 1) / 2 : x;
+  }
+  const startX = tickCentre(left, 1);
+  const endX = tickCentre(right, -1);
   const y = (y0 + y1) / 2;
   return {
-    start: { x: main.s, y },
-    end: { x: main.e, y },
-    lengthPx: main.e - main.s,
+    start: { x: startX, y },
+    end: { x: endX, y },
+    lengthPx: endX - startX,
   };
 }
 
