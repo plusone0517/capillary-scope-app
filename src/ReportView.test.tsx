@@ -120,13 +120,13 @@ describe("レポートの標準の並び", () => {
       "結果の見方",
       "今回の観察画像",
       "見られた形",
-      "今回の評価",
       "所見のまとめ",
-      "4項目の測定レベル",
       "計測値と所見",
       "本数の推移",
       "前回との比較（ビフォアアフター）",
       "撮影の条件",
+      "4項目の測定レベル",
+      "今回の評価",
       "毛細血管について",
     ]);
   });
@@ -138,10 +138,10 @@ describe("レポートの標準の並び", () => {
       "結果の見方",
       "今回の観察画像",
       "見られた形",
-      "今回の評価",
-      "4項目の測定レベル",
       "計測値と所見",
       "撮影の条件",
+      "4項目の測定レベル",
+      "今回の評価",
       "毛細血管について",
     ]);
   });
@@ -258,8 +258,7 @@ describe("レポートの標準の並び", () => {
 
   it("本数の記録が無い回は「記録なし」と出し、数えた位置の説明は出さない", () => {
     render(<ReportBody obs={obs({ densityPerMm: null, densityMeasurement: null })} />);
-    const card = screen.getByText("本数（1mmあたり）").closest("div")!;
-    expect(card.textContent).toContain("記録なし");
+    expect(screen.getByTestId("measurement-levels").textContent).toContain("本数の記録なし");
     expect(screen.queryByText(/番号の点/)).toBeNull();
   });
 
@@ -269,11 +268,11 @@ describe("レポートの標準の並び", () => {
     expect(screen.queryByText(/数えた本数/)).toBeNull();
   });
 
-  it("形は「No.番号 正式名称」で出す", () => {
+  it("形は平易な説明に正式名称と番号を添える", () => {
     render(<ReportBody obs={obs()} />);
     const names = screen.getAllByRole("heading", { level: 3 }).filter(h=>!h.closest(".ingredient-sheet")).map((h) => h.textContent);
-    expect(names[0]).toMatch(/^No\.1 正常$/);
-    expect(names[1]).toMatch(/^No\.\d+ 蛇行$/);
+    expect(names[0]).toMatch(/^No\.1 まっすぐな折り返し（正常）$/);
+    expect(names[1]).toMatch(/^No\.\d+ ゆるやかな曲がり（蛇行）$/);
   });
 
   it("臨床フラグがあるときは、受診案内が先頭の「今回の結果」に出る", () => {
@@ -301,8 +300,8 @@ describe("レポートの書き方（結論から読める）", () => {
   it("後半に、毛細血管についての短い説明を出す（確かめた数字だけ）", () => {
     render(<ReportBody obs={obs()} />);
     const intro = screen.getByTestId("capillary-intro").textContent ?? "";
-    expect(intro).toContain("全身に約100億本あり、ほとんどの細胞は毛細血管から0.03mm以内にあります。");
-    expect(intro).toContain("全身の毛細血管の様子を知る手がかりになります。");
+    expect(intro).toContain("酸素や栄養");
+    expect(intro).toContain("爪の根元");
     // 「10万km・地球2周半」（約100年前の試算）、「9,000〜19,000km」（元の論文に数字が無い）、
     // 「血管全体の何%」（資料ごとに数字が違い、出典が示されていない）は書かない。
     expect(intro).not.toMatch(/10万|地球|99|9,000|19,000|%|％|km/);
@@ -315,7 +314,7 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(guide.getAttribute("role")).toBeNull();
     expect(guide.textContent).toContain("ゆるやかに曲がっている血管");
     expect(guide.textContent).toContain("3種類");
-    expect(guide.textContent).toContain("本数の比較はありません");
+    expect(guide.textContent).toContain("本数と血流の速さの記録がありません");
     expect(screen.queryByTestId("report-advice")).toBeNull();
     expect(document.body.textContent).not.toContain("湯船につかる");
     expect(document.body.textContent).not.toContain("次回は3か月後");
@@ -541,7 +540,7 @@ describe("実画像と28型の照合", () => {
     const result = screen.getByTestId("pattern-evidence");
     expect(result.textContent).toContain("動画の場面 2（一部のみ）");
     expect(result.textContent).toContain("2枚のうち2枚");
-    expect(result.textContent).toContain("中央に折り返しが並ぶ");
+    expect(result.textContent).not.toMatch(/中央に折り返しが並ぶ|AIの確信度/);
     expect(result.textContent).not.toMatch(/外した候補|最初の候補/);
     expect(result.querySelector("img")?.src).toBe("blob:exact");
     const dot = screen.getByTestId("pattern-location");
@@ -552,7 +551,7 @@ describe("実画像と28型の照合", () => {
     expect(cleanMatches(matches, [], ["blob:frame"])).toEqual([]);
     expect(cleanMatches(matches, ["normal"], ["blob:other"])).toEqual([]);
     const saved = cleanMatches([{...matches[0], location:{x:-1,y:38}}], ["normal"], ["blob:frame"], ["img-1"]);
-    render(<ReportBody obs={obs({patternMatches:saved})} />);
+    render(<ReportBody trialMode obs={obs({patternMatches:saved})} />);
     expect(screen.queryByTestId("pattern-location")).toBeNull();
     expect(screen.getByText("中央に折り返しが並ぶ")).toBeTruthy();
   });
@@ -562,10 +561,15 @@ describe("実画像と28型の照合", () => {
       images:[{id:"a",url:"blob:a",isPrimary:true,tipReading:{kind:"image",count:9}},
         {id:"b",url:"blob:b",isPrimary:false,tipReading:{kind:"scale",count:5,lengthMm:1}}],
       densityFields:[{imageKey:"b",status:"not_evaluable"}]})} />);
-    expect(document.body.textContent).toContain("先端候補 9本（目盛り未確認）");
+    expect(document.body.textContent).not.toContain("先端候補 9本");
     expect(document.body.textContent).not.toContain("先端候補 5本");
     expect(document.body.textContent).not.toContain("9 本/mm");
-    expect(screen.getByTestId("report-guide").textContent).toContain("本数は未確定");
+    const lead=screen.getByTestId("report-guide").textContent;
+    expect(lead).toContain("血管の形と本数を確認できませんでした");
+    expect(lead).toContain("同じ指をもう一度撮影");
+    expect(screen.queryByTestId("reading-key")).toBeNull();
+    expect(screen.queryByTestId("study-mean")).toBeNull();
+    expect(screen.queryByTestId("shape-focus")).toBeNull();
     expect(document.body.textContent).not.toContain("本数は今回数えていません");
     expect(screen.queryByTestId("capillary-grade-chart")).toBeNull();
   });
@@ -584,11 +588,29 @@ describe("実画像と28型の照合", () => {
   });
 });
 
+it("形だけの記録では読み取れた範囲と次の行動を案内し、病気の評価と混同させない",()=>{
+  const patterns=["elongated","tortuous"];
+  const visit=obs({patterns,densityPerMm:null,densityMeasurement:null,patternMatches:patterns.map(code=>({
+    code,reason:"専門用語による説明",confidence:"high" as const,imageKey:"img-1",partial:false,totalFrames:3,hitFrames:1
+  }))});
+  const {rerender}=render(<ReportBody obs={visit}/>);
+  const lead=screen.getByTestId("report-guide").textContent;
+  expect(lead).toContain("長く見える血管と、ゆるやかに曲がった血管");
+  expect(lead).toContain("3枚のうち1枚");
+  expect(lead).toContain("健康な人にも");
+  expect(lead).toContain("次にすること");
+  expect(document.body.textContent).not.toMatch(/専門用語による説明|AIの確信度|追加の記録なし|レベル2/);
+  expect(screen.queryByTestId("capillary-grade-chart")).toBeNull();
+  rerender(<ReportBody obs={{...visit,referralGiven:true}}/>);
+  expect(screen.getByRole("alert").textContent).toContain("医療機関");
+  expect(screen.getByTestId("report-guide").textContent).not.toContain("健康な人にも");
+});
+
 it("写真・動画の計測が無い場合も4項目の確認方法を案内し、偽の数値を出さない",()=>{
   render(<ReportBody obs={obs({images:[],patterns:[],densityPerMm:null,densityFields:[],densityMeasurement:null})}/>);
   const rows=screen.getAllByTestId("measurement-row");
   expect(rows).toHaveLength(4);
-  expect(rows.every(r=>r.textContent?.includes("レベル1"))).toBe(true);
+  expect(rows.map(r=>r.textContent).join("")).not.toContain("レベル1");
   expect(screen.getByTestId("measurement-levels").textContent).not.toMatch(/測定不能|0 mm|0％/);
 });
 it("速度の単位と安定性の測定レベルを独立して表示する",()=>{
@@ -624,6 +646,14 @@ it("撮影時の切り出し倍率と画面の表示倍率を区別し、元に�
   fireEvent.click(screen.getByRole("button",{name:"元に戻す"}));
   expect(screen.queryByTestId("display-zoom")).toBeNull();
   expect(document.body.textContent).toContain("撮影時のズーム 約2.0倍");
+});
+
+it("レポートの発行元を所属に合わせ、不明な所属で社名を補わない",()=>{
+  const {rerender}=render(<ReportBody obs={obs({issuer:{name:"表示テスト店",phone:"123"}})} />);
+  expect(screen.getByTestId("report-issuer").textContent).toContain("表示テスト店");
+  expect(document.getElementById("report-print")?.textContent).not.toContain("メディプロ医薬");
+  rerender(<ReportBody obs={obs({issuer:null})} />);
+  expect(screen.queryByTestId("report-issuer")).toBeNull();
 });
 
 describe("お渡し用の評価と28型の付録",()=>{
@@ -678,7 +708,7 @@ describe("お渡し用の評価と28型の付録",()=>{
     const cells=sheets.flatMap(s=>Array.from(s.querySelectorAll(".rp-entry")));
     expect(new Set(cells.map(c=>c.getAttribute("data-code"))).size).toBe(28);
     expect(cells.filter(c=>c.querySelector("em")).map(c=>c.getAttribute("data-code"))).toEqual(["normal","tortuous"]);
-    expect(screen.getByTestId("shape-focus").querySelectorAll(".rp-empty").length).toBe(1);
+    expect(screen.getByTestId("shape-focus").querySelectorAll(".rp-empty").length).toBe(0);
     expect(screen.getByTestId("reading-key").textContent).toContain("3本以下");
     expect(screen.getByTestId("study-mean").textContent).toContain("約3.7本/mm少ない");
     expect(screen.getByTestId("study-mean").textContent).toContain("4本");
@@ -700,13 +730,12 @@ describe("お渡し用の評価と28型の付録",()=>{
     const list=screen.getByTestId("shape-focus");
     expect(list.textContent).toContain("頻度の順位は分かりません");
     expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.1","No.2","No.13"]);
-    expect(screen.getByTestId("study-mean").textContent).toContain("薬指・小指と条件が異なる");
-    expect(screen.getByTestId("study-mean").textContent).not.toContain("本/mm少ない");
+    expect(screen.queryByTestId("study-mean")).toBeNull();
   });
   it("目盛りと本数がそろわないときは平均差を表示しない",()=>{
     render(<ReportBody obs={obs({patterns:[],densityFields:[]})}/>);
-    expect(screen.getByTestId("study-mean").textContent).toContain("目盛り");
-    expect(screen.getByTestId("shape-focus").querySelectorAll(".rp-empty").length).toBe(3);
+    expect(screen.queryByTestId("study-mean")).toBeNull();
+    expect(screen.queryByTestId("shape-focus")).toBeNull();
     expect(document.querySelectorAll(".rp-entry em").length).toBe(0);
   });
 });

@@ -65,7 +65,8 @@ describe("QRで開くレポートの画面", () => {
     const evidence = await screen.findByTestId("pattern-evidence", undefined, {timeout:3000});
     expect(evidence.querySelector("img")?.src).toBe("data:image/jpeg;base64,AQ==");
     expect(screen.getByTestId("pattern-location").style.left).toBe("32%");
-    expect(screen.getByText(/先端候補 8本/)).toBeTruthy();
+    expect(screen.queryByText(/先端候補 8本/)).toBeNull();
+    expect(screen.getByTestId("report-guide").textContent).toContain("次にすること");
     expect(document.querySelector("video")).toBeNull();
   });
 

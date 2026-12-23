@@ -670,6 +670,8 @@ export const api: typeof RealApi = {
     const access = getAccess();
     return { ...access, salonName: salons.find((x) => x.id === access.salonId)?.name ?? null };
   },
+  async saveReportIssuer() {},
+  async getReportIssuer() {return {name:"メディプロ医薬",company:true};},
   async listSalons() {
     await wait(200);
     const access = getAccess();

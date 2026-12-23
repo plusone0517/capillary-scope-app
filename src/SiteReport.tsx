@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import type { AiCompareResult, AnalyzeSiteImageResult, SiteComment } from "./api";
 import { gradeScore, itemAverages, type ExamItem, type SiteGrades } from "./examItems";
 import { compareSites } from "./siteCompare";
-import { LogoMark } from "./Logo";
+import { IssuerMark, IssuerText } from "./ReportIssuer";
 import { MarkedImage } from "./MarkedImage";
 import { AiCompareNotes } from "./AiCompare";
 import { formatDate, formatDateTime, printReport } from "./ReportView";
@@ -27,6 +27,7 @@ import {
 import type { GuideSite } from "./skinSites";
 
 export function ReportStep({
+  issuer,
   kind,
   sites,
   images,
@@ -43,6 +44,7 @@ export function ReportStep({
   qrDataUrl,
 }: {
   /** レポートを開けるQRコード（あれば、印刷の最後に載せる）。 */
+  issuer?: import("./api").Issuer|null;
   qrDataUrl?: string | null;
   /** 場所 → AIの読み取り（画像に印を重ね、見えたことを画像の下に出す）。 */
   ai?: Partial<Record<string, AnalyzeSiteImageResult | null>>;
@@ -97,7 +99,7 @@ export function ReportStep({
       >
         <div className="bg-[var(--paper)] px-5 py-4 sm:px-7">
           <div className="r-head flex items-start gap-3">
-            <LogoMark size={46} className="mt-1 shrink-0" />
+            <IssuerMark issuer={issuer}/>
             <div className="min-w-0 flex-1">
               <h1 className="r-title">{SITE_REPORT_TITLE[kind]}</h1>
               <p className="r-meta mt-1 flex flex-wrap gap-x-5">
@@ -105,11 +107,7 @@ export function ReportStep({
                 {subjectName && <span data-testid="site-report-name">対象：{subjectName} 様</span>}
               </p>
             </div>
-            <p className="r-src r-issuer shrink-0 pt-2 text-right">
-              毛細血管 観察・記録システム
-              <br />
-              メディプロ医薬
-            </p>
+            <IssuerText issuer={issuer}/>
           </div>
         </div>
 

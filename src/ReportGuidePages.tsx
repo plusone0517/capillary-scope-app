@@ -1,19 +1,28 @@
 import type { ObservationRecord as Visit } from "./api";
 import { capillaryPatterns, patternNumberByCode } from "./patterns";
+import { measurements } from "./fieldReview";
 import { PatternDiagram } from "./PatternDiagram";
 import { focusExplanation, followLabel, gradeReading, recordedShapes, referenceText, shapeNotes, studyMean } from "./shapeReading";
 
-export function ReadingKey({obs}:{obs:Visit}) {
+export function ReadingKey({obs,compact}:{obs:Visit;compact?:boolean}) {
+  const rows=gradeReading(obs).filter(r=>r.grade!=="―");
+  if(!rows.length)return null;
   return <div className="rp-key r-keep" data-testid="reading-key">
-    <strong>今回の評価と理由</strong>
+    {!compact && <strong>今回の評価と理由</strong>}
     <div className="rp-letters">
-      {gradeReading(obs).map(row=><div key={row.label}><b>{row.label}　{row.grade}</b>{row.why}</div>)}
+      {rows.map(row=><div key={row.label}><b>{row.label}　{row.grade}</b>{row.why}</div>)}
     </div>
     <div>A〜Fは形の特徴と本数の区分です。健康状態を表す点数ではありません。</div>
   </div>;
 }
 
-export function ResearchMean({obs}:{obs:Visit}) {
+export function ResearchMean({obs,compact}:{obs:Visit;compact?:boolean}) {
+  if(obs.densityPerMm==null || !Number.isFinite(obs.densityPerMm) || obs.densityPerMm<0 || !measurements(obs).size || !["left_ring","right_ring","left_little","right_little"].includes(obs.finger))return null;
+  if(compact)return <div className="rp-mean">
+    <b>参考　健康な成人の研究平均は約{studyMean.toFixed(1)}本/mm</b>
+    <div>{referenceText(obs)} 研究は指4本の平均で、今回と条件が異なります。</div>
+    <small>Gorasiya ほか（2022）PMC9595142</small>
+  </div>;
   return <div className="rp-mean r-keep" data-testid="study-mean">
     <strong>健康な成人の研究との比較</strong>
     <div><b>研究の平均　約{studyMean.toFixed(1)}本/mm</b>　{referenceText(obs)}</div>
@@ -24,13 +33,11 @@ export function ResearchMean({obs}:{obs:Visit}) {
 
 export function FocusList({obs}:{obs:Visit}) {
   const shapes=recordedShapes(obs).slice(0,3);
+  if(!shapes.length)return null;
   return <div className="rp-focus r-keep" data-testid="shape-focus">
-    <strong>今回の主な形　最大3種類</strong>
+    <strong>写真で見るポイント</strong>
     <div>{focusExplanation(shapes)}</div>
-    <ol>{[0,1,2].map(i=>{
-      const item=shapes[i];
-      if(!item)return <li key={i} className="rp-empty">{i+1}　追加の記録なし</li>;
-      const {code,match}=item;
+    <ol>{shapes.map(({code,match},i)=>{
       return <li key={i}><b>No.{patternNumberByCode[code]}　{shapeNotes[code][0]}</b>
         <span>{match ? match.totalFrames+"枚中"+match.hitFrames+"枚で確認" : "形の記録のみ"}</span><span className="rp-check">{followLabel(code)}</span>
       </li>;

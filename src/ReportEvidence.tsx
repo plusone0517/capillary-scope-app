@@ -7,8 +7,8 @@ import { tipText } from "./tipReading";
 
 const confidenceLabels = { high: "高", medium: "中", low: "低" };
 
-export function PatternEvidence({ obs, code, name }: {
-  obs: ObservationRecord; code: string; name: string;
+export function PatternEvidence({ obs, code, name, research }: {
+  obs: ObservationRecord; code: string; name: string; research?: boolean;
 }) {
   const match = obs.patternMatches?.find(m => m.code === code);
   if (!match) return null;
@@ -42,20 +42,20 @@ export function PatternEvidence({ obs, code, name }: {
         </div>
       </figure>
       <div className="min-w-0">
-        <p className="r-small font-bold">AIの照合結果</p>
-        {match.reason && <p className="r-body">{match.reason}</p>}
+        <p className="r-small font-bold">この形が見えた枚数</p>
+        {research && match.reason && <p className="r-body">{match.reason}</p>}
         <p className="r-small">
-          読み取れた{match.totalFrames}枚のうち{match.hitFrames}枚で検出
-          {" ／ "}AIの確信度　{confidenceLabels[match.confidence]}
+          {match.totalFrames}枚のうち{match.hitFrames}枚
+          {research && <> ／ AIの確信度　{confidenceLabels[match.confidence]}</>}
         </p>
-        {!match.location && <p className="r-small">位置の特定はできませんでした。</p>}
+        {!match.location && <p className="r-small">写真のどの部分かは特定できていません。</p>}
       </div>
     </div>
   );
 }
 
-export function CountDetails({ obs, fields, summary, valid, pending }: {
-  obs: ObservationRecord; fields: FieldCounts; summary: FieldSummary; valid: boolean; pending: boolean;
+export function CountDetails({ obs, fields, summary, valid, pending, research }: {
+  obs: ObservationRecord; fields: FieldCounts; summary: FieldSummary; valid: boolean; pending: boolean; research?: boolean;
 }) {
   const min = Math.min(...summary.densities);
   const max = Math.max(...summary.densities);
@@ -68,12 +68,12 @@ export function CountDetails({ obs, fields, summary, valid, pending }: {
       const m = field.measurement;
       return [`${label}　${m.lengthMm.toFixed(2)} mmで${m.count}本（${m.densityPerMm} 本/mm）`];
     }
-    if (image.tipReading && (valid || obs.densityPerMm == null)) {
+    if (research && image.tipReading && (valid || obs.densityPerMm == null)) {
       return [label + "　" + tipText(image.tipReading)];
     }
     return [];
   });
-  const unverified = (valid || obs.densityPerMm == null) && pending;
+  const unverified = research && (valid || obs.densityPerMm == null) && pending;
   return (
     <>
       {valid && summary.countedCount >= 2 && (

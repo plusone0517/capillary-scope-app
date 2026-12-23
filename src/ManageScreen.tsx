@@ -850,9 +850,69 @@ export function SalonSettingsScreen() {
   return <ShopSettings key={access.salonId} salonId={access.salonId} />;
 }
 
+async function makeLogo(file:File) {
+  if(!["image/jpeg","image/png"].includes(file.type) || file.size>5000000)throw Error();
+  const img=await createImageBitmap(file);
+  try{
+    const ratio=Math.min(1,320/img.width,150/img.height);
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(img.width*ratio));
+    canvas.height=Math.max(1,Math.round(img.height*ratio));
+    const ctx=canvas.getContext("2d");
+    if(!ctx)throw Error();
+    ctx.fillStyle="white";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const jpeg=canvas.toDataURL("image/jpeg",.85);
+    if(jpeg.length>55000 || !jpeg.startsWith("data:image/jpeg;base64,"))throw Error();
+    return jpeg;
+  }finally{img.close();}
+}
+
+function IssuerSettings({shop}:{shop:SalonRecord}){
+  const client=useQueryClient();
+  const [form,setForm]=useState(shop.reportIssuer??{name:"",phone:"",address:"",logo:""});
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState(false);
+  const save=useMutation({mutationFn:()=>api.saveReportIssuer({...form,salonId:shop.id}),
+    onSuccess:async()=>{await client.invalidateQueries();}});
+  return <form className={card} onSubmit={e=>{e.preventDefault();if(!loading && !error && !save.isPending)save.mutate();}}>
+    <h2 className="text-xl font-bold">レポートの発行元</h2>
+    <p>未入力の場合、発行元は「{shop.name}」です。ここで変更しても登録したサロン名は変わりません。</p>
+    <p className="my-2">印刷とQRでお客様に表示する情報だけを入力してください。保存すると、過去の記録の再表示や発行済みの有効なQRにも反映されます。</p>
+    <fieldset disabled={save.isPending||loading} className="flex flex-col gap-3">
+      {(["name","address","phone"] as const).map(k=><label key={k}>
+        {{name:"レポートに載せる名前",address:"所在地（任意）",phone:"電話番号（任意）"}[k]}
+        <input className={field} value={form[k]} maxLength={{name:60,address:90,phone:30}[k]} placeholder={k==="name"?shop.name:""}
+          onChange={e=>{setForm({...form,[k]:e.target.value});save.reset();}}/>
+      </label>)}
+      <label>ロゴ（任意、JPEG・PNG、5MBまで）
+        <input type="file" className="block w-full" accept="image/png,image/jpeg" onChange={async e=>{
+          const file=e.target.files?.[0];
+          if(!file)return;
+          e.target.value="";
+          save.reset();setLoading(true);setError(false);
+          try{const logo=await makeLogo(file);setForm(v=>({...v,logo}));}
+          catch{setError(true);}finally{setLoading(false);}
+        }}/>
+      </label>
+      {error && <Alert>画像を読み込めませんでした。小さな画像を選び直すか、ロゴを外してください。</Alert>}
+      {(form.logo || error) && <button type="button" className={plain} onClick={()=>{setForm({...form,logo:""});setError(false);save.reset();}}>ロゴを外す</button>}
+      <div className="border-t pt-3 text-right" style={{overflowWrap:"anywhere"}}>
+        {form.logo && <img className="ml-auto max-h-14" src={form.logo} alt="ロゴの見本"/>}
+        <strong>{form.name.trim()||shop.name}</strong><p>{form.address}</p><p>{form.phone}</p>
+      </div>
+      <button disabled={error} className={primary}>{save.isPending?"保存しています…":"発行元を保存する"}</button>
+    </fieldset>
+    {save.error && <Alert>{describeFirebaseError(save.error)}</Alert>}
+    {save.isSuccess && <p role="status">レポートの発行元を保存しました。</p>}
+  </form>;
+}
+
 function ShopSettings({ salonId }: { salonId: string }) {
   const tabs = [
     { id: "ai", label: "自店AI設定" },
+    { id: "issuer", label: "レポートの発行元" },
     { id: "staff", label: "自店スタッフ" },
     { id: "credit", label: "クレジット" },
   ] as const;
@@ -882,6 +942,7 @@ function ShopSettings({ salonId }: { salonId: string }) {
         ))}
       </div>
       {tab === "ai" && <AiSettingsPanel salons={mine} />}
+      {tab==="issuer" && <IssuerSettings shop={salon.data}/>}
       {tab === "staff" && (staff.error ? <Alert>{describeFirebaseError(staff.error)}</Alert>
         : staff.data ? <StaffSection salons={mine} staff={staff.data} /> : <p role="status">読み込み中…</p>)}
       {tab === "credit" && <CreditPanel salons={mine} />}

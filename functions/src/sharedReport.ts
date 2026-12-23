@@ -14,6 +14,7 @@ import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { createHash, createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
+import { reportIssuer } from "./reportIssuer";
 import { isRecordId, sameStore, scopedImages, validReportOwner } from "./reportScope";
 import { byteRange, canPlay, type VideoGrant } from "./reportVideo";
 import { PATTERN_SUMMARIES } from "./patterns";
@@ -118,7 +119,7 @@ async function urlMap(paths: string[]): Promise<Record<string, string>> {
   return out;
 }
 
-export type SharedReport =
+export type SharedReport = {issuer?: Awaited<ReturnType<typeof reportIssuer>>} & (
   | {
       kind: "capillary";
       reportId: string;
@@ -141,7 +142,7 @@ export type SharedReport =
       exam: { id: string; data: unknown };
       previous: { id: string; data: unknown } | null;
       urls: Record<string, string>;
-    };
+    });
 
 async function buildSharedReport(reportId: string, claim: FirebaseFirestore.DocumentData, claimId?: string): Promise<SharedReport> {
   const db = getFirestore();
@@ -154,6 +155,7 @@ async function buildSharedReport(reportId: string, claim: FirebaseFirestore.Docu
   if (!customer || !sameStore(customer.salonIds, report.salonIds)) throw denied();
   const patient = patientSummary(customer);
   const base = {
+    ...(claimId ? {issuer:await reportIssuer(report.salonIds)} : {}),
     reportId,
     expiresAt: (claim.expiresAt as Timestamp).toDate().toISOString(),
     importedAt: claim.usedAt instanceof Timestamp ? claim.usedAt.toDate().toISOString() : null,

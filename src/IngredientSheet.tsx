@@ -38,7 +38,7 @@ export function IngredientSheet({ compact = false }: { compact?: boolean }) {
     <p>さばの水煮（オメガ3）はトマト煮に、オートミール（オーツ麦β-グルカン）はおかゆに。純ココア（カカオフラバノール）は牛乳に溶かし、セイロンシナモンは焼きりんごの香りづけに使えます。</p>
   </section>;
   return <section className="ingredient-sheet" data-testid="ingredient-sheet" aria-label={`参考資料　${title}`}>
-    <header><div>メディプロ医薬　／　参考資料</div><h2>{title}</h2>
+    <header><div>参考資料</div><h2>{title}</h2>
       <p>普段の食事に取り入れやすい料理の例と、食材について分かっていることを紹介します。指先の血管の形や本数から、特定の栄養素が不足しているかどうかは分かりません。</p>
     </header>
     {foods.map(({ food, topic, dish, note, source }) => <article key={food}>

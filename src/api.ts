@@ -161,7 +161,10 @@ export type ObservationVideoRecord = {
 import { checkedSpeed, readCheck, type FlowCheck } from "./flowSegments";
 import { cleanLinks, type FieldLink } from "./fieldReview";
 
+export type IssuerProfile = {name:string; address:string; phone:string; logo:string};
+export type Issuer = {name:string; company?:boolean; address?:string; phone?:string; logo?:string};
 export type ObservationRecord = {
+  issuer?:Issuer|null;
   fieldLinks?: FieldLink[];
   flowCheck?: FlowCheck;
   segmentsPx?: number[];
@@ -370,6 +373,7 @@ export type SiteExamInput = {
 
 /** 保存してある、肌・頭皮の観察。 */
 export type SiteExamRecord = {
+  issuer?:Issuer|null;
   id: string;
   customerId: string;
   target: "skin" | "scalp";
@@ -1008,13 +1012,34 @@ async function downloadUrl(path: string): Promise<string> {
 }
 
 /** Firestore の Observation を画面側の形へ変換する。 */
+function publicProfile(raw:unknown):IssuerProfile {
+  const p=(raw??{}) as Partial<IssuerProfile>;
+  const clean=(v:unknown,max:number)=>typeof v==="string" && v.length<=max ? v.trim() : "";
+  const logo=clean(p.logo,55000);
+  return {name:clean(p.name,60),address:clean(p.address,90),phone:clean(p.phone,30),
+    logo:/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(logo) ? logo : ""};
+}
+
+// 所属は閲覧者でなく記録から決める。共有・不明のときは発行元を推測しない。
+async function issuerFor(ids:unknown):Promise<Issuer|null>{
+  if(ids===undefined || (Array.isArray(ids) && ids.length===0))return {name:"メディプロ医薬",company:true};
+  if(!Array.isArray(ids) || ids.length!==1 || typeof ids[0]!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(ids[0]))return null;
+  try{
+    const shop=(await getDoc(doc(db,"salons",ids[0]))).data();
+    if(!shop)return null;
+    const profile=publicProfile(shop.reportIssuer);
+    const name=profile.name || (typeof shop.name==="string" ? shop.name.trim() : "");
+    return name ? {...profile,name} : null;
+  }catch{return null;}
+}
+
 async function toRecord(
   id: string,
   obs: Observation,
 ): Promise<ObservationRecord> {
   const patient = await loadPatient(obs.patientId);
   const reportInfo = await findReportForObservation(id);
-  return buildRecord(id, obs, {
+  const record=await buildRecord(id, obs, {
     patient,
     customer: patient ? toCustomer(obs.patientId, patient) : null,
     reportInfo,
@@ -1022,6 +1047,8 @@ async function toRecord(
     urlFor: downloadUrl,
     withVideo: true,
   });
+  record.issuer=await issuerFor(obs.salonIds);
+  return record;
 }
 
 type RecordContext = {
@@ -1228,6 +1255,7 @@ export type SharedReportView =
     };
 
 export type SharedReportWire = {
+  issuer?:Issuer|null;
   videoAvailable?: boolean;
   kind: "capillary" | "siteExam";
   reportId: string;
@@ -1265,6 +1293,7 @@ export async function sharedReportFromWire(w: SharedReportWire): Promise<SharedR
   } as CustomerRecord;
   if (w.kind === "siteExam" && w.exam) {
     const exam = await siteExamFromDoc(w.exam.id, reviveTimestamps(w.exam.data) as DocumentData, "", urlFor);
+    exam.issuer=w.issuer??null;
     const previous = w.previous
       ? await siteExamFromDoc(w.previous.id, reviveTimestamps(w.previous.data) as DocumentData, "", urlFor)
       : null;
@@ -1282,6 +1311,7 @@ export async function sharedReportFromWire(w: SharedReportWire): Promise<SharedR
       withVideo: false,
     });
   const observation = await build(w.observation!.id, w.observation!.data, w.finalizedAt ?? null);
+  observation.issuer=w.issuer??null;
   const previous = w.previous ? await build(w.previous.id, w.previous.data, null) : null;
   return {
     kind: "capillary",
@@ -1469,7 +1499,7 @@ async function toListItem(
   };
 }
 
-export type SalonRecord = { id: string; name: string; active: boolean; creditTrial?: boolean };
+export type SalonRecord = { reportIssuer?:IssuerProfile; id: string; name: string; active: boolean; creditTrial?: boolean };
 
 export type StaffRecord = {
   uid: string;
@@ -1590,6 +1620,16 @@ export const api = {
   },
 
   /** サロンの一覧。管理者は全部、ほかのスタッフは自分のサロンだけ。 */
+  async saveReportIssuer(input:IssuerProfile & {salonId:string}) {
+    await httpsCallable(functions,"saveReportIssuer")(input);
+  },
+
+  async getReportIssuer(customerId?:string):Promise<Issuer|null>{
+    if(!customerId)return issuerFor(ownSalonIds());
+    const patient=await loadPatient(customerId);
+    return patient ? issuerFor(patient.salonIds) : null;
+  },
+
   async listSalons(): Promise<{ salons: SalonRecord[] }> {
     const access = getAccess();
     const salons: SalonRecord[] = [];
@@ -1603,7 +1643,7 @@ export const api = {
       const snap = await getDoc(doc(db, "salons", access.salonId));
       if (snap.exists()) {
         const data = snap.data() as Salon;
-        salons.push({ id: snap.id, name: data.name ?? "", active: data.active !== false, creditTrial: data.creditTrial === true });
+        salons.push({ reportIssuer:publicProfile(snap.data().reportIssuer), id: snap.id, name: data.name ?? "", active: data.active !== false, creditTrial: data.creditTrial === true });
       }
     }
     salons.sort((x, y) => x.name.localeCompare(y.name, "ja"));
@@ -2612,10 +2652,15 @@ export const api = {
       ),
     );
     const exams: SiteExamRecord[] = [];
+    const issuers = new Map<string,Promise<Issuer|null>>();
     for (const d of snap.docs) {
       const data = d.data();
       if (args.target && data.target !== args.target) continue;
-      exams.push(await siteExamFromDoc(d.id, data, args.customerId, downloadUrl));
+      const exam=await siteExamFromDoc(d.id, data, args.customerId, downloadUrl);
+      const key=JSON.stringify(data.salonIds)??"company";
+      if(!issuers.has(key))issuers.set(key,issuerFor(data.salonIds));
+      exam.issuer=await issuers.get(key)!;
+      exams.push(exam);
     }
     exams.sort((a, b) => b.observedAt.localeCompare(a.observedAt));
     return { exams };

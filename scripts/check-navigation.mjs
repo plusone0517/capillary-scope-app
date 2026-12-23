@@ -333,7 +333,10 @@ try {
     await matches.nth(1).waitFor();
     assert.equal(await matches.count(), 2);
     assert.equal(await report.getByTestId("pattern-location").count(), 2);
-    assert.match(await report.innerText(), mode === "一般" ? /先端候補 3本/ : /数えた本数 3本/);
+    if(mode==="一般") {
+      assert.doesNotMatch(await report.innerText(),/先端候補 3本|AIの確信度/);
+      assert.match(await report.innerText(),/次にすること|受診のときに/);
+    } else assert.match(await report.innerText(), /数えた本数 3本/);
     if(mode === "研究") await report.getByRole("heading",{name:/前回との比較/}).waitFor();
     for (const media of ["screen","print"]) {
       await page.emulateMedia({media});
@@ -431,7 +434,8 @@ try {
       assert.equal(await page.locator("#scope-digest .measure-sheet").count(),0);
       assert.equal(await page.locator("#scope-digest .ml-compact small").count(),4);
       assert.doesNotMatch(await page.locator("#scope-digest").innerText(),/150人|68人|詳細確認/);
-      assert.equal(await page.locator("#scope-digest .rp-three article, #scope-digest .rp-three .rp-blank").count(),3);
+      assert.equal(await page.locator("#scope-digest .rp-three .rp-blank").count(),0);
+    assert.equal(await page.locator("#scope-digest .rp-three article").count(),await report.locator(".rp-focus li").count());
       for(const root of ["#scope-digest","#report-print"]){
         assert.equal(await page.locator(root+" .rp-sheet").count(),2);
         assert.equal(await page.locator(root+" .rp-entry svg.rp-drawing").count(),28);

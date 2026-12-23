@@ -577,6 +577,7 @@ export function SimpleNewScreen({
     ];
   });
 
+  const missingCount=summarizeFields(images.map(i=>i.previewUrl),fieldCounts).meanDensity==null;
   const hasClinicalSelected = selectedPatterns.some(
     (code) => capillaryPatternByCode[code]?.clinical,
   );
@@ -622,7 +623,7 @@ export function SimpleNewScreen({
             {alignment.panel}
           </div>
           <CaptureControls cap={cap} className="order-4" />
-          <section aria-label="AI解析" className="order-5 flex flex-col gap-2">
+          <section id="exam-shapes" aria-label="AI解析" className="order-5 flex flex-col gap-2">
             <h2 className="text-xl font-bold text-[var(--text)]">2. AI解析</h2>
             <AiTierSelector exam={aiExam} disabled={aiPhase === "working"} />
             <button
@@ -847,7 +848,7 @@ export function SimpleNewScreen({
               )}
             </div>
           </section>
-          <section aria-label="本数" className="order-5 flex flex-col gap-3">
+          <section id="exam-counts" aria-label="本数" className="order-5 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">3. 本数を数える</h2>
             <DensityFieldsPanel
               images={images.map((img, i) => ({
@@ -915,6 +916,11 @@ export function SimpleNewScreen({
             </p>
           )}
           <div className="sticky bottom-0 z-20 order-7 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
+          {images.length>0 && (missingCount || !selectedPatterns.length) && <div className="mb-2 flex flex-wrap items-baseline gap-x-3 text-base">
+            <strong>未記録</strong>
+            {!selectedPatterns.length && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-shapes")?.scrollIntoView({block:"start"})}>形を確認する</button>}
+            {missingCount && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-counts")?.scrollIntoView({block:"start"})}>本数を数える</button>}
+          </div>}
             <button
               type="button"
               disabled={create.isPending || aiPhase === "working" || writing}
