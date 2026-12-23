@@ -7,7 +7,7 @@ import { fingerLabel, formatDensity, formatSpeed, primaryImageOf } from "./compa
 import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
 import { loopMm } from "./observationSix";
-import { ObservationResults } from "./ObservationResults";
+import { DensityOutlook, ObservationResults } from "./ObservationResults";
 import { PatternAppendix, ReadingKey, ResearchMean } from "./ReportGuidePages";
 import { focusExplanation, followLabel, recordedShapes, shapeNotes } from "./shapeReading";
 import { patternNumberByCode } from "./patterns";
@@ -55,10 +55,11 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
         {result.facts.map(line=><p className="r-body" key={line}>{line}</p>)}
         <PatternNumbers shapes={recordedShapes(obs)}/>
       </div>
-      <ObservationResults obs={obs} prev={prev}/>
+      {result.count && <DensityOutlook density={result.count} overview/>}
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
       <div className="patient-next r-keep"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p className="r-body">{result.action}</p></div>
+      <ObservationResults obs={obs} prev={prev}/>
     </div>
   </div>;
 }

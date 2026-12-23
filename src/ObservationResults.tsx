@@ -25,6 +25,16 @@ function Radar({now,before}:{now:Score;before:Score|null}) {
   </div>;
 }
 
+export function DensityOutlook({density,overview=false}:{density:NonNullable<ReturnType<typeof countOutlook>>;overview?:boolean}){
+  return <div className="six-outlook" data-testid="density-outlook">
+      <strong>血管の本数とこれからの見通し</strong>
+      {overview && <div><b>{density.letter}の理由</b><span>{density.reason}{density.neighbor}{itemMeaning.count}</span></div>}
+      <div><b>多いと</b><span>{countFunction.maintained}</span></div>
+      <div><b>減ると</b><span>{countFunction.reduced}</span></div>
+      <div><b>これから</b><span><span className="six-change">{density.change}</span>{density.outlook}</span></div>
+    </div>;
+}
+
 // 受付番号、画像、担当者用の理由や機器の情報を表示データに混ぜない。
 export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
   obs:Visit;prev:Visit|null;compact?:boolean;explain?:boolean;rule?:ScoringRule;
@@ -70,7 +80,7 @@ export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
         {!compact && before && <dd className="six-prev">前回　{before.text}</dd>}
         <dd className="six-note">
           {id==="count" && density ? <>
-            <span>{compact ? density.reason : result!.note}</span>
+            <span>{explain && !compact ? result!.note : density.reason}</span>
             <span>{compact ? "本数が多いほど高評価です。" : itemMeaning.count}</span>
           </> : id==="shape" ? <>
             <span>{result!.note}</span>
@@ -82,12 +92,7 @@ export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
         </dd>
       </div>;
     })}</dl>
-    {density && !compact && <div className="six-outlook" data-testid="density-outlook">
-      <strong>血管の本数とこれからの見通し</strong>
-      <div><b>多いと</b><span>{countFunction.maintained}</span></div>
-      <div><b>減ると</b><span>{countFunction.reduced}</span></div>
-      <div><b>これから</b><span><span className="six-change">{density.change}</span>{density.outlook}</span></div>
-    </div>}
+    {density && explain && !compact && <DensityOutlook density={density}/>}
     {visible.length<rows.length && <div className="six-scope">{note}</div>}
     {explain && sections && sections.length>=2 && sections.length<=3 && sections.every(s=>s.title) && <>
       <strong className="six-title six-flow">動画の中で、速さはどう変わった？</strong>

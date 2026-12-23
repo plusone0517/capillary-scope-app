@@ -718,12 +718,13 @@ it("動画の有無、目盛り、揺れでスタッフの案内を切り替え�
 
 it("6本はCになる理由、良い方向と、今後減る場合の意味を一緒に書く",()=>{
   const now=obs({densityPerMm:6,densityMeasurement:null});
-  const {rerender}=render(<ObservationResults obs={now} prev={null}/>);
-  const text=screen.getByTestId("six-results").textContent;
+  const {rerender}=render(<ReportBody obs={now}/>);
+  const text=screen.getByTestId("report-guide").textContent;
+  expect(screen.getByTestId("density-outlook").compareDocumentPosition(screen.getByTestId("six-results"))&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   for(const t of ["1mmに6本","6〜6.9本がC","Bは7本","1本少なめ","本数が多いほど","血液が流れる毛細血管","酸素","同じ場所で6本前後","減り続けるとき"])
     expect(text).toContain(t);
   expect(text).not.toMatch(/行きと帰りを合わせて|酸素不足です|発症|前回の/);
-  rerender(<ObservationResults obs={obs({densityPerMm:null,densityMeasurement:null})} prev={now}/>);
+  rerender(<ReportBody obs={obs({densityPerMm:null,densityMeasurement:null})} prev={now}/>);
   expect(screen.queryByTestId("density-outlook")).toBeNull();
 });
 

@@ -449,7 +449,7 @@ try {
     await results.waitFor();
     const observations=await results.locator("[data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item));
     assert.ok(observations.includes("shape"));
-    assert.equal(await results.getByTestId("density-outlook").count(),Number(observations.includes("count")));
+    assert.equal(await report.getByTestId("density-outlook").count(),Number(observations.includes("count")));
     assert.equal(await results.locator(".six-note").count(),observations.length);
     assert.equal(await report.locator(".rv-meaning").count(),0);
     assert.equal(observations.includes("count"),mode==="研究");
