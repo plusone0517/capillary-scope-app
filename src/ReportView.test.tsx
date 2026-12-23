@@ -258,8 +258,7 @@ describe("レポートの標準の並び", () => {
 
   it("本数の記録が無い回は「記録なし」と出し、数えた位置の説明は出さない", () => {
     render(<ReportBody obs={obs({ densityPerMm: null, densityMeasurement: null })} />);
-    const card = screen.getByText("本数（1mmあたり）").closest("div")!;
-    expect(card.textContent).toContain("記録なし");
+    expect(screen.getByTestId("measurement-levels").textContent).toContain("本数の記録なし");
     expect(screen.queryByText(/番号の点/)).toBeNull();
   });
 
@@ -647,6 +646,14 @@ it("撮影時の切り出し倍率と画面の表示倍率を区別し、元に�
   fireEvent.click(screen.getByRole("button",{name:"元に戻す"}));
   expect(screen.queryByTestId("display-zoom")).toBeNull();
   expect(document.body.textContent).toContain("撮影時のズーム 約2.0倍");
+});
+
+it("レポートの発行元を所属に合わせ、不明な所属で社名を補わない",()=>{
+  const {rerender}=render(<ReportBody obs={obs({issuer:{name:"表示テスト店",phone:"123"}})} />);
+  expect(screen.getByTestId("report-issuer").textContent).toContain("表示テスト店");
+  expect(document.getElementById("report-print")?.textContent).not.toContain("メディプロ医薬");
+  rerender(<ReportBody obs={obs({issuer:null})} />);
+  expect(screen.queryByTestId("report-issuer")).toBeNull();
 });
 
 describe("お渡し用の評価と28型の付録",()=>{

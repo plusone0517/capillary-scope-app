@@ -15,7 +15,7 @@ import type { ReportGuide } from "./reportGuide";
 import { patientSummary } from "./patientSummary";
 import { resultAdvice } from "./MatchedAdvice";
 import { zoomLabel } from "./zoomLabel";
-import { LogoMark } from "./Logo";
+import { IssuerMark, IssuerText } from "./ReportIssuer";
 
 type Steps = ReturnType<typeof milestones>;
 type Props = { obs: Visit; prev: Visit | null; steps:Steps; qr?:string|null; guide:ReportGuide };
@@ -77,8 +77,9 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   const counted=source.some(p=>p.measurement);
   const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm);
   const mast=(page:number,title?:string)=><>
-    <div className="digest-head"><LogoMark size={36}/><b>毛細血管観察レポート</b><span>メディプロ医薬　{page} / {total}</span></div>
+    <div className="digest-head"><IssuerMark issuer={obs.issuer} size={34}/><b>毛細血管観察レポート</b><IssuerText issuer={obs.issuer} compact/><span>{page} / {total}</span></div>
     <div className="digest-id"><span>{obs.subjectName} 様</span><span>{date(obs.observedAt)}　{fingerLabel(obs.finger)}</span></div>
+    {page===1 && (obs.issuer?.phone || obs.issuer?.address) && <div className="rp-contact">{obs.issuer.address}　{obs.issuer.phone && "電話 "+obs.issuer.phone}</div>}
     {title && <h1>{title}</h1>}
     {obs.subjectName.includes("（ダミー）") && <b>表示確認用の架空の記録です。</b>}
   </>;

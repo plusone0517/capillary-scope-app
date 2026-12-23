@@ -38,7 +38,7 @@ import {
   FOLLOW_LEVEL_LABELS,
   shapeGuideByCode,
 } from "./reportGuide";
-import { LogoMark } from "./Logo";
+import { IssuerMark, IssuerText } from "./ReportIssuer";
 import { AiCompareBlock } from "./AiCompare";
 import { CapillaryGradeChart } from "./CapillaryGradeChart";
 import { GradeBasis } from "./GradeBasis";
@@ -322,7 +322,7 @@ export function ReportBody({
     <div id="report-print" className="bg-[var(--surface)]">
       <div className="bg-[var(--paper)] px-5 py-4 sm:px-7">
         <div className="r-head flex items-start gap-3">
-          <LogoMark size={46} className="mt-1 shrink-0" />
+          <IssuerMark issuer={obs.issuer}/>
           <div className="min-w-0 flex-1">
             <h1 className="r-title">毛細血管観察レポート</h1>
             {/* 項目の途中で折り返さないよう、項目ごとにまとめる。 */}
@@ -334,11 +334,7 @@ export function ReportBody({
               {obs.customer?.memberNumber && <span>会員番号：{obs.customer.memberNumber}</span>}
             </p>
           </div>
-          <p className="r-src r-issuer shrink-0 pt-2 text-right">
-            毛細血管 観察・記録システム
-            <br />
-            メディプロ医薬
-          </p>
+          <IssuerText issuer={obs.issuer}/>
         </div>
         {isDummySubject(obs.subjectName) && (
           <p className="r-src mt-1">

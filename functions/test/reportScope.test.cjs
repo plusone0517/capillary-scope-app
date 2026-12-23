@@ -129,3 +129,36 @@ test("QR playback is opt-in, pinned and stops on expiry, replacement, reassignme
   await issue("a");
   await assert.rejects(play(final.token));
 });
+
+test("issuer follows the record, including a QR issued by headquarters, without private fields",async()=>{
+  data.set("salons/A",{name:"Shop A",credit:800,reportIssuer:{name:"Office A",phone:"123",private:"hidden"}});
+  data.set("salons/B",{name:"Shop B"});
+  for (const id of ["r","site"]) {
+    const token=(await issue("root",id)).token;
+    const report=await open(token,id);
+    assert.deepEqual(report.issuer,{name:"Office A",phone:"123",address:"",logo:""});
+    data.set("salons/A",{name:"Shop A"});
+    assert.equal((await open(token,id)).issuer.name,"Shop A");
+    data.set("salons/A",{name:"Shop A",reportIssuer:{name:"Office A",phone:"123"}});
+  }
+  const {reportIssuer}=require("../lib/reportIssuer");
+  assert.equal(await reportIssuer(["A","B"]),null);
+  assert.equal(await reportIssuer(["missing"]),null);
+  assert.deepEqual(await reportIssuer([]),{name:"メディプロ医薬",company:true});
+});
+test("only an active manager can edit public fields at their own active shop",async()=>{
+  const save=(uid,salonId,extra={})=>app.saveReportIssuer.run({auth:{uid},data:{salonId,name:" display ",...extra}});
+  data.set("salons/B",{name:"registered",credit:700});
+  await assert.rejects(save("a","A"),denied);
+  await assert.rejects(save("root","B"),denied);
+  await assert.rejects(save("b","A"),denied);
+  await assert.rejects(save("b","B",{logo:"https://example.invalid/p.jpg"}),{code:"invalid-argument"});
+  await save("b","B",{credit:100,company:true});
+  assert.deepEqual(data.get("salons/B").reportIssuer,{name:"display",phone:"",address:"",logo:""});
+  assert.equal(data.get("salons/B").credit,700);
+  data.get("salons/B").active=false;
+  await assert.rejects(save("b","B"),denied);
+  data.get("salons/B").active=true;
+  data.get("staff/b").active=false;
+  await assert.rejects(save("b","B"),denied);
+});

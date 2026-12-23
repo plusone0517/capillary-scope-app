@@ -59,10 +59,20 @@ it("manager cannot mount company tabs or display other shops and headquarters st
   const {staff,container}=mount("manager");
   await screen.findByText("店舗キー設定");
   expect(staff).not.toHaveBeenCalled();
-  expect(screen.getAllByRole("tab").map(e=>e.textContent)).toEqual(["自店AI設定","自店スタッフ","クレジット"]);
+  expect(screen.getAllByRole("tab").map(e=>e.textContent)).toEqual(["自店AI設定","レポートの発行元","自店スタッフ","クレジット"]);
   fireEvent.click(screen.getByText("自店スタッフ"));
   await screen.findByText("店員A");
   expect(container.textContent).not.toMatch(/本部|店員B|別の店舗|管理者|自社AI設定|操作ログ|お客様台帳|アカウント発行/);
+});
+it("saves customer-facing issuer for the manager's own shop", async()=>{
+  const {container}=mount("manager");
+  const save=vi.spyOn(api,"saveReportIssuer").mockResolvedValue(undefined);
+  fireEvent.click(await screen.findByRole("tab",{name:"レポートの発行元"}));
+  expect(container.textContent).not.toContain("別の店舗");
+  fireEvent.change(screen.getByLabelText("レポートに載せる名前"),{target:{value:"表示用クリニック"}});
+  fireEvent.click(screen.getByText("発行元を保存する"));
+  await screen.findByText("レポートの発行元を保存しました。");
+  expect(save).toHaveBeenCalledWith({salonId:"A",name:"表示用クリニック",phone:"",address:"",logo:""});
 });
 it("company admin retains the administration page and no shop settings",()=>{
   mount("admin");

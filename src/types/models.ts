@@ -178,6 +178,7 @@ export interface ObservationConsent {
 export type ObservationStatus = "draft" | "finalized";
 
 export interface Observation {
+  salonIds?: string[];
   patientId: string;
   /** 観察日時。 */
   recordedAt: Timestamp;

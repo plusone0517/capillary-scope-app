@@ -147,6 +147,11 @@ export function SiteExamScreen({
   // 同意の記録。AIによる解析に同意があるときだけ、画像を外のAIへ送る。
   const [consent, setConsent] = useState<ConsentState>(UNCONFIRMED_CONSENT);
   const queryClient = useQueryClient();
+  const issuer=useQuery({
+    queryKey:["reportIssuer",customer?.id??null],
+    queryFn:()=>api.getReportIssuer(customer?.id),
+    enabled:step===2,
+  });
   const history = useQuery({
     queryKey: ["siteExams", customer?.id, kind],
     queryFn: () => api.listSiteExams({ customerId: customer!.id, target: kind }),
@@ -363,7 +368,7 @@ export function SiteExamScreen({
       )}
 
       {step === 2 && (
-        <ReportStep
+        <ReportStep issuer={issuer.data??null}
           kind={kind}
           sites={exam.sites}
           images={Object.fromEntries(Object.entries(shots).map(([id, img]) => [id, img?.previewUrl]))}

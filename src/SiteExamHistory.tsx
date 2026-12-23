@@ -107,7 +107,7 @@ export function SiteExamReport({
   qrDataUrl?: string | null;
 }) {
   return (
-    <ReportStep
+    <ReportStep issuer={exam.issuer}
       kind={exam.target}
       sites={exam.target === "skin" ? skinSites : scalpSites}
       items={exam.target === "skin" ? skinItems : scalpItems}
