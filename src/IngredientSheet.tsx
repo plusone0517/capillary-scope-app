@@ -1,32 +1,55 @@
-// 一般向けの資料。観察値・形・顧客属性を受け取らず、購入先や用量を案内しない。
-const ingredients=[
-  ["オメガ3脂肪酸（EPA・DHA）","血液中の中性脂肪",
-    "魚の脂に含まれます。EPA・DHAの摂取で中性脂肪が下がった研究があります。指先の血流速度から中性脂肪の値や必要量は分かりません。",
-    "米国国立衛生研究所　栄養補助食品局　Omega-3 Fatty Acids"],
-  ["カカオフラバノール","血管の広がりやすさ",
-    "カカオに含まれるポリフェノールの一種です。腕の動脈が血流に応じて広がる反応を調べた研究があります。研究ごとに結果に幅があり、指先の毛細血管の本数が増えることを示したものではありません。",
-    "無作為化試験の統合研究　PMID 31524216"],
-  ["オーツ麦β-グルカン","LDLコレステロール",
-    "オーツ麦に含まれる水溶性食物繊維です。複数の試験をまとめた研究でLDLコレステロールの低下が報告されています。LDLの値は血液検査で確認します。",
-    "無作為化試験の統合研究　PMID 27724985"],
-  ["セイロンシナモン","血糖などを研究中",
-    "香辛料の一種です。シナモンの研究では品種や使用部位が異なります。ほかの品種の結果をそのまま当てはめることはできず、血糖や指先の血流に対する効果は確立していません。",
-    "米国国立補完統合衛生センター　Cinnamon"]
+// 個別の判定とは分け、食材と使い方を先に紹介する。購入先や用量は案内しない。
+const foods = [
+  {
+    food: "さば・いわし",
+    topic: "オメガ3脂肪酸（EPA・DHA）",
+    dish: "さばの水煮缶をトマトと一緒に煮ると、手軽に魚の主菜が作れます。",
+    note: "さばやいわしの脂に含まれるEPA・DHAは、血液中の中性脂肪との関係が研究されています。中性脂肪の値は血液検査で確認します。",
+    source: "米国国立衛生研究所　栄養補助食品局　Omega-3 Fatty Acids",
+  },
+  {
+    food: "オートミール",
+    topic: "オーツ麦β-グルカン",
+    dish: "だしでやわらかく煮て、卵とねぎを加えると、和風のおかゆになります。",
+    note: "オーツ麦に含まれる水溶性の食物繊維です。複数の試験をまとめた研究で、LDLコレステロールの低下が報告されています。",
+    source: "無作為化試験の統合研究　PMID 27724985",
+  },
+  {
+    food: "純ココア",
+    topic: "カカオフラバノール",
+    dish: "少量のお湯で練ってから、温めた牛乳や豆乳を少しずつ注ぐと、なめらかに仕上がります。",
+    note: "カカオに含まれるポリフェノールの一種で、加工方法によって含有量が変わります。腕の動脈が広がる反応についての研究と、指先の毛細血管の観察は別のものです。",
+    source: "ココアの成分分析　PMID 18710243　／　無作為化試験の統合研究　PMID 31524216",
+  },
+  {
+    food: "りんごとシナモン",
+    topic: "セイロンシナモン（香辛料）",
+    dish: "薄切りにしたりんごをフライパンで焼き、仕上げにシナモンを少し振ると香りが引き立ちます。",
+    note: "セイロンシナモンはシナモンの一種です。研究で使われた品種や部位はさまざまで、血糖や指先の血流への効果は確立していません。",
+    source: "米国国立補完統合衛生センター　Cinnamon",
+  },
 ] as const;
-export function IngredientSheet({compact=false}:{compact?:boolean}) {
-  if(compact)return <section className="ingredient-note" data-testid="ingredient-note">
-    <b>参考　血管ケアとサプリ成分</b>　観察結果から摂取の必要性は判断できません。
-    <p>オメガ3（EPA・DHA）は中性脂肪、カカオフラバノールは血管の広がり、オーツ麦β-グルカンはLDLコレステロールについて研究されています。セイロンシナモンの血流への効果は未確立です。</p>
+
+const title = "身近な食品と含まれる成分";
+
+export function IngredientSheet({ compact = false }: { compact?: boolean }) {
+  if (compact) return <section className="ingredient-note" data-testid="ingredient-note">
+    <b>参考　{title}</b>
+    <p>さばの水煮（オメガ3）はトマト煮に、オートミール（オーツ麦β-グルカン）はおかゆに。純ココア（カカオフラバノール）は牛乳に溶かし、セイロンシナモンは焼きりんごの香りづけに使えます。</p>
   </section>;
-  return <section className="ingredient-sheet" data-testid="ingredient-sheet" aria-label="参考資料　血管ケアとサプリ成分">
-    <header><div>メディプロ医薬　／　参考資料</div><h2>血管ケアとサプリ成分</h2>
-      <p>研究で調べた項目は、成分ごとに異なります。撮影した血管の形や本数から、特定の成分の不足やサプリメントの必要性を判断することはできません。</p>
+  return <section className="ingredient-sheet" data-testid="ingredient-sheet" aria-label={`参考資料　${title}`}>
+    <header><div>メディプロ医薬　／　参考資料</div><h2>{title}</h2>
+      <p>普段の食事に取り入れやすい料理の例と、食材について分かっていることを紹介します。指先の血管の形や本数から、特定の栄養素が不足しているかどうかは分かりません。</p>
     </header>
-    {ingredients.map(([name,topic,description,source])=><article key={name}>
-      <div><h3>{name}</h3><strong>{topic}</strong></div>
-      <p>{description}</p><small>{source}</small>
+    {foods.map(({ food, topic, dish, note, source }) => <article key={food}>
+      <h3>{food}</h3>
+      <p>{dish}</p>
+      <p><strong>{topic}</strong>　{note}</p>
+      <small>{source}</small>
     </article>)}
-    <footer><b>服薬中の方へ</b><p>薬とサプリメントの組み合わせによっては、薬の作用に影響します。使い始める前に、商品の成分表示とお薬手帳を医師や薬剤師に見せて相談してください。</p>
-      <small>消費者庁「健康食品Ｑ＆Ａ」</small></footer>
+    <footer><b>服薬中の方へ</b>
+      <p>サプリメントは薬の作用に影響することがあります。利用を考えている方は、成分表示とお薬手帳を医師や薬剤師に見せて相談してください。</p>
+      <small>消費者庁「健康食品Ｑ＆Ａ」</small>
+    </footer>
   </section>;
 }

@@ -393,7 +393,11 @@ try {
       assert.equal(await page.locator("#scope-digest .rp-three .advice-end").count(),await report.locator(".advice-end").count());
       assert.equal(await page.locator("#scope-digest .ingredient-note").count(),1);
       const ingredientNote = await page.locator("#scope-digest .ingredient-note").textContent();
-      assert.doesNotMatch(ingredientNote,/ゼアキサンチン|黄斑|AREDS/);
+      assert.doesNotMatch(ingredientNote,/ゼアキサンチン|黄斑|AREDS|サプリ/);
+      assert.ok(ingredientNote.includes("身近な食品と含まれる成分"));
+      for(const [food,component] of [["さば","オメガ3"],["オートミール","オーツ麦β-グルカン"],["純ココア","カカオフラバノール"]]) {
+        assert.ok(ingredientNote.includes(food) && ingredientNote.indexOf(food)<ingredientNote.indexOf(component));
+      }
       for (const name of ["オメガ3","カカオフラバノール","オーツ麦β-グルカン","セイロンシナモン"]) assert.ok(ingredientNote.includes(name));
       assert.equal(await page.locator("#scope-digest .measure-sheet").count(),0);
       assert.equal(await page.locator("#scope-digest .ml-compact small").count(),4);

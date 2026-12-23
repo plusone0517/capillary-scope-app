@@ -336,7 +336,8 @@
 .ingredient-sheet header h2 {font-size:1.65em;letter-spacing:.035em;font-weight:700}
 .ingredient-sheet header {border-bottom:2px solid #195b90;padding-bottom:.9em}
 .ingredient-sheet article {padding:.82em 0;border-bottom:1px solid #aec3d6;break-inside:avoid}
-.ingredient-sheet article>div {display:flex;flex-wrap:wrap;gap:0 1em;justify-content:space-between;align-items:baseline}
+.ingredient-sheet article>p:first-of-type {font-size:1.03em;color:#112e4c}
+.ingredient-sheet article>p+p {font-size:.95em;color:#344f64}
 .ingredient-sheet h3 {font-size:1.14em;font-weight:700}
 .ingredient-sheet p {margin:.2em 0}
 .ingredient-sheet small {display:block;color:#4c6379;font-size:.88em}
@@ -344,7 +345,7 @@
 @media(max-width:600px){.ingredient-sheet{font-size:16px;padding:1em}.ingredient-sheet header h2{font-size:1.28em}}
 @media print {
  #report-print .ingredient-sheet,.ingredient-sheet {break-before:page;margin:0;padding:3mm;font-size:11.8pt;line-height:1.52}
- .ingredient-sheet article{padding:3.1mm 0}
+ .ingredient-sheet article{padding:2.4mm 0}
  .ingredient-sheet header h2 {font-size:20pt;margin:0 0 2mm}
  .ingredient-sheet article h3 {font-size:13.5pt}
  .ingredient-sheet small{font-size:9pt}

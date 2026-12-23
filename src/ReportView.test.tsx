@@ -388,11 +388,21 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(resultAdvice(visit,false)).toBeNull();
     expect(resultAdvice({...visit,adviceMemo:adviceOptions(d)[0].text},false)?.rows[1][0]).toBe("食事");
   });
-  it("成分は28型の直前の参考資料。測り方と関係のない助言は掲載しない",()=>{
+  it("食品と料理例を成分より先に紹介し、サプリメントは末尾の注意事項だけに記載する",()=>{
     render(<ReportBody obs={obs({images:[],patterns:[],densityPerMm:null,densityFields:[]})}/>);
     const sheet=screen.getByTestId("ingredient-sheet");
     expect(sheet.querySelectorAll("article")).toHaveLength(4);
     expect(sheet.textContent).not.toMatch(/ゼアキサンチン|黄斑|AREDS/);
+    expect(sheet.querySelector("h2")?.textContent).toBe("身近な食品と含まれる成分");
+    expect(Array.from(sheet.querySelectorAll("article h3"),h=>h.textContent)).toEqual(["さば・いわし","オートミール","純ココア","りんごとシナモン"]);
+    for(const article of Array.from(sheet.querySelectorAll("article"))) {
+      expect(article.querySelector("p")?.textContent?.length).toBeGreaterThan(12);
+      expect(article.querySelector("p strong")).not.toBeNull();
+      expect(article.querySelector("p")?.querySelector("strong")).toBeNull();
+      expect(article.textContent).not.toContain("サプリ");
+    }
+    expect(sheet.querySelector("header")?.textContent).not.toContain("サプリ");
+    expect(sheet.querySelector("footer")?.textContent).toContain("サプリメント");
     expect(sheet.nextElementSibling).toBe(screen.getAllByTestId("pattern-sheet")[0]);
     for(const name of ["セイロンシナモン","オメガ3","カカオフラバノール","オーツ麦β-グルカン"])expect(sheet.textContent).toContain(name);
     expect(document.body.textContent).not.toMatch(/測り方ガイド|２点を選|2点を選|ピントを合わせ|目盛りを合わせま|撮りましょう/);
