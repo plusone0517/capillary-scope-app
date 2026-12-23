@@ -115,7 +115,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       {obs.summaryNote?.trim() && <p><b>所見のまとめ　</b>{obs.summaryNote.length<=60 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
     </section>
     <section className={"digest-page rp-two"+((source.length>=3 || steps.length>0) ? " rp-dense":"")}>
-      {mast(2,prev?"前回と今回の写真":"今回の写真と本数")}
+      {mast(2,prev?"前回と今回の写真":hasCount?"今回の写真と本数":"今回の写真")}
       {source.length>0 && <div className="digest-pair">
         {prev ? image(left,"前回 "+date(prev.observedAt)) : image(primary,"代表の写真")}
         {prev ? image(right,"今回 "+date(obs.observedAt)) : second && image(second,"別の写真")}
@@ -124,8 +124,6 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       {hasCount && !steps.length && <div className="digest-numbers">
         {prev?.densityPerMm!=null && <div>前回の本数<b>{formatDensity(prev.densityPerMm)}</b></div>}
         <div>今回の本数<b>{formatDensity(obs.densityPerMm)}</b></div></div>}
-      {!hasCount && <><h2>本数が分からない理由</h2>
-        <p>血管の本数を比べるには、写真の中で幅1mmがどこからどこまでかを確かめ、その間の血管を数えます。今回はその本数が記録されていません。血管が少ないかどうかは分かりません。</p></>}
       {steps.length>0 && <ThreeVisits steps={steps}/>}
       {counted && <h2>写真ごとに数えた本数</h2>}
       {source.length===0 && <p>今回は写真の記録がありません。</p>}
@@ -155,7 +153,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
           <figure><PatternDiagram code="normal" title="折り返しの説明図" className="h-28 w-full"/><figcaption>見方の例です。今回の判定ではありません。</figcaption></figure>
           {primary && image(primary,"今回の写真")}
         </div>
-        <p>今回は形の記録がないため、巻末の28種類のうち、どの形に近いかは分かりません。</p>
+        <p>巻末の参考資料では、毛細血管の形を28種類の図で紹介しています。</p>
       </>}
       {selected.slice(0,3).map(({code,match})=>{
         const p=match ? evidencePhoto(obs,code) : undefined;

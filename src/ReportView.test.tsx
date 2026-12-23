@@ -238,8 +238,7 @@ describe("レポートの標準の並び", () => {
     expect(card.textContent).toContain("3 本/mm");
     expect(card.textContent).toContain("数えた本数 3本／範囲 1.00 mm");
     expect(screen.queryByText(/番号の点/)).toBeNull();
-    // 目盛りの合わせ方は、数えた視野の記録から出す。
-    expect(screen.getByText("自動で読み取り（1.25 μm/px）")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/μm\/px|ピクセル|校正値/);
   });
 
   it("消した画像の記録が残っていても、いまある画像のぶんだけで判断する", () => {
@@ -290,8 +289,10 @@ describe("レポートの標準の並び", () => {
     expect(alert.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("撮影の条件に、目盛りの合わせ方を出す", () => {
-    render(<ReportBody obs={obs()} />);
+  it("目盛りの合わせ方は研究用の撮影条件にだけ出す", () => {
+    const {rerender}=render(<ReportBody obs={obs()} />);
+    expect(document.body.textContent).not.toContain("μm/px");
+    rerender(<ReportBody obs={obs()} trialMode/>);
     expect(screen.getByText("自動で読み取り（1.25 μm/px）")).toBeTruthy();
   });
 });
@@ -579,8 +580,8 @@ describe("実画像と28型の照合", () => {
     expect(document.body.textContent).not.toContain("先端候補 5本");
     expect(document.body.textContent).not.toContain("9 本/mm");
     const lead=screen.getByTestId("report-guide").textContent;
-    expect(lead).toContain("血管の形と本数を確認できませんでした");
-    expect(lead).toContain("同じ指をもう一度撮影");
+    expect(lead).toContain("指先の写真を記録しました");
+    expect(lead).toContain("血管の折り返しを確認しましょう");
     expect(screen.queryByTestId("reading-key")).toBeNull();
     expect(screen.queryByTestId("study-mean")).toBeNull();
     expect(screen.queryByTestId("shape-focus")).toBeNull();
@@ -621,7 +622,9 @@ it("形だけの記録では読み取れた範囲と次の行動を案内し、�
   expect(lead).toContain("No.28は、毛細血管が縦に長く見える形です。");
   expect(lead).toContain("2型糖尿病の方を対象");
   expect(lead).toContain("血糖値が高めのグループ");
-  expect(lead).toContain("形だけで血糖値の高低は判断できません");
+  expect(lead).toContain("毛細血管が長い傾向があります。");
+  expect(lead).toContain("血糖の状態は血液検査で確かめます。");
+  expect(lead).not.toMatch(/研究があります|仮集計|仮評価|画素|仮採点|暫定/);
   expect(lead).toContain("健診の血糖値やHbA1c");
   expect(screen.getByText("血糖との関係")).toBeTruthy();
   expect(lead).toContain("健康な人にも");
@@ -649,6 +652,10 @@ it("速度の単位と安定性の測定レベルを独立して表示する",()
   const {rerender}=render(<ReportBody obs={visit}/>);
   const level=(i:number)=>screen.getAllByTestId("measurement-row")[i].textContent;
   expect(level(2)).toContain("レベル2");
+  expect(level(2)).toContain("未測定");
+  expect(document.body.textContent).not.toMatch(/μm\/px|ピクセル|校正値/);
+  rerender(<ReportBody obs={visit} prev={prior(7)}/>);
+  expect(document.body.textContent).not.toMatch(/μm\/px|ピクセル|校正値/);
   expect(level(3)).toContain("ばらつき 40.8％");
   expect(level(3)).toContain("レベル3");
   rerender(<ReportBody obs={{...visit,calibrationUmPerPx:2,flowSpeedMmPerSec:0.12}}/>);
@@ -761,7 +768,7 @@ describe("お渡し用の評価と28型の付録",()=>{
   it("照合枚数がないときは番号順で、研究対象外の指には平均差を出さない",()=>{
     render(<ReportBody obs={obs({finger:"left_index",patterns:["hemorrhage","normal","elongated","vessel_hardening"],patternMatches:[]})}/>);
     const list=screen.getByTestId("shape-focus");
-    expect(list.textContent).toContain("頻度の順位は分かりません");
+    expect(list.textContent).toContain("巻末の図と同じ番号順");
     expect(Array.from(document.querySelectorAll(".rp-unmatched .rp-pattern-caption b"),el=>el.textContent))
       .toEqual(["No.13","No.1","No.28","No.2"]);
     expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.1","No.2","No.13"]);

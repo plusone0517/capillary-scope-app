@@ -36,7 +36,7 @@ export function adviceOptions(e:Evidence):Option[] {
   const light=e.patterns.includes("anemia");
   if(pale || light) {
     const reason=pale ? "色は「淡い」、流れは「"+(e.flow==="slow"?"やや遅い":"停滞")+"」と記録されました。" :
-      "今回の写真には細く淡い線（No.20）が見られました。見え方だけでは原因は分かりません。";
+      "今回の写真には細く淡い線（No.20）が見られました。";
     options.push(
       {title:"冷え",reason,check:"寒いと指先が冷えて白くなることがある",
         text:"寒いと指先が白くなるときは、急な冷えを避けるため、外出前に手袋を着けましょう。"},

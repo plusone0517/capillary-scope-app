@@ -200,7 +200,7 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
   elongated: [
     ["medical","根元まで写ると長く見えます。",2],
     ["general","血糖値は健診で確認します。",19],
-    ["research","2型糖尿病の方で、血糖値が高めの群は毛細血管が平均して長めでした。",3],
+    ["research","2型糖尿病の方では、血糖値が高めの群で毛細血管が長い傾向があります。",3],
   ],
 };
 
