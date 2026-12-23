@@ -11,15 +11,12 @@ const ingredients=[
     "無作為化試験の統合研究　PMID 27724985"],
   ["セイロンシナモン","血糖などを研究中",
     "香辛料の一種です。シナモンの研究では品種や使用部位が異なります。ほかの品種の結果をそのまま当てはめることはできず、血糖や指先の血流に対する効果は確立していません。",
-    "米国国立補完統合衛生センター　Cinnamon"],
-  ["ゼアキサンチン","目の黄斑",
-    "網膜に含まれる色素です。加齢黄斑変性の進行について、ルテインなどと組み合わせた配合で研究されています。ゼアキサンチン単独で指先の血流が変わると示した研究ではありません。",
-    "米国国立眼研究所　AREDS／AREDS2"]
+    "米国国立補完統合衛生センター　Cinnamon"]
 ] as const;
 export function IngredientSheet({compact=false}:{compact?:boolean}) {
   if(compact)return <section className="ingredient-note" data-testid="ingredient-note">
     <b>参考　血管ケアとサプリ成分</b>　観察結果から摂取の必要性は判断できません。
-    <p>オメガ3（EPA・DHA）は中性脂肪、カカオフラバノールは血管の広がり、オーツ麦β-グルカンはLDLコレステロール、ゼアキサンチンは目の黄斑について研究されています。セイロンシナモンの血流への効果は未確立です。</p>
+    <p>オメガ3（EPA・DHA）は中性脂肪、カカオフラバノールは血管の広がり、オーツ麦β-グルカンはLDLコレステロールについて研究されています。セイロンシナモンの血流への効果は未確立です。</p>
   </section>;
   return <section className="ingredient-sheet" data-testid="ingredient-sheet" aria-label="参考資料　血管ケアとサプリ成分">
     <header><div>メディプロ医薬　／　参考資料</div><h2>血管ケアとサプリ成分</h2>

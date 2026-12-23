@@ -307,7 +307,7 @@ try {
     const report = page.locator("#report-print");
     const matches = report.getByTestId("pattern-evidence");
     await report.getByTestId("measurement-levels").waitFor();
-    assert.equal(await report.getByTestId("ingredient-sheet").locator("article").count(),5);
+    assert.equal(await report.getByTestId("ingredient-sheet").locator("article").count(),4);
     assert.equal(await report.getByTestId("shape-symptom").count(),28);
     await button("測り方ガイド").click();
     const guideDialog=page.getByRole("dialog",{name:"測り方ガイド"});
@@ -392,6 +392,9 @@ try {
       assert.equal(await page.locator("#scope-digest .rp-one .advice-end").count(),0);
       assert.equal(await page.locator("#scope-digest .rp-three .advice-end").count(),await report.locator(".advice-end").count());
       assert.equal(await page.locator("#scope-digest .ingredient-note").count(),1);
+      const ingredientNote = await page.locator("#scope-digest .ingredient-note").textContent();
+      assert.doesNotMatch(ingredientNote,/ゼアキサンチン|黄斑|AREDS/);
+      for (const name of ["オメガ3","カカオフラバノール","オーツ麦β-グルカン","セイロンシナモン"]) assert.ok(ingredientNote.includes(name));
       assert.equal(await page.locator("#scope-digest .measure-sheet").count(),0);
       assert.equal(await page.locator("#scope-digest .ml-compact small").count(),4);
       assert.doesNotMatch(await page.locator("#scope-digest").innerText(),/150人|68人|詳細確認/);

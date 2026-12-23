@@ -391,9 +391,10 @@ describe("レポートの書き方（結論から読める）", () => {
   it("成分は28型の直前の参考資料。測り方と関係のない助言は掲載しない",()=>{
     render(<ReportBody obs={obs({images:[],patterns:[],densityPerMm:null,densityFields:[]})}/>);
     const sheet=screen.getByTestId("ingredient-sheet");
-    expect(sheet.querySelectorAll("article")).toHaveLength(5);
+    expect(sheet.querySelectorAll("article")).toHaveLength(4);
+    expect(sheet.textContent).not.toMatch(/ゼアキサンチン|黄斑|AREDS/);
     expect(sheet.nextElementSibling).toBe(screen.getAllByTestId("pattern-sheet")[0]);
-    for(const name of ["ゼアキサンチン","セイロンシナモン","オメガ3","カカオフラバノール","オーツ麦β-グルカン"])expect(sheet.textContent).toContain(name);
+    for(const name of ["セイロンシナモン","オメガ3","カカオフラバノール","オーツ麦β-グルカン"])expect(sheet.textContent).toContain(name);
     expect(document.body.textContent).not.toMatch(/測り方ガイド|２点を選|2点を選|ピントを合わせ|目盛りを合わせま|撮りましょう/);
     expect(screen.queryByTestId("report-advice")).toBeNull();
   });
