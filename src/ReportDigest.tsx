@@ -208,7 +208,7 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
   const [full,setFull]=useState(initialView==="full");
   const reader=useRef<HTMLDivElement>(null);
   const jump=(index:number)=>{
-    const title=reader.current?.querySelectorAll<HTMLElement>(".tp-sheet>h1")[index];
+    const title=reader.current?.querySelectorAll(".tp-sheet")[index]?.querySelector<HTMLElement>("h1");
     title?.focus({preventScroll:true});
     title?.scrollIntoView({block:"start"});
   };
