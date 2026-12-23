@@ -1,8 +1,9 @@
 import type { ObservationRecord as Visit } from "./api";
 import { readCheck } from "./flowSegments";
 import { comparison } from "./fieldReview";
-import { itemMeaning, type ScoringRule, scoreSix, sixItems } from "./observationSix";
-import { countFunction, countOutlook } from "./densityReading";
+import { type ScoringRule, scoreSix, sixItems } from "./observationSix";
+import { interpretItem } from "./sixInterpretations";
+import { countOutlook } from "./densityReading";
 import { ReadingExamples } from "./ReadingExamples";
 
 type Score=NonNullable<ReturnType<typeof scoreSix>>;
@@ -23,16 +24,6 @@ function Radar({now,before}:{now:Score;before:Score|null}) {
       {["本数","形","幅","間隔","速さ","安定性"].map((t,i)=><text key={t} x={[108,189,189,108,26,26][i]} y={[13,50,125,165,125,50][i]} textAnchor="middle" fill="#163251" fontSize="12">{t}</text>)}
     </svg>
   </div>;
-}
-
-export function DensityOutlook({density,overview=false}:{density:NonNullable<ReturnType<typeof countOutlook>>;overview?:boolean}){
-  return <div className="six-outlook" data-testid="density-outlook">
-      <strong>血管の本数とこれからの見通し</strong>
-      {overview && <div><b>{density.letter}の理由</b><span>{density.reason}{density.neighbor}{itemMeaning.count}</span></div>}
-      <div><b>多いと</b><span>{countFunction.maintained}</span></div>
-      <div><b>減ると</b><span>{countFunction.reduced}</span></div>
-      <div><b>これから</b><span><span className="six-change">{density.change}</span>{density.outlook}</span></div>
-    </div>;
 }
 
 // 受付番号、画像、担当者用の理由や機器の情報を表示データに混ぜない。
@@ -65,39 +56,31 @@ export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
       "血流の速さは、動きを追えた2区間の平均です。" :
     !speed && stability ? "動画の前半・中盤・後半で、流れの変化を比べました。" :
     "撮影した範囲で確認できた項目を載せています。";
-  return <section className={"six-results r-keep"+(compact?" six-compact":"")} aria-label={title} data-testid="six-results">
+  return <section className={"six-results"+(compact?" six-compact r-keep":" six-explained")} aria-label={title} data-testid="six-results">
     <strong className="six-title">{title}</strong>
     {score && <Radar now={score} before={compare}/>}
-    <dl>{visible.map(({id,label,result})=>{
+    <dl className="six-items">{visible.map(({id,label,result})=>{
       const mark=score?.marks.find(m=>m.id===id);
       const grade=mark?.letter??result!.grade;
       const comparable=(id==="count" && matched?.densityDelta) ||
         ((id==="speed" || id==="stability") && matched?.speedDelta);
       const before=comparable ? prior.find(row=>row.id===id)?.result : null;
+      const reading=interpretItem(id,result!,obs,density,before,compact);
       return <div key={id} data-item={id}><dt>{label}</dt>
         <dd>{result!.text}{grade&&<b aria-label={"評価 "+grade}>{grade}</b>}
           {mark&&<span>{mark.points} / {mark.max}点</span>}</dd>
         {!compact && before && <dd className="six-prev">前回　{before.text}</dd>}
-        <dd className="six-note">
-          {id==="count" && density ? <>
-            <span>{explain && !compact ? result!.note : density.reason}</span>
-            <span>{compact ? "本数が多いほど高評価です。" : itemMeaning.count}</span>
-          </> : id==="shape" ? <>
-            <span>{result!.note}</span>
-            {!compact && <span>{grade==="F" || obs.referralGiven ? "写真と一緒に医師に相談しましょう。" : "次回も同じ場所で形の変化を見ます。"}</span>}
-          </> : <>
-            <span>{itemMeaning[id]}</span>
-            {!compact && <><span>{result!.note}</span><ReadingExamples id={id}/></>}
-          </>}
+        {!compact && (id==="width" || id==="spacing") && <dd className="six-diagram"><ReadingExamples id={id}/></dd>}
+        <dd className="six-note" data-testid={id==="count" ? compact?"digest-count-meaning":"density-outlook" : undefined}>
+          <span className="six-meaning">{reading.meaning}</span>
+          <span className="six-next"><b>これから</b>{reading.next}</span>
         </dd>
       </div>;
     })}</dl>
-    {density && explain && !compact && <DensityOutlook density={density}/>}
     {visible.length<rows.length && <div className="six-scope">{note}</div>}
     {explain && sections && sections.length>=2 && sections.length<=3 && sections.every(s=>s.title) && <>
       <strong className="six-title six-flow">動画の中で、速さはどう変わった？</strong>
       <dl className="six-segments">{sections.map(s=><div key={s.title}><dt>{s.title}</dt><dd>{s.text}</dd></div>)}</dl>
     </>}
-    {explain && !density && <p className="six-guide">同じ指の同じ場所を記録すると、前回と今回の違いを見比べやすくなります。</p>}
   </section>;
 }

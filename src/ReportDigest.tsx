@@ -7,7 +7,7 @@ import { fingerLabel, formatDensity, formatSpeed, primaryImageOf } from "./compa
 import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
 import { loopMm } from "./observationSix";
-import { DensityOutlook, ObservationResults } from "./ObservationResults";
+import { ObservationResults } from "./ObservationResults";
 import { PatternAppendix, ReadingKey, ResearchMean } from "./ReportGuidePages";
 import { focusExplanation, followLabel, recordedShapes, shapeNotes } from "./shapeReading";
 import { patternNumberByCode } from "./patterns";
@@ -55,7 +55,6 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
         {result.facts.map(line=><p className="r-body" key={line}>{line}</p>)}
         <PatternNumbers shapes={recordedShapes(obs)}/>
       </div>
-      {result.count && <DensityOutlook density={result.count} overview/>}
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
       <div className="patient-next r-keep"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p className="r-body">{result.action}</p></div>
@@ -112,10 +111,9 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       </div>
       <h2>結果の見方</h2>
       <p>{result.assessment.join("")}</p>
-      {result.count && <div className="rp-count-meaning" data-testid="digest-count-meaning">
+      {total===7 && result.count && <div className="rp-count-meaning" data-testid="digest-count-meaning">
         <p><b>本数が{result.count.letter}の理由　</b>{result.count.reason}{result.count.neighbor}</p>
         <p><b>この先の見通し　</b>{result.count.change}{result.count.outlook}</p>
-        {total===5 && <p>血液の通う毛細血管が多いと、皮膚の細胞の近くまで酸素を運べます。減ると、酸素が届きにくい所ができることがあります。</p>}
       </div>}
       <div className="patient-next"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p>{result.action}</p></div>
       {primary && <div className="digest-main">{image(primary,"観察写真")}</div>}
@@ -188,7 +186,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     </section>
     {total===7 && <>
       <section className="digest-page rp-measurements">
-        {mast(4,"今日の記録の読み方")}
+        {mast(4,"今回の結果とこれからの見通し")}
         <ObservationResults obs={obs} prev={prev} explain/>
         <Advice obs={obs} guide={guide}/>
       </section>

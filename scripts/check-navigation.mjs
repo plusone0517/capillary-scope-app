@@ -451,6 +451,7 @@ try {
     assert.ok(observations.includes("shape"));
     assert.equal(await report.getByTestId("density-outlook").count(),Number(observations.includes("count")));
     assert.equal(await results.locator(".six-note").count(),observations.length);
+    assert.equal(await results.locator("[data-item] .six-next").count(),observations.length);
     assert.equal(await report.locator(".rv-meaning").count(),0);
     assert.equal(observations.includes("count"),mode==="研究");
     assert.equal(observations.includes("speed"),false);
@@ -650,6 +651,7 @@ try {
       assert.equal(await page.locator("#scope-digest .six-compact dt").count(),observations.length);
       assert.equal(await page.locator("#scope-digest [data-testid=digest-count-meaning]").count(),Number(observations.includes("count")));
       assert.equal(await page.locator("#scope-digest .six-compact .six-note").count(),observations.length);
+      assert.equal(await page.locator("#scope-digest .six-compact .six-next").count(),observations.length);
       assert.doesNotMatch(await page.locator("#scope-digest .six-compact").innerText(),/スタッフ用|レベル|未測定|未記録|測定不能|総合評価/);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);
@@ -672,6 +674,7 @@ try {
       assert.deepEqual(heads.map(x=>x.trim().slice(-5)),["1 / 7","2 / 7","3 / 7","4 / 7","5 / 7","6 / 7","7 / 7"]);
       assert.deepEqual(await extended.locator(".rp-measurements [data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item)),observations);
       assert.equal(await extended.locator(".rp-measurements .six-note").count(),observations.length);
+      assert.equal(await extended.locator(".rp-measurements .six-next").count(),observations.length);
       assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
       assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
       assert.equal(await extended.locator(".rp-sheet .rp-entry svg.rp-drawing").count(),28);

@@ -720,7 +720,7 @@ it("6本はCになる理由、良い方向と、今後減る場合の意味を�
   const now=obs({densityPerMm:6,densityMeasurement:null});
   const {rerender}=render(<ReportBody obs={now}/>);
   const text=screen.getByTestId("report-guide").textContent;
-  expect(screen.getByTestId("density-outlook").compareDocumentPosition(screen.getByTestId("six-results"))&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByTestId("six-results").querySelector('[data-item="count"] .six-next')?.textContent).toContain("減り続けるとき");
   for(const t of ["1mmに6本","6〜6.9本がC","Bは7本","1本少なめ","本数が多いほど","血液が流れる毛細血管","酸素","同じ場所で6本前後","減り続けるとき"])
     expect(text).toContain(t);
   expect(text).not.toMatch(/行きと帰りを合わせて|酸素不足です|発症|前回の/);
@@ -764,7 +764,17 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
     rerender(<ObservationResults obs={record} prev={null} compact={compact}/>);
     const text=notes();
     expect(text).toHaveLength(6);
-    ["本数が多いほど","ゆるやかに曲がって","太さが同じでも","隣の血管","1秒間","ばらつきが小さいほど"].forEach((phrase,i)=>expect(text[i]).toContain(phrase));
+    ["本数が多いほど","ゆるやかに曲がって","Ｕ字","隣の血管","指先","順に速くなりました"].forEach((phrase,i)=>expect(text[i]).toContain(phrase));
+    const next=Array.from(screen.getByTestId("six-results").querySelectorAll(".six-next"),n=>n.textContent);
+    expect(new Set(next).size).toBe(6);
+    for(const note of next)expect(note).toMatch(/^これから.+/);
+    if(!compact){
+      expect(text[2]).toContain("太さが同じでも");
+      expect(text[2]).toContain("0.03 mm〜0.05 mm");
+      expect(text[3]).toContain("本数");
+      expect(text[4]).toContain("1秒間");
+      expect(text[5]).toContain("ばらつきが小さいほど");
+    }
     expect(text[2]).not.toMatch(/血圧|血糖|異常|血液量/);
     expect(screen.getByTestId("six-results").querySelectorAll(".six-examples")).toHaveLength(compact?0:2);
   }
@@ -775,6 +785,21 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
   expect(screen.queryByRole("img",{name:/折り返しの幅の例/})).toBeNull();
   rerender(<ReportBody obs={spacingOnly}/>);
   expect(screen.getByTestId("field-geometry").textContent).not.toContain("平均外幅");
+});
+
+it("動画の変化は実際の順序で説明し、同じ値や欠けた区間に速さの変化を作らない",()=>{
+  const video=(parts:Array<number|null>)=>obs({densityPerMm:null,densityMeasurement:null,patterns:[],
+    flowCheck:{version:1,parts:parts as [number|null,number|null,number|null],issue:"ok"},flowSpeedMethod:"auto",
+    flowSpeedPxPerSec:60,flowSpeedMmPerSec:0.12,calibrationUmPerPx:2});
+  const {rerender}=render(<ObservationResults obs={video([90,60,30])} prev={null}/>);
+  const line=()=>document.querySelector('[data-item="stability"] .six-meaning')?.textContent;
+  expect(line()).toContain("順に遅く");
+  for(const [parts,expected] of [[[60,60,60],"ほぼ同じ"],[[70,40,70],"いったん遅く"],[[40,90,50],"中盤が一番速く"]] as const){
+    rerender(<ObservationResults obs={video([...parts])} prev={null}/>);
+    expect(line()).toContain(expected);
+  }
+  rerender(<ObservationResults obs={video([60,null,60])} prev={null}/>);
+  expect(line()).toBeUndefined();
 });
 
 it("6項目のどれが無くても総合点を出さず、実測のばらつき0％は記録する",()=>{

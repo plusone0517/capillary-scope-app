@@ -45,5 +45,5 @@ export function countOutlook(obs:Visit,prev:Visit|null) {
     direction==="up" ? "この先も"+n+"本前後なら、前回より多い状態を保てています。" :
     direction==="same" ? "次回も"+n+"本前後なら、見える本数は安定しています。" :
     "同じ場所で"+n+"本前後が続けば、本数は安定しています。減り続けるときは、血流の変化も確認しましょう。";
-  return {...current,direction,change,outlook};
+  return {...current,direction,change,outlook,consult};
 }

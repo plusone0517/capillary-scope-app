@@ -39,6 +39,14 @@ export function hasMeasuredSpeed(obs:Pick<Visit,"flowSpeedMmPerSec"|"calibration
   return !!confirmed && confirmed.parts.filter(positive).length>=2;
 }
 
+// 平均だけでは、一部だけに広い所があるのか読み取りにくい。表示と同じ精度で範囲を添える。
+function spread(n:number,unit:string,min:number,max:number){
+  if(n<2)return "";
+  const low=loopMm(min), high=loopMm(max);
+  return low===high ? n+unit+"とも"+(min<1?"":"約")+low+"です。" :
+    n+unit+"で"+low+"〜"+high+"でした。";
+}
+
 export function sixItems(obs: Visit): Item[] {
   const values: Partial<Record<ItemId, Value>> = {};
   const count=countReason(obs.densityPerMm);
@@ -57,22 +65,27 @@ export function sixItems(obs: Visit): Item[] {
   // 画像をまたぐ隙間や、折り返しを見つけられなかった箇所は数に入れない。
   // 先端を修正したあとに残った古い集計値は使わない。
   let widthSum=0, widthN=0, gapSum=0, gapN=0;
+  let narrow=Infinity, wide=0, near=Infinity, far=0;
   for (const m of measurements(obs).values()) {
     if (!m.calibrationSource || m.calibrationSource==="saved") continue;
     const {spacing,positions}=geometry(m);
     const widths=m.loopWidth?.widthsUm;
     if (widths && widths.length===m.count) for (const w of widths) {
-      if (positive(w)) {widthSum+=w; widthN++;}
+      if (positive(w)) {widthSum+=w; widthN++; narrow=Math.min(narrow,w); wide=Math.max(wide,w);}
     }
     if (spacing && positions.length>1) {
       gapSum+=(positions[positions.length-1]!.t-positions[0]!.t)*m.lengthMm*1000;
       gapN+=positions.length-1;
+      for(let i=1;i<positions.length;i++){
+        const gap=(positions[i]!.t-positions[i-1]!.t)*m.lengthMm*1000;
+        near=Math.min(near,gap);far=Math.max(far,gap);
+      }
     }
   }
   if (widthN && positive(widthSum)) values.width={value:widthSum/widthN,text:"平均 "+loopMm(widthSum/widthN),
-    note:"今回は"+widthN+"本の平均です。今後は同じ場所で幅の広い形が増えるかを見ます。"};
+    note:spread(widthN,"本",narrow,wide)};
   if (gapN && positive(gapSum)) values.spacing={value:gapSum/gapN,text:"平均 "+loopMm(gapSum/gapN),
-    note:"今回は"+gapN+"か所の記録です。間隔が広がる場合は、本数の変化も見ます。"};
+    note:spread(gapN,"か所",near,far)};
 
   const speed=obs.flowSpeedMmPerSec;
   const check=readCheck(obs.flowCheck);
