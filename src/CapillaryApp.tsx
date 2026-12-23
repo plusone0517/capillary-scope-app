@@ -1222,8 +1222,14 @@ export function ReportScreen({
           <span>再発行すると以前の未使用のQRは無効になります。</span>
         </div>}
       </div>}
-      {obs.patientId ? (
-        <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} />
+      {(obs.patterns.length===0 || obs.densityPerMm==null || (obs.video && !obs.flowSpeedMmPerSec)) && <div className="no-print patient-next" role="status">
+          <strong>お渡し前に確認してください</strong>
+          <p>{[!obs.patterns.length && "血管の形",obs.densityPerMm==null && "本数",obs.video && !obs.flowSpeedMmPerSec && "血流の速さ"].filter(Boolean).join("・")}の記録がありません。
+          {(!obs.patterns.length || obs.densityPerMm==null) && "写真を見直し、確認できた内容だけを所見に記録してください。"}
+          {obs.video && !obs.flowSpeedMmPerSec && "動画は「血流速度を測る」から確認できます。"}</p>
+        </div>}
+        {obs.patientId ? (
+          <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} />
       ) : !qr.draft && <DeliveryQrPanel qr={qr} />}
 
       <div className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] shadow-sm">

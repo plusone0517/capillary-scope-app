@@ -92,6 +92,24 @@ function LevelRows({items,previous}:{items:Row[];previous?:Row[]}) {
 export function MeasurementLevels({obs,prev,compact=false}:{obs:Visit;prev?:Visit|null;compact?:boolean}) {
   const items=measurementLevels(obs);
   const check=readCheck(obs.flowCheck);
+  if(obs.densityPerMm==null && !obs.flowSpeedPxPerSec && !obs.flowSpeedMmPerSec && !check){
+    const n=new Set(obs.patterns).size;
+    const rows=[
+      ["形",n ? n+"種類を記録" : "形の記録なし",n?"写真と図で見比べられます。":"写真で形を見直します。"],
+      ["本数","本数の記録なし","写真の幅1mmの中で数えます。"],
+      ["血流の速さ","速さの記録なし","動画で血液が進む距離を測ります。"],
+      ["流れの変化","速さを測ってから確認","動画の始め・中ごろ・終わりで比べます。"]
+    ];
+    if(compact)return <section className="ml-compact"><b>今回の記録</b><div>
+      {rows.map(([key,value,note])=><div key={key}><strong>{key}</strong><span>{value}</span><small>{note}</small></div>)}
+    </div></section>;
+    return <section className="ml-report r-keep" data-testid="measurement-levels">
+      <h2>今回の記録</h2><div className="ml-rows">
+      {rows.map(([key,value,note])=><div className="ml-row" data-testid="measurement-row" key={key}>
+        <strong>{key}</strong><div>{value}</div><div>{note}</div>
+      </div>)}</div>
+    </section>;
+  }
   if(compact)return <section className="ml-compact" aria-label="4項目の測定レベル">
     <b>測定レベル　<span>{legend}</span></b>
     <p>写真や動画でどこまで確認できたかを示します。健康状態を表す点数ではありません。</p>

@@ -44,6 +44,7 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
       </div>
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
+      <div className="patient-next r-keep"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p className="r-body">{result.action}</p></div>
     </div>
   </div>;
 }
@@ -72,6 +73,9 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   const left=prev ? photosFor(prev)[best?.i ?? Math.max(0,prev.images.findIndex(i=>i.isPrimary))] : null;
   const right=best ? source[best.j] : primary;
   const selected=recordedShapes(obs);
+  const second=source.find(p=>p.id!==primary?.id);
+  const counted=source.some(p=>p.measurement);
+  const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm);
   const mast=(page:number,title?:string)=><>
     <div className="digest-head"><LogoMark size={36}/><b>毛細血管観察レポート</b><span>メディプロ医薬　{page} / {total}</span></div>
     <div className="digest-id"><span>{obs.subjectName} 様</span><span>{date(obs.observedAt)}　{fingerLabel(obs.finger)}</span></div>
@@ -83,7 +87,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     {p?.url ? <CountedImage src={p.url} alt={caption} measurement={p.measurement ?? null}/> : <p>写真の記録なし</p>}
   </div>;
   return <>
-    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+(obs.summaryNote?.length??0)>178 || result.consult ? " rp-dense":"")}>
+    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+result.action.length+(obs.summaryNote?.length??0)>178 || result.consult ? " rp-dense":"")}>
       {mast(1,"今回の観察結果")}
       <div className="sv-summary">
         <strong className={result.consult?"digest-important":undefined}>{result.headline}</strong>
@@ -91,30 +95,32 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       </div>
       <h2>結果の見方</h2>
       <p>{result.assessment.join("")}</p>
-      <ReadingKey obs={obs}/>
+      <div className="patient-next"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p>{result.action}</p></div>
       <div className="digest-main">{image(primary,"観察写真")}</div>
-      <MeasurementLevels compact obs={obs}/>
+      {total===5 && <MeasurementLevels compact obs={obs}/>}
       {obs.summaryNote?.trim() && <p><b>所見のまとめ　</b>{obs.summaryNote.length<=60 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
     </section>
     <section className={"digest-page rp-two"+(source.length>=4 ? " rp-dense":"")}>
-      {mast(2,"前回との比較と本数の見方")}
-      <div className="digest-pair">
-        {prev ? image(left,"前回 "+date(prev.observedAt)) :
-          <div className="rp-first"><b>前回</b>前回の写真はありません。</div>}
-        {image(right,"今回 "+date(obs.observedAt))}
-      </div>
-      <p>{prev ? fieldSentence(prev,obs) : "今回は前回との差を表示していません。"}</p>
-      <div className="digest-numbers"><div>前回の本数<b>{prev ? formatDensity(prev.densityPerMm) : "前回の記録なし"}</b></div>
-        <div>今回の本数<b>{formatDensity(obs.densityPerMm)}</b></div></div>
+      {mast(2,prev?"前回と今回の写真":"今回の写真と本数")}
+      {source.length>0 && <div className="digest-pair">
+        {prev ? image(left,"前回 "+date(prev.observedAt)) : image(primary,"代表の写真")}
+        {prev ? image(right,"今回 "+date(obs.observedAt)) : second && image(second,"別の写真")}
+      </div>}
+      {prev && <p>{fieldSentence(prev,obs)}</p>}
+      {hasCount && <div className="digest-numbers">
+        {prev?.densityPerMm!=null && <div>前回の本数<b>{formatDensity(prev.densityPerMm)}</b></div>}
+        <div>今回の本数<b>{formatDensity(obs.densityPerMm)}</b></div></div>}
+      {!hasCount && <><h2>本数が分からない理由</h2>
+        <p>血管の本数を比べるには、写真の中で幅1mmがどこからどこまでかを確かめ、その間の血管を数えます。今回はその本数が記録されていません。血管が少ないかどうかは分かりません。</p></>}
       {steps.length>0 && <ThreeVisits steps={steps}/>}
-      <ResearchMean obs={obs}/>
-      <h2>今回の写真ごとの計測</h2>
+      {counted && <h2>写真ごとに数えた本数</h2>}
       {source.length===0 && <p>今回は写真の記録がありません。</p>}
       {source.slice(0,5).map((p,i)=>{
         const m=p.measurement;
-        const g=m ? geometry(m) : null;
+        if(!m)return null;
+        const g=geometry(m);
         return <div key={p.id} className="digest-field">
-          <div><b>画像{i+1}　{m ? m.count+"本 ／ "+m.lengthMm.toFixed(2)+" mm" : "計測値なし"}</b>
+          <div><b>画像{i+1}　{m.count}本 ／ {m.lengthMm.toFixed(2)} mm</b>
             {zoomLabel(m) && <span>　{zoomLabel(m)}</span>}
             {g?.spacing && <span>　平均間隔 {g.spacing.mean} µm</span>}
             {g?.width && <span>　ループ外幅の平均 {g.width.mean} µm（{g.width.n}本）</span>}
@@ -122,15 +128,22 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
         </div>;
       })}
       {source.length>5 && <p>残りの画像は詳細版をご覧ください。</p>}
-      <p>室温　{obs.roomTempC==null?"記録なし":obs.roomTempC+"℃"}　　安静時間　{obs.restMinutes==null?"記録なし":obs.restMinutes+"分"}</p>
+      {(obs.roomTempC!=null || obs.restMinutes!=null) && <p>{obs.roomTempC!=null && "室温 "+obs.roomTempC+"℃"}　{obs.restMinutes!=null && "安静時間 "+obs.restMinutes+"分"}</p>}
+      {hasCount && <ReadingKey obs={obs}/>}
+      <ResearchMean obs={obs}/>
     </section>
     <section className="digest-page rp-three rp-dense">
-      {mast(3,"今回の主な形とその理由")}
-      <p>{focusExplanation(selected)}</p>
-      {[0,1,2].map(i=>{
-        const row=selected[i];
-        if(!row) return <div className="rp-blank" key={i}>第{i+1}欄　{!i?"今回は形の記録がありません。":"追加の形は記録されていません。"}</div>;
-        const {code,match}=row;
+      {mast(3,selected.length?"写真に写った血管の形":"写真で見る毛細血管")}
+      {selected.length>0 ? <p>{focusExplanation(selected)}</p> : <>
+        <h2>毛細血管はどの部分？</h2>
+        <p>爪の根元では、細い血管が折り返して並んでいます。図のように折り返している部分を一つずつ見ると、どんな形か、何本あるかが分かります。</p>
+        <div className="digest-pair">
+          <figure><PatternDiagram code="normal" title="折り返しの説明図" className="h-28 w-full"/><figcaption>見方の例です。今回の判定ではありません。</figcaption></figure>
+          {primary && image(primary,"今回の写真")}
+        </div>
+        <p>今回は形の記録がないため、巻末の28種類のうち、どの形に近いかは分かりません。</p>
+      </>}
+      {selected.slice(0,3).map(({code,match})=>{
         const p=match ? evidencePhoto(obs,code) : undefined;
         const [,why,symptoms]=shapeNotes[code];
         return <article key={code}>
@@ -140,7 +153,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
             {p?.url ? <div className="sv-photo"><CountedImage src={p.url} alt={name(code)} measurement={null}>
               {p.point && <span className="sv-ring" style={{left:p.point.x+"%",top:p.point.y+"%"}}/>}
             </CountedImage></div> : <div className="rp-empty">照合画像の記録なし</div>}
-            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{zoomLabel(p?.measurement) && <small className="rp-capture">{zoomLabel(p?.measurement)}</small>}<p>{why}</p><p className="rp-check"><b>症状　</b>{symptoms}</p></div>
+            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{zoomLabel(p?.measurement) && <small className="rp-capture">{zoomLabel(p?.measurement)}</small>}<p>{why}</p>{followLabel(code)==="医療機関へ相談" && <p className="rp-check"><b>相談の目安　</b>{symptoms}</p>}</div>
           </div>
         </article>;
       })}
@@ -153,7 +166,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     </section>
     {total===7 && <>
       <section className="digest-page rp-measurements">
-        {mast(4,"測定結果の読み方")}
+        {mast(4,"写真と動画で分かること")}
         <MeasurementLevels obs={obs} prev={prev}/>
         <Advice obs={obs} guide={guide}/>
       </section>

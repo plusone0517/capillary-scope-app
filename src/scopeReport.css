@@ -158,6 +158,10 @@
 }
 
 /* 結果と観察の詳細を読み分ける。長い自由記載は印刷の途中で改ページできる。 */
+.patient-next{margin:.8em 0;padding:.7em 1em;border-left:4px solid #166496;background:#eff6fb;line-height:1.6;overflow-wrap:anywhere;break-inside:avoid}
+.patient-next strong{color:#103d63}
+.patient-next p{margin:.22em 0 0}
+@media print{.patient-next{padding:2mm 3mm;margin:2mm 0}.rp-two .rp-key{font-size:10pt;margin:2mm 0;padding:1.2mm 0}}
 .patient-reading {overflow-wrap:anywhere;line-break:strict;}
 .patient-reading .patient-lead {color:var(--heading);padding:.3rem 0 .75rem;border-bottom:1px solid var(--border);}
 .patient-reading .patient-lead[role=alert] {border-left:4px solid var(--alert);padding-left:1rem;}

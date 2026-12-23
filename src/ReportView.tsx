@@ -315,6 +315,7 @@ export function ReportBody({
   if (trialMode && obs.trialGroup)
     conditions.push({ label: "群", value: obs.trialGroup });
 
+  const detailed=trialMode || obs.densityPerMm!=null;
   const hasGrades=shapeGrade(obs.patterns,flags.length).score!==null || densityGrade(obs.densityPerMm).score!==null;
 
   return (
@@ -397,7 +398,7 @@ export function ReportBody({
           </div>
         )}
 
-        <h2 className="r-sec">見られた形</h2>
+        {obs.patterns.length>0 && <h2 className="r-sec">見られた形</h2>}
         <FocusList obs={obs}/>
         {obs.patterns.length > 0 ? (
           <div className="flex flex-col gap-3">
@@ -427,7 +428,7 @@ export function ReportBody({
                       </span>
                     )}
                   </div>
-                  {matched && <PatternEvidence obs={obs} code={code} name={title} />}
+                  {matched && <PatternEvidence research={trialMode} obs={obs} code={code} name={title} />}
                   <div className="r-pattern-body flex flex-col gap-3 px-4 py-3 sm:flex-row">
                     {!matched && <PatternDiagram
                       code={code}
@@ -437,10 +438,10 @@ export function ReportBody({
                     <div className="r-pattern-text flex flex-col gap-1">
                       {shape ? (
                         <>
-                          <p className="r-body">{shape.seen}</p>
+                          {(trialMode || !shapeNotes[code]) && <p className="r-body">{shape.seen}</p>}
                           {shapeNotes[code] && <>
                             <p className="r-small"><b>なぜこう見える？　</b>{shapeNotes[code][1]}</p>
-                            <p className="r-small rp-check"><b>症状について　</b>{shapeNotes[code][2]}</p>
+                            {(trialMode || shape.level==="consult") && <p className="r-small rp-check"><b>相談の目安　</b>{shapeNotes[code][2]}</p>}
                           </>}
                           {shape.level === "consult" && <p className="r-small font-bold" data-testid="shape-tip">
                             この形は医療機関での確認をおすすめします。
@@ -455,33 +456,15 @@ export function ReportBody({
             })}
           </div>
         ) : (
-          <p className="r-body">今回は、形の記録がありません。</p>
+          (detailed && <p className="r-body">今回は、形の記録がありません。</p>)
         )}
 
-        {hasGrades && (
-          <>
-            <h2 className="r-sec">今回の評価</h2>
-            <CapillaryGradeChart
-              now={{ patterns: obs.patterns, flagCount: flags.length, density: obs.densityPerMm }}
-              previous={
-                prev && criteria?.densityDelta
-                  ? { patterns: prev.patterns, flagCount: activeFlags(prev).length, density: prev.densityPerMm }
-                  : null
-              }
-              trialMode={trialMode}
-            />
-          </>
-        )}
-
-        <ReadingKey obs={obs}/>
-        <ResearchMean obs={obs}/>
         {obs.summaryNote?.trim() && <div className="patient-note">
           <h2 className="r-sec">所見のまとめ</h2>
           <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>
         </div>}
-        <MeasurementLevels obs={obs} prev={prev} />
-        <h2 className="r-sec">計測値と所見</h2>
-        <div className={`r-keep grid gap-3 ${obs.flowSpeedPxPerSec != null ? "sm:grid-cols-2" : ""}`}>
+        {(detailed || obs.flowSpeedPxPerSec!=null || impressions.length>0) && <h2 className="r-sec">計測値と所見</h2>}
+        {(detailed || obs.flowSpeedPxPerSec!=null) && <div className={`r-keep grid gap-3 ${obs.flowSpeedPxPerSec != null ? "sm:grid-cols-2" : ""}`}>
           <div className="r-card">
             <p className="r-small font-bold">{DENSITY_LABEL}</p>
             {obs.densityPerMm != null ? (
@@ -490,7 +473,7 @@ export function ReportBody({
                 <span className="r-num"> 本/mm</span>
               </p>
             ) : (
-              <p className="r-small">{pendingTips ? "未確定（先端候補あり）" : "記録なし"}</p>
+              <p className="r-small">{trialMode && pendingTips ? "未確定（先端候補あり）" : "記録なし"}</p>
             )}
             {fieldsValid && fieldSummary.countedCount >= 2 ? (
               <p className="r-small">
@@ -503,7 +486,7 @@ export function ReportBody({
                 </p>
               )
             )}
-            <CountDetails obs={obs} fields={fieldCounts} summary={fieldSummary} valid={fieldsValid} pending={pendingTips} />
+            <CountDetails research={trialMode} obs={obs} fields={fieldCounts} summary={fieldSummary} valid={fieldsValid} pending={pendingTips} />
             {prev && criteria?.densityDelta && prev.densityPerMm != null && obs.densityPerMm != null && (
               <p className="r-small">
                 前回 {prev.densityPerMm} 本/mm（{formatSigned(obs.densityPerMm - prev.densityPerMm, 1)} 本）
@@ -533,7 +516,7 @@ export function ReportBody({
               )}
             </div>
           )}
-        </div>
+        </div>}
         <FieldGeometry obs={obs}/>
         {impressions.length > 0 && (
           <dl className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2">
@@ -545,13 +528,13 @@ export function ReportBody({
             ))}
           </dl>
         )}
-        {flags.length > 0 ? (
+        {trialMode && (flags.length > 0 ? (
           <p className="r-small mt-2 font-bold text-[var(--alert)]">
             臨床フラグ：{flags.map((f) => capillaryClinicalFlagLabels[f]).join("、")}
           </p>
         ) : (
           <p className="r-small mt-2">臨床フラグ：なし</p>
-        )}
+        ))}
 
         <ThreeVisits steps={steps} />
         {showTrend && (
@@ -609,10 +592,30 @@ export function ReportBody({
           </dl>
         </div>
 
+        <MeasurementLevels obs={obs} prev={prev} />
+        {detailed && <>
+        {hasGrades && (
+          <>
+            <h2 className="r-sec">今回の評価</h2>
+            <CapillaryGradeChart
+              now={{ patterns: obs.patterns, flagCount: flags.length, density: obs.densityPerMm }}
+              previous={
+                prev && criteria?.densityDelta
+                  ? { patterns: prev.patterns, flagCount: activeFlags(prev).length, density: prev.densityPerMm }
+                  : null
+              }
+              trialMode={trialMode}
+            />
+          </>
+        )}
+
+        <ReadingKey obs={obs}/>
+        <ResearchMean obs={obs}/>
+        </>}
         <div className="patient-end">
-          {hasGrades && <GradeBasis lines={CAPILLARY_GRADE_BASIS} />}
+          {hasGrades && (detailed ? <GradeBasis lines={CAPILLARY_GRADE_BASIS} /> : <p data-testid="grade-basis" className="r-small">写真や動画で確認した形を、巻末の図と照らし合わせました。図の番号は、形を探すための番号です。</p>)}
           <h2 className="r-sec">毛細血管について</h2>
-          <p className="r-small" data-testid="capillary-intro">{CAPILLARY_INTRO}</p>
+          <p className="r-small" data-testid="capillary-intro">{trialMode ? CAPILLARY_INTRO : "毛細血管は、体のすみずみに酸素や栄養を届ける細い血管です。爪の根元では、血管が折り返す様子を皮膚の上から観察できます。"}</p>
           <Advice obs={obs} guide={guide}/>
         </div>
         {consentRows.length > 0 && (

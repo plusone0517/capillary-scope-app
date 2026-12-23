@@ -2,7 +2,6 @@ import type { ObservationRecord as Visit } from "./api";
 import { capillaryClinicalFlagLabels, capillaryPatternByCode } from "./patterns";
 import { comparison, measurements } from "./fieldReview";
 import { shapeGuideByCode, type ReportGuide } from "./reportGuide";
-import { readCheck, variation } from "./flowSegments";
 import { recordedShapes, shapeNotes } from "./shapeReading";
 import { densityGrade } from "./capillaryGrades";
 
@@ -11,12 +10,13 @@ function appearance(code:string) {
   switch(code) {
     case "tortuous": return "ゆるやかに曲がっている血管が見えます。";
     case "crossing": return "血管が交差して見える部分があります。";
+    case "elongated": return "長く見える血管がありました。";
     case "normal": return "まっすぐ伸びて折り返す血管がそろっています。";
     default: return shapeGuideByCode[code].seen.replace(/ループ/g,"血管");
   }
 }
 export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
-  const consult=guide.level==="consult";
+  const consult=guide.level==="consult" || !!obs.referralGiven;
   const codes=[...new Set(obs.patterns.filter(c=>Object.hasOwn(shapeGuideByCode,c)))];
   const focus=codes.filter(c=>c!=="normal").sort((a,b)=>
     Number(shapeGuideByCode[b].level==="consult")-Number(shapeGuideByCode[a].level==="consult"));
@@ -28,24 +28,48 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const reasons=[...new Set([...focus.filter(c=>shapeGuideByCode[c].level==="consult")
     .map(c=>c==="tissue_proliferation" ? shapeNotes[c][0] : capillaryPatternByCode[c].name),...flags.map(f=>f.replace(/あり$/,""))])];
   const n=obs.densityPerMm;
-  const count=n!=null && Number.isFinite(n);
+  const count=n!=null && Number.isFinite(n) && n>=0;
   const fields=measurements(obs);
   const pending=obs.images.some(i=>i.tipReading && i.tipReading.kind!=="unclear" && !obs.densityFields?.some(f=>f.imageKey===i.id));
   const speed=obs.flowSpeedMmPerSec;
   const flow=speed!=null && speed>0 && obs.calibrationUmPerPx!=null && obs.calibrationUmPerPx>0 ?
     "動画で追った部分の血流速度は、推定で毎秒"+speed.toFixed(2)+"mmです。" : "";
   const numeric=count ? (fields.size>1?fields.size+"か所の平均で、":"")+"写真で数えた毛細血管は、幅1mmあたり"+n+"本です。" : "";
-  const headline=consult ? guide.headline : first ? appearance(first) : numeric || flow ||
-    (pending ? "血管の先端が写っています。本数は未確定です。" : "次回の比較に向けた観察記録です。");
+  const pair=focus.length===2 && focus.includes("elongated") && focus.includes("tortuous");
+  const limited=!first && !count && !flow;
+  const headline=consult ? "医療機関への受診をおすすめします" :
+    pair ? "長く見える血管と、ゆるやかに曲がった血管がありました。" :
+    first ? appearance(first) : numeric || flow ||
+    (obs.images.length ? "今回は写真を撮りましたが、血管の形と本数はまだ分かりません。" : "今回の記録だけでは、血管の状態は分かりません。");
   const facts:string[]=[];
-  if(consult)facts.push((reasons.length ? "今回の記録に「"+reasons.join("」「")+"」があります。" : "")+"このレポートをお持ちのうえ、医療機関でご相談ください。");
+  const assessment:string[]=[];
+  if(consult){
+    facts.push((reasons.length ? "今回の記録に「"+reasons.join("」「")+"」があります。" : "")+"このレポートをお持ちのうえ、医療機関でご相談ください。");
+    const reason=focus.find(c=>shapeGuideByCode[c].level==="consult");
+    if(reason)assessment.push(appearance(reason));
+  }else if(pair){
+    const [a,b]=focus.map(code=>sorted.find(r=>r.code===code)?.match);
+    if(a && b && a.hitFrames===b.hitFrames && a.totalFrames===b.totalFrames && a.totalFrames>1)
+      facts.push("どちらの形も、確認した"+a.totalFrames+"枚のうち"+a.hitFrames+"枚に写っていました。");
+  }else if(focus.length>1){
+    facts.push(appearance(focus.find(c=>c!==first)!));
+    if(focus.length>2)facts.push("今回記録した"+codes.length+"種類の形は、下の図と写真で確認できます。");
+  }
+  if(!consult && !limited){
+    if(focus.includes("elongated"))assessment.push("血管は、根元まで写ると長く見えます。");
+    if(focus.includes("tortuous"))assessment.push("ゆるやかな曲がりは健康な人にも見られます。");
+    else if(focus.includes("crossing"))assessment.push("血管が交差して見えることは、健康な人にもあります。");
+    if(first && !assessment.length)
+      assessment.push(first==="normal" ? "爪の根元では、細い血管が折り返して並ぶ様子がよく見られます。" : shapeNotes[first][1]);
+  }
   if(numeric && headline!==numeric)facts.push(numeric);
   if(flow && headline!==flow)facts.push(flow);
-  if(!count && pending && !headline.includes("未確定"))facts.push("血管の先端の位置を確認中のため、本数は未確定です。");
-
-  const assessment:string[]=[];
-  if(focus.length>1 && !consult)assessment.push(appearance(focus.find(c=>c!==first)!));
-  if(focus.length>2 && !consult)assessment.push("今回は計"+codes.length+"種類の形を記録しました。写真と模式図でそれぞれの特徴を示します。");
+  if(!consult && limited && pending)facts.push("写真の中に血管の先に見える部分はありますが、何本あるかは確かめられていません。");
+  if(!consult && !count && !flow){
+    if(limited)assessment.push("血管が少ないかどうか、血液の流れが遅いかどうかは、今回の記録からは分かりません。");
+    else assessment.push("今回は本数と血流の速さを測れていません。形だけでは、血液の流れが悪いとはいえません。");
+  }else if(!consult && !count)assessment.push("本数は今回の記録からは分かりません。");
+  else if(!consult && !flow)assessment.push("写真で分かるのは写った範囲の本数です。血液の流れる速さは、動画で測ります。");
   const previous=prev && prev.patientId===obs.patientId && prev.id!==obs.id ? prev : null;
   const criteria=previous && comparison(previous,obs);
   if(count && previous && previous.densityPerMm!=null && criteria?.densityDelta) {
@@ -63,15 +87,13 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
     else if(!consult)assessment.push((densityGrade(n).score??6)<=2 ?
       "このアプリでは本数が少なめの区分です。本数は写った範囲で変わるため、これだけで血流の良し悪しは決まりません。" :
       "今回の本数が、今後の変化を見るための基準になります。");
-  } else if(!consult)assessment.push(pending ?
-    "血管の先端の候補は、本数の評価には含めていません。" :
-    first ? "今回は血管の形を記録しました。本数の比較はありません。" :
-    "今回の記録には、形・本数の評価に使える情報がありません。");
-  const check=readCheck(obs.flowCheck);
-  const cv=obs.flowSpeedMethod==="auto" && check?.issue==="ok" && (obs.flowSpeedPxPerSec??0)>0 ? variation(check.parts) : null;
-  if(cv!=null)assessment.push("動画を前・中・後に分けると、3区間の速度のばらつきは"+cv+"％でした。");
-  if(!consult && focus.length && focus.every(c=>c==="tortuous"||c==="crossing"))
-    assessment.unshift("曲がりや交差は健康な方にも見られます。流れの速さは動画で確認します。");
-  if(!assessment.length)assessment.push("写真の中で気になる部分を、受診時に医師と一緒にご確認ください。");
-  return {consult,headline,facts,assessment};
+  }
+  if(!assessment.length)assessment.push("写真だけでは原因は分かりません。医師に写真を見せて、今後の対応を相談してください。");
+  const action=consult ? "指先の色の変化や痛みがあれば、いつから、どんな時に起きるかを医師に伝えてください。" :
+    limited ? "撮影したスタッフと写真を見直しましょう。血管の形や本数が分かりにくいときは、同じ指をもう一度撮影してもらいましょう。" :
+    !count ? "まずスタッフに、今回の写真で血管を何本数えられるか確認してもらいましょう。"+(!flow && obs.video ? "血流の速さは、撮影した動画で測れるか確認してもらいましょう。" : "") :
+    !first ? "スタッフと写真を見ながら、どんな形の血管が写っているか確認しましょう。" :
+    focus.includes("elongated") ? "次回は同じ指の同じ場所を撮り、長く見えた血管が同じように写るか見比べましょう。" :
+    "次回は同じ指の同じ場所を撮り、血管の形や本数を今回の写真と見比べましょう。";
+  return {consult,headline,facts,assessment,action,limited};
 }
