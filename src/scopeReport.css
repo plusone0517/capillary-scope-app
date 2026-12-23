@@ -195,30 +195,52 @@
 .rp-mean small,.rp-source,.rp-empty,.rp-blank {color:#465e74}
 .rp-mean small {display:block;font-size:.88em}
 .rp-sheet {background:#fff;color:#18334d;line-height:1.5;overflow-wrap:anywhere}
-.rp-sheet .digest-head,.rp-title,.rp-entry>div:first-child{display:flex;align-items:center;gap:8px}
-.rp-sheet .digest-head {border-bottom:2px solid #185486;padding-bottom:.5em}
-.rp-sheet .digest-head b {font-size:1.38em}
-.rp-title {margin:.6em 0 .3em}
-.rp-title b {font-size:1.2em}
-.rp-sheet .digest-head span,.rp-title span {margin-left:auto}
-.rp-atlas {display:grid;grid-template-columns:1fr 1fr;gap:0 1.35em;margin-top:.6em}
-.rp-entry {border-top:1px solid #a9bfd1;padding:.45em 0;break-inside:avoid}
+.rp-sheet .digest-head,.rp-shape {display:flex;align-items:center;gap:.55em}
+.rp-sheet .digest-head {border-bottom:2px solid #185486;padding-bottom:.45em}
+.rp-sheet .digest-head b {font-size:1.33em}
+.rp-sheet .digest-head strong {color:#185486}
+.rp-sheet .digest-head span {margin-left:auto}
+.rp-sheet .rp-preamble {margin:.48em 0;font-size:.97em}
+.rp-legend {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:1em;padding:.5em 0;border-top:1px solid #adc0d2}
+.rp-key-icon{display:flex;align-items:center;gap:.38em;font-weight:700;line-height:1.2;flex-shrink:0}
+.rp-key-icon svg{width:1.35em;height:1.35em;flex:none}
+.rp-key-icon[data-kind="medical"]{color:#174f92}
+.rp-key-icon[data-kind="general"]{color:#006957}
+.rp-key-icon[data-kind="research"]{color:#744288}
+.rp-legend .rp-key-icon{gap:.55em}
+.rp-legend svg{width:1.65em;height:1.65em}
+.rp-legend small{display:block;color:#364e64;font-weight:500;margin-top:.15em;font-size:.89em}
+.rp-atlas {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.3em}
+.rp-entry {border-top:1px solid #a9bfd1;padding:.65em 0;break-inside:avoid}
 .rp-entry b span {color:#186098}
-.rp-entry em {margin-left:auto;color:#14538a;border:1px solid currentColor;padding:0 .3em;flex-shrink:0;font-size:.88em;font-weight:700;font-style:normal}
-.rp-entry svg {width:24%;height:2.7em;flex-shrink:0}
-.rp-entry>div:first-child {margin-bottom:.25em;line-height:1.3}
+.rp-shape {line-height:1.28;margin-bottom:.26em}
+.rp-shape .rp-key-icon{margin-left:auto;font-size:.9em;gap:.23em}
+.rp-entry em {color:#14538a;border:1px solid currentColor;padding:0 .25em;flex-shrink:0;font-size:.86em;font-weight:700;font-style:normal}
+.rp-entry .rp-drawing {width:19%;height:2.28em;flex-shrink:0}
+.rp-point {display:block;font-size:1.03em;color:#112f4c}
+.rp-detail {color:#304b62}
 .rp-check {color:#145488}
-.rp-source {font-size:.82em;padding-top:.5em;border-top:1px solid #abc2d5;display:flex;align-items:baseline;gap:1em}
+.rp-context {border-top:1.5px solid #57788e;padding:.45em 0;font-weight:600}
+.rp-source {font-size:.84em;padding-top:.4em;border-top:1px solid #abc2d5;display:flex;align-items:baseline;gap:1em}
 .rp-source>b {flex:none;color:#1c4166}
-.rp-sheet .rp-preamble {margin:0}
-@media screen{
+@media screen {
   .rp-sheet {padding:1.25rem;margin-top:1em;border-top:2px solid var(--accent)}
-  @media (max-width:840px){
-    .rp-sheet {padding:1rem .8rem}
-    .rp-atlas {grid-template-columns:1fr}
-    .rp-sheet .digest-head,.rp-title{flex-wrap:wrap}
-    .rp-title span,.rp-sheet .digest-head span{margin-left:0;font-size:.9em}
-    .rp-entry {padding:.7em 0}
+  @media(max-width:940px){
+    .rp-sheet{padding:1rem .8rem}
+    .rp-atlas{grid-template-columns:minmax(0,1fr)}
+    .rp-sheet .digest-head,.rp-shape{flex-wrap:wrap}
+    .rp-sheet .digest-head span{font-size:.9em}
+    .rp-entry .rp-drawing{width:min(5rem,18%)}
+    .rp-shape{gap:.3em .48em}
+  }
+  @media(max-width:640px){
+    .rp-legend{grid-template-columns:minmax(0,1fr);gap:.65em}
+    .rp-legend small{display:inline;margin-left:.6em}
+    .rp-sheet .digest-head b{width:100%;font-size:1.14em}
+    .rp-sheet .digest-head{gap:.25em}
+    .rp-shape b{font-size:.95em}
+    .rp-shape .rp-key-icon{margin-left:0}
+    .rp-source{display:block}
   }
 }
 @media print {
@@ -227,18 +249,22 @@
   .rp-focus ol{grid-template-columns:repeat(3,1fr)}
   .rp-letters>div:first-child{grid-column:1 / -1}
   .rp-letters>div:last-child{grid-column:1 / -1}
-  .rp-sheet {width:100%;break-before:page;padding:2mm 3mm;font-size:10.5pt;line-height:1.38}
-  .rp-sheet .digest-head {padding-bottom:2.2mm}
-  .rp-sheet .digest-head b {font-size:17pt}
-  .rp-sheet .rp-title {margin:2mm 0 1mm}
-  .rp-sheet .rp-title b {font-size:14pt}
-  .rp-sheet p.rp-preamble {font-size:10.5pt;line-height:1.4;margin:0}
-  .rp-atlas {grid-template-rows:repeat(7,32.7mm);column-gap:6mm;margin-top:2mm}
-  .rp-entry {padding:1.3mm 0;line-height:1.36;font-size:10pt;line-break:strict}
-  .rp-entry svg {width:19mm;height:8.5mm}
-  .rp-entry>div:first-child {margin-bottom:.7mm;gap:2mm;min-height:8.5mm}
-  .rp-entry b {font-size:10.5pt}
-  .rp-sheet .rp-source {font-size:8.6pt;padding-top:1mm;line-height:1.3}
+  .rp-sheet {width:100%;break-before:page;padding:1.3mm 3mm;font-size:10.4pt;line-height:1.33;print-color-adjust:exact}
+  .rp-sheet .digest-head {padding-bottom:1.3mm;gap:3.5mm}
+  .rp-sheet .digest-head b {font-size:16.5pt}
+  .rp-sheet .digest-head strong {font-size:12pt}
+  .rp-sheet .rp-preamble {font-size:10.2pt;line-height:1.3;margin:1.45mm 0}
+  .rp-legend {padding:1.55mm 0 1.8mm;column-gap:4mm;font-size:11.2pt}
+  .rp-legend small {font-size:9.4pt}
+  .rp-atlas {grid-template-rows:repeat(7,31.5mm);column-gap:6mm}
+  .rp-entry {padding:1.25mm 0;line-height:1.3;font-size:10.2pt;line-break:strict}
+  .rp-entry .rp-drawing {width:16mm;height:7.6mm}
+  .rp-shape {margin-bottom:.45mm;gap:1.25mm;min-height:7.6mm}
+  .rp-shape b {font-size:10.4pt}
+  .rp-shape .rp-key-icon {font-size:9.6pt}
+  .rp-point {font-size:11.2pt;line-height:1.34;margin-bottom:.4mm}
+  .rp-context {font-size:10pt;padding:1.1mm 0}
+  .rp-sheet .rp-source {font-size:8.5pt;padding-top:1.1mm;line-height:1.32}
   .digest-page .digest-id {padding:2mm 0}
   .digest-page h1{margin:1.4mm 0 2.2mm;font-size:21pt}
   .digest-page h2{margin-top:2mm;padding-top:2mm}
@@ -329,8 +355,6 @@
  .measure-dialog::backdrop,.guide-buttons{display:none!important}
  .measure-sheet{padding:3mm;font-size:12pt;line-height:1.57}
  .measure-sheet li{padding:3mm 0}
- .rp-entry{font-size:9.9pt;line-height:1.31}
- .rp-entry>div>b:first-child {font-weight:700}
  .advice-bottom:empty{display:none}
 }
 

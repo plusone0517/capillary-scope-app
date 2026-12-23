@@ -38,71 +38,103 @@ export function FocusList({obs}:{obs:Visit}) {
   </div>;
 }
 
-// 巻末資料専用。図は観察時の番号と対応させ、個人への診断・助言とは切り離す。
-// 図の見分け方、文献で報告された所見、疾患に伴う症状を区別する。
-const referenceNotes:Record<string,[feature:string,label:string,explanation:string]>={
-  normal: ["血液が動脈側から入り、先端で折り返して静脈側へ戻る逆Ｕ字の形です。","構造","行きの血管は、戻りの血管より細いのが一般的です。"],
-  vessel_hardening: ["基本の形に比べて線が太く、先端で丸く折り返しています。","区別","血管の太さと壁の硬さは別の性質です。硬さはこの写真では測れません。"],
-  microcirculation_onset: ["先端に向かって両側の線が近づき、折り返しが細くとがって見えます。","区別","輪の先が細いことと、血液が通る管そのものが細いことは別です。"],
-  allergy_prone: ["小さな弧が並び、下へ続く２本の線ははっきり見えません。","背景","皮膚の透けやすさで、血管のどこまで見えるかが変わります。"],
-  liver_decline: ["折り返しの頂点から、線が見えなくなる位置までの距離が短い形です。","区別","写真に写った長さは、皮膚の奥まで続く血管の全長とは異なります。"],
-  sugar_excess: ["血液が行く側と戻る側が離れ、折り返しが幅の広い弧を描きます。","区別","輪の幅が広くても、１本ずつの血管が太いとは限りません。"],
-  lipid_excess: ["輪を作る２本の線のうち、片方が斜めに伸び、根元が横に広がっています。","見分け方","両側がほぼ対称なNo.6に比べ、輪の傾きと左右の開きに差があります。"],
-  cardiac_decline: ["縦に並ぶ血管の奥に、横につながった血管の網目が透けて見えます。","構造","皮膚の下で血液を集める細い静脈の網は、健康な人にも見えます。"],
-  hormone_imbalance: ["赤い線の周囲がぼやけ、血管と周囲の皮膚との境目が不鮮明です。","背景","周りの組織がむくむと、毛細血管の輪郭が見えにくくなることがあります。"],
-  tissue_proliferation: ["１か所から細い枝が何本も伸び、木の枝のように広がります。","関連","皮膚筋炎では、枝分かれや血管の減少に加え、指の関節に赤紫の発疹が出ることがあります。"],
-  deformity: ["１つの輪の途中で、行きと戻りの線がねじれて重なっています。","個人差","軽いねじれや交差は、健康な人の毛細血管にも見られます。"],
-  giant: ["折り返しの線そのものが、隣の血管よりも著しく太い形です。","関連","著しい拡張と微小出血の組み合わせは、全身性強皮症の早期に見られます。"],
-  hemorrhage: ["毛細血管の壁が傷つき、外へ漏れた血液が爪の根元に赤黒い点を作ります。","原因","小さな外傷でも起こります。全身性強皮症では複数の出血点が現れることがあります。"],
-  capillary_loss: ["血管の数が減ると、列の一部に折り返しが見えない区間ができます。","症状","全身性強皮症で指先の血流が著しく低下すると、傷が治りにくくなり、潰瘍ができます。"],
-  tortuous: ["左右の線が緩やかに曲がりながら、１つの輪を作っています。","個人差","軽い蛇行は健康な人にも見られ、１本ずつ形が違うことがあります。"],
-  congestion: ["隣り合う赤い線が太く、密集して帯のように濃く見えます。","区別","色の濃さと血流の速さは別です。血液の動きは動画で観察します。"],
-  renal_decline: ["隣り合う輪の間隔が広く、同じ幅に見える本数が少ない列です。","研究","血圧のコントロールが不十分な高血圧の人で、血管密度が低いという報告があります。"],
-  autoimmune_lupus: ["左右に大きく向きを変え、長い波のようにうねっています。","個人差","蛇行は健康な人にも見られます。医療では本数や拡張も合わせて評価します。"],
-  inflammation: ["血管の線だけでなく、爪を囲む皮膚にも赤みが広がっています。","症状","爪の周りに炎症が起こると、赤みに加えて痛みや腫れが出ることがあります。"],
-  anemia: ["赤い線が細く、周りの皮膚との色の差が小さい形です。","背景","皮膚の厚さや色も線の見え方に影響します。写真の濃さから貧血は判定できません。"],
-  crossing: ["隣り合う輪の線が重なり、交差して見える部分があります。","見方","平面の写真では、手前と奥の血管が重なります。交点が血管の合流点とは限りません。"],
-  dilated_loop: ["行きと戻りの線が、根元から先端までそろって太く見えます。","関連","血管の拡張は、全身性強皮症や皮膚筋炎など複数の病気で報告されています。"],
-  corkscrew: ["輪の両側が細かく波打ちながら、先端まで続いています。","見分け方","No.15の緩やかな曲がりと比べ、短い間隔で何度も向きが変わります。"],
-  glomerular: ["細い線が先端付近に集まり、小さな糸玉のように丸く見えます。","見分け方","１本の太い線で大きな輪を作るNo.12とは、線の集まり方が違います。"],
-  comma: ["片側に曲がった短い線が見え、読点のような形になります。","見分け方","低い弧を描くNo.5に比べ、左右の長さの違いが目立ちます。"],
-  branching_neo: ["１本の途中で線が分かれ、複数の細い枝に続いています。","背景","新しい血管が伸びる過程で、枝分かれした複雑な形が現れることがあります。"],
-  disarray: ["輪の向き、高さ、隣との間隔がそろわず、列が不規則に見えます。","関連","全身性強皮症では、血管の減少や枝分かれとともに、配列が乱れることがあります。"],
-  elongated: ["周囲の輪よりも、折り返しの先端から根元までが長く見えます。","見方","写真で比べられるのは長さです。長さから睡眠時間やストレスの強さは分かりません。"],
+// アイコンは各説明の根拠を表す。観察の採点・重症度・疾患推定には使用しない。
+const categories = {
+  medical: { label:"医学的根拠", short:"医学", detail:"医学で知られている特徴" },
+  general: { label:"一般的見解", short:"一般", detail:"図の読み方や日常の目安" },
+  research: { label:"研究段階", short:"研究", detail:"一部の人を調べた結果" },
+} as const;
+type Category = keyof typeof categories;
+const categoryOrder:Category[] = ["medical","general","research"];
+
+function ReferenceKey({kind,legend=false}:{kind:Category;legend?:boolean}) {
+  const {label,short,detail}=categories[kind];
+  return <span className="rp-key-icon" data-kind={kind}>
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none"
+      stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      {kind==="medical" ? <>
+        <path d="M5 3H3v5a5 5 0 0 0 10 0V3h-2M8 13v2a6 6 0 0 0 12 0v-2"/>
+        <circle cx="20" cy="10.5" r="2.5"/><path d="M5 2v2m6-2v2"/>
+      </> : kind==="general" ? <>
+        <path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4Q16 3 12 6Zm0 0v15"/>
+        <path d="M5 8q2-.25 4 1m6 0q2-1.25 4-1"/>
+      </> : <>
+        <path d="M8 3h8m-6 0v7L3.8 19a1.4 1.4 0 0 0 1.2 2h14a1.4 1.4 0 0 0 1.2-2L14 10V3M7 14h10"/>
+        <path d="M10 17h.1m3.9 1h.1"/>
+      </>}
+    </svg>
+    <span>{legend?label:short}{legend&&<small>{detail}</small>}</span>
+  </span>;
+}
+
+// 図の番号は従来と共通。研究の関連は対象を明示し、個人の原因や診断として扱わない。
+const referenceNotes:Record<string,[kind:Category,point:string,detail:string]>={
+  normal: ["medical","これが爪の根元に見える基本の形です","血液が指先で折り返すため、逆Ｕ字に見えます。行きの線は戻りの線より細いのが普通です。"],
+  vessel_hardening: ["general","線の太さから硬さは分かりません","基本の形より線が太く、先端が丸いのが特徴です。太く見えても動脈硬化とは限りません。"],
+  microcirculation_onset: ["general","先が細くても、流れが遅いとは限りません","先端で２本の線が近づいています。血流の速さは、動画で血液の動きを見て確かめます。"],
+  allergy_prone: ["general","血管の先だけが見えています","小さな弧の下に続く線は、皮膚の厚さや色によって見えにくくなることがあります。"],
+  liver_decline: ["general","短く写るのは血管の一部分です","写真で見えるのは皮膚の表面に近い部分です。低い弧でも、実際の血管が短いとは限りません。"],
+  sugar_excess: ["research","寝つきとの関連が報告されています","20〜39歳の男性で輪の幅と寝つきに関連がありました。幅だけで睡眠不足は分かりません。"],
+  lipid_excess: ["general","輪の根元が横に開いています","No.6は先端が幅広い形です。こちらは片方の線が斜めに伸び、根元の幅が広がっています。"],
+  cardiac_decline: ["medical","奥の横線は、血液を集める静脈の網です","縦に並んだ輪の奥に、細い静脈が透けて見えます。健康な人にも見られます。"],
+  hormone_imbalance: ["medical","むくみで輪郭がぼやけることがあります","血管の周りに水分がたまると、線と皮膚の境目が見えにくくなります。"],
+  tissue_proliferation: ["medical","枝分かれが目立つときは、皮膚にも注目","皮膚筋炎では、多くの枝分かれとともに、指の関節に赤紫色の発疹が出ることがあります。"],
+  deformity: ["medical","軽いねじれは健康な人にも見られます","行きと戻りの線が途中で重なっています。ねじれが少しあるだけで病気とは決まりません。"],
+  giant: ["medical","特に太い輪は、出血点と合わせて見ます","太く広がった血管と微小出血の組み合わせは、全身性強皮症の早期に見られることがあります。"],
+  hemorrhage: ["medical","小さな傷でも赤黒い点ができます","毛細血管から漏れた血液が点状に見えます。爪の周りをぶつけた後にも起こります。"],
+  capillary_loss: ["general","指先に治りにくい傷があれば受診を","血管が減ると列に空白ができます。指先の血流が大きく減ると、傷が治りにくくなります。"],
+  tortuous: ["medical","緩やかな曲がりは個人差の一つです","緩く曲がった部分があっても、血液がそこで滞っているとは限りません。"],
+  congestion: ["general","色の濃さは血流の速さを表しません","赤い線が密に並ぶと、帯のように濃く見えます。血液の動きは動画で確かめます。"],
+  renal_decline: ["research","本数から血圧は分かりません","高血圧の一部の人で本数が少ないとの報告があります。血圧は血圧計で確認します。"],
+  autoimmune_lupus: ["general","曲がりの大きさと本数を一緒に見ます","No.15よりも大きくうねる形です。曲がりのほかに、本数や太さに違いがあるかも見ます。"],
+  inflammation: ["general","爪の周りに痛みや腫れはありますか","爪の周りの皮膚が赤く、腫れて痛むときは、爪周囲炎のことがあります。"],
+  anemia: ["general","淡い色だけでは貧血は分かりません","皮膚の色や厚さで線が薄く写ることがあります。貧血の有無は血液検査で確認します。"],
+  crossing: ["general","線が交わっても、血管の合流とは限りません","写真では手前と奥の線が重なるため、隣り合う血管が交差して見えることがあります。"],
+  dilated_loop: ["medical","輪の両側が根元から太くなっています","血管の拡張は全身性強皮症や皮膚筋炎で見られます。ほかの所見と合わせて判断します。"],
+  corkscrew: ["general","細かな曲がりが連続しています","No.15の緩い曲がりに比べ、短い間隔で何度も向きが変わり、らせん状に見えます。"],
+  glomerular: ["general","細い線が集まって糸玉のように見えます","No.12では１本の線自体が太くなっています。こちらは細い線が先端で重なった形です。"],
+  comma: ["general","片側が短く、読点のように見えます","No.5は弧の両端がほぼ同じ高さです。この形は片側だけが長く伸びています。"],
+  branching_neo: ["medical","枝分かれは血管が伸びる過程でも起こります","１本の途中から細い線が分かれています。単に線が重なって見えるNo.21と区別します。"],
+  disarray: ["medical","列の乱れと、血管が減った場所を見ます","全身性強皮症では、血管の減少や枝分かれに伴い、輪の向きや間隔が乱れることがあります。"],
+  elongated: ["research","見える長さは年齢によっても違います","20〜39歳と40歳以上で輪の長さに差があった研究があります。個人差もあります。"],
 };
 
-const referenceSources=[
-  ["形・拡張・出血・分枝　ブラジルリウマチ学会の爪郭毛細血管観察指針　DOI 10.1186/s42358-018-0046-4",
-   "症状　日本皮膚科学会「全身性強皮症」Q8・Q10「皮膚筋炎」Q1　／　NHS「Raynaud’s」"],
-  ["形と配列　DOI 10.1186/s42358-018-0046-4　／　観察条件　DOI 10.25259/IJDVL_514_20",
-   "血圧と血管密度　系統的レビュー PMC9815820　／　爪周囲炎　DermNet「Paronychia」"],
+const sources=[
+  ["日本皮膚科学会「全身性強皮症」Q8・10「皮膚筋炎」Q1　／　NHS「Raynaud’s」",
+   "形の分類・観察　DOI 10.1186/s42358-018-0046-4　／　寝つきと輪の幅　PMC9200324"],
+  ["日本高血圧学会「家庭で血圧を測定しましょう」／ NHS「Nail problems」「Iron deficiency anaemia」",
+   "形と配列　DOI 10.1186/s42358-018-0046-4　／　血圧　PMC9815820　／　年齢　PMC9200324"],
 ] as const;
 
 export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
   const marked=new Set(obs.patterns);
   return <>{[0,14].map((offset,side)=><section key={offset} className={"rp-sheet"+(digest?" digest-page":"")}
     aria-label={"毛細血管の28型　"+(offset+1)+"〜"+(offset+14)} data-testid="pattern-sheet">
-    <div className="digest-head"><b>参考資料　毛細血管の28型</b>
+    <div className="digest-head"><b>参考資料　毛細血管の28型</b><strong>No.{offset+1}〜{offset+14}</strong>
       <span>{digest ? (digest-1+side)+" / "+digest : (side+1)+" / 2"}</span></div>
-    <div className="rp-title"><b>形の特徴と関連する症状　No.{offset+1}〜{offset+14}</b>
-      {marked.size>0 && <span>「今回」は観察で記録した形です。</span>}</div>
-    <p className="rp-preamble">28型は見え方を整理した独自の分類です。１つの形だけで病気は診断できません。{side===0
-      ? "寒さや緊張で指の血管が縮み、指が白や紫に変わることをレイノー現象といいます。"
-      : "血管の密度は、幅１mmに並ぶ血管の本数です。密度から血圧の値は分かりません。"}</p>
+    <div className="rp-preamble">{marked.size>0 ? "「今回」は観察で記録した形です。" : "まず図の下の太字をお読みください。"}28型は見え方の独自の分類です。形だけで病気は診断できません。</div>
+    <div className="rp-legend" aria-label="説明の根拠">
+      {categoryOrder.map(kind=><ReferenceKey key={kind} kind={kind} legend/>)}
+    </div>
     <div className="rp-atlas">
       {capillaryPatterns.slice(offset,offset+14).map(({code})=>{
         const title=shapeNotes[code][0];
-        const [feature,label,explanation]=referenceNotes[code];
+        const [kind,point,detail]=referenceNotes[code];
         return <div key={code} className="rp-entry" data-code={code} data-seen={marked.has(code)}>
-          <div><PatternDiagram code={code} title={title+"の参考図"}/>
+          <div className="rp-shape">
+            <PatternDiagram code={code} title={title+"の参考図"} className="rp-drawing"/>
             <b><span>No.{patternNumberByCode[code]}</span>　{title}</b>
             {marked.has(code)&&<em>今回</em>}
+            <ReferenceKey kind={kind}/>
           </div>
-          <div><b>特徴　</b>{feature}</div>
-          <div className="rp-check" data-testid="shape-symptom"><b>{label}　</b>{explanation}</div>
+          <strong className="rp-point">{point}</strong>
+          <div className="rp-detail" data-testid="shape-symptom">{detail}</div>
         </div>;
       })}
     </div>
-    <div className="rp-source"><b>出典</b><div>{referenceSources[side].map(line=><div key={line}>{line}</div>)}</div></div>
+    <div className="rp-context">{side===0 ?
+      "寒さや緊張で指の血管が縮み、指が白や紫に変わるのがレイノー現象です。" :
+      "指の色の変化や痛みで日常生活に支障があるときは、医療機関にご相談ください。"}</div>
+    <div className="rp-source"><b>出典</b><div>{sources[side].map(line=><div key={line}>{line}</div>)}</div></div>
   </section>)}</>;
 }
