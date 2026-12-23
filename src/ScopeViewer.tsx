@@ -8,7 +8,7 @@ import { zoomLabel } from "./zoomLabel";
 import type { DensityMeasurement } from "./densityCount";
 
 type Photo = {
-  id: string; url: string; title: string; measurement?: DensityMeasurement;
+  id: string; url: string; title: string; measurement?: DensityMeasurement; zoom?: string;
   point?: { x: number; y: number } | null; reason?: string;
 };
 const date = (s:string) => new Date(s).toLocaleDateString("ja-JP");
@@ -16,6 +16,7 @@ export function photosFor(obs: Visit): Photo[] {
   const fields = measurements(obs);
   return obs.images.map((i,n)=>({
     id:i.id, url:i.url, title:"画像"+(n+1)+(i.isPrimary ? "（代表）" : ""), measurement:fields.get(i.id),
+    zoom: zoomLabel(fields.get(i.id),i.frame),
   }));
 }
 
@@ -82,7 +83,7 @@ function Lightbox({photos, labels}: {photos:(Photo|undefined)[]; labels:string[]
       <button type="button" onClick={()=>{change(1);setSplit(50);setMarks(true);setWipe(false);}}>元に戻す</button>
     </div>
     <div className={"sv-columns"+(multiple?"":" sv-single")}>
-      {labels.map((title,i)=><div className="sv-legend" key={i}><b>{title}</b><span>{photos[i]?.title}</span>{zoomLabel(photos[i]?.measurement) && <small>{zoomLabel(photos[i]?.measurement)}</small>}</div>)}
+      {labels.map((title,i)=><div className="sv-legend" key={i}><b>{title}</b><span>{photos[i]?.title}</span>{photos[i]?.zoom && <small>{photos[i]?.zoom}</small>}</div>)}
     </div>
     <div className={"sv-columns sv-stage"+(wipe?" sv-wipe":"")+(multiple?"":" sv-single")} style={{"--split":split+"%"} as CSSProperties}>
       {photos.map((p,i)=><div className="sv-window" key={i} data-testid="scope-pane"

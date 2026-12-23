@@ -114,6 +114,7 @@ export async function captureFromVideo(
       frameWidth: width,
       frameHeight: height,
       fraction: Math.min(1, rect.width / width),
+      digitalZoom: Math.round(Math.max(width / rect.width, height / rect.height) * 10) / 10,
       cameraZoom: options.cameraZoom ?? null,
     },
   };

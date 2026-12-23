@@ -29,6 +29,8 @@
 
 import { capillaryGradeLines } from "./capillaryGrades";
 import type { PatternReview } from "./patternReview";
+import { photoFrame } from "./zoomLabel";
+import type { FrameInfo } from "./scopeField";
 import { cleanTipReading, type TipReading } from "./tipReading";
 import { cleanMatches, type PatternMatch } from "./reportMatches";
 import type { SiteAgreementInput } from "./aiAgreement";
@@ -147,6 +149,7 @@ export type ObservationImageRecord = {
   url: string;
   isPrimary: boolean;
   tipReading?: TipReading;
+  frame?: FrameInfo;
 };
 
 export type ObservationVideoRecord = {
@@ -515,7 +518,7 @@ export type ObservationInput = {
 
 export type CreateObservationArgs = ObservationInput & {
   fieldLinks?: FieldLink[];
-  images: (ImageInput & { sourceKey?: string; patternFrame?: number; tipReading?: TipReading })[];
+  images: (ImageInput & { sourceKey?: string; patternFrame?: number; frame?: FrameInfo | null; tipReading?: TipReading })[];
   /** 画像ごとの視野の記録（images と同じ並び。数えていない画像は null）。 */
   imageCounts?: (FieldCount | null)[];
   primaryIndex?: number;
@@ -1095,6 +1098,7 @@ async function buildRecord(
       url,
       isPrimary: media.isPrimary ?? false,
       tipReading: cleanTipReading(media.tipReading),
+      frame: photoFrame(media.frame),
     });
   }
   const firstVideo = ctx.withVideo ? (obs.videos ?? [])[0] : undefined;
@@ -2209,9 +2213,10 @@ export const api = {
     try {
       for (const [i, image] of args.images.entries()) {
         const media = await uploadImage(patientId, obsRef.id, image, i);
+        const frame = photoFrame(image.frame);
         images.push(image.patternFrame
           ? { ...media, patternFrame: image.patternFrame, isPrimary: false }
-          : { ...media, isPrimary: i === primaryIndex,
+          : { ...media, isPrimary: i === primaryIndex, ...(frame ? {frame} : {}),
               ...(image.tipReading ? { tipReading: image.tipReading } : {}) });
       }
       if (args.video) {

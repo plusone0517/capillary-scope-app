@@ -41,6 +41,7 @@ type CapturedVideo,
 type SharpnessMeter,
 } from "./camera";
 import { PhotoModes, PhotoPrompt, shots, useCaptureSequence } from "./CaptureSequence";
+import { zoomLabel } from "./zoomLabel";
 import { ImageQualityHint } from "./ImageQualityHint";
 
 export const MAX_IMAGES = shots.length;
@@ -1480,6 +1481,9 @@ export function CaptureMediaDisplay({
                     alt={`観察画像 ${i + 1}`}
                     className="aspect-[4/3] w-full object-cover"
                   />
+                  {cap.guide.enabled && <span className="photo-zoom photo-zoom-small" data-testid="shot-zoom">
+                    {zoomLabel(undefined,img.frame) || "倍率不明"}
+                  </span>}
                   {i === primaryIndex && (
                     <span className="absolute inset-x-0 bottom-0 bg-[var(--accent)] px-1 py-0.5 text-center text-xs font-bold text-white">
                       代表画像

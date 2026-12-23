@@ -15,7 +15,6 @@ import { PatternDiagram } from "./PatternDiagram";
 import type { ReportGuide } from "./reportGuide";
 import { patientSummary } from "./patientSummary";
 import { resultAdvice } from "./MatchedAdvice";
-import { zoomLabel } from "./zoomLabel";
 import { IssuerMark, IssuerText } from "./ReportIssuer";
 
 type Steps = ReturnType<typeof milestones>;
@@ -85,7 +84,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     {obs.subjectName.includes("（ダミー）") && <b>表示確認用の架空の記録です。</b>}
   </>;
   const image=(p:typeof primary | null,caption:string)=><div>
-    <b>{caption}　{p?.title}</b>{zoomLabel(p?.measurement) && <span className="rp-capture">{zoomLabel(p?.measurement)}</span>}
+    <b>{caption}　{p?.title}</b>{p?.zoom && <span className="rp-capture">{p?.zoom}</span>}
     {p?.url ? <CountedImage src={p.url} alt={caption} measurement={p.measurement ?? null}/> : <p>写真の記録なし</p>}
   </div>;
   return <>
@@ -123,7 +122,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
         const g=geometry(m);
         return <div key={p.id} className="digest-field">
           <div><b>画像{i+1}　{m.count}本 ／ {m.lengthMm.toFixed(2)} mm</b>
-            {zoomLabel(m) && <span>　{zoomLabel(m)}</span>}
+            {p.zoom && <span>　{p.zoom}</span>}
             {g?.spacing && <span>　平均間隔 {g.spacing.mean} µm</span>}
             {g?.width && <span>　ループ外幅の平均 {g.width.mean} µm（{g.width.n}本）</span>}
           </div>
@@ -155,7 +154,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
             {p?.url ? <div className="sv-photo"><CountedImage src={p.url} alt={name(code)} measurement={null}>
               {p.point && <span className="sv-ring" style={{left:p.point.x+"%",top:p.point.y+"%"}}/>}
             </CountedImage></div> : <div className="rp-empty">照合画像の記録なし</div>}
-            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{zoomLabel(p?.measurement) && <small className="rp-capture">{zoomLabel(p?.measurement)}</small>}<p>{why}</p>{followLabel(code)==="医療機関へ相談" && <p className="rp-check"><b>相談の目安　</b>{symptoms}</p>}</div>
+            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{p?.zoom && <small className="rp-capture">{p?.zoom}</small>}<p>{why}</p><p className="rp-check"><b>症状の目安　</b>{symptoms}</p></div>
           </div>
         </article>;
       })}

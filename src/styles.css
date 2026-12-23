@@ -598,3 +598,13 @@ body {
   background: var(--accent);
   color: #fff;
 }
+
+/* 画像本体や測定線を変更しない。右下の代表画像表示とも重ねない。 */
+.photo-zoom {
+  position: absolute; left: 6px; top: 6px; z-index: 1;
+  max-width: calc(100% - 12px); padding: 3px 8px; border-radius: 4px;
+  color: #fff; background: rgba(4, 24, 44, .88); pointer-events: none;
+  font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
+  line-height: 1.35; overflow-wrap: anywhere;
+}
+.photo-zoom-small { left: 3px; top: 3px; max-width: calc(100% - 6px); padding: 2px 4px; font-size: 13px; }

@@ -5,6 +5,8 @@ import { MeasurementGuide } from "./MeasurementGuide";
 
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { useEffect, useRef, useState } from "react";
+import { zoomLabel } from "./zoomLabel";
+import { measurements } from "./fieldReview";
 import type { TipReading } from "./tipReading";
 import { useAccessLog } from "./useAccessLog";
 import { ReportDeliveryBox, DeliveryQrPanel } from "./ReportDelivery";
@@ -904,6 +906,7 @@ function NewScreen({
         images: images.map((img) => ({
           sourceKey: img.previewUrl,
           tipReading: tipReadings[img.previewUrl],
+          frame: img.frame,
           dataBase64: img.dataBase64,
           mimeType: img.mimeType,
         })),
@@ -1489,6 +1492,7 @@ function EditScreen({
       </p>
     );
 
+  const photoMeasures = measurements(obs);
   const handleSave = () => {
     if (!form.customer) {
       setError("お客様を選んでください。");
@@ -1611,6 +1615,7 @@ function EditScreen({
               }
               measureImages={obs.images.map((img) => ({
                 tipReading: img.tipReading,
+                frame: img.frame ?? photoMeasures.get(img.id)?.frame,
                 key: img.id,
                 url: img.url,
                 isPrimary: img.isPrimary,
@@ -1672,11 +1677,12 @@ function EditScreen({
                     key={img.id}
                     className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-2"
                   >
-                    <img
-                      src={img.url}
-                      alt={`観察画像 ${i + 1}`}
-                      className="aspect-[4/3] w-full rounded object-cover"
-                    />
+                    <div className="relative">
+                      <img src={img.url} alt={`観察画像 ${i + 1}`} className="aspect-[4/3] w-full rounded object-contain bg-[var(--video-bg)]" />
+                      <span className="photo-zoom" data-testid="registered-zoom">
+                        {zoomLabel(photoMeasures.get(img.id), img.frame) || "倍率不明"}
+                      </span>
+                    </div>
                     {img.isPrimary ? (
                       <span className="text-center text-base font-bold text-[var(--accent-strong)]">
                         代表画像

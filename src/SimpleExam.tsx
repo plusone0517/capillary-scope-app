@@ -494,6 +494,7 @@ export function SimpleNewScreen({
         images: [
           ...images.map(img => ({
             tipReading: readingFor(img.previewUrl),
+            frame: img.frame,
             sourceKey: img.previewUrl, dataBase64: img.dataBase64, mimeType: img.mimeType,
           })),
           ...frameImages.map(img => ({

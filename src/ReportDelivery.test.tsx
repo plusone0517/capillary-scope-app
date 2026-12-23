@@ -7,6 +7,8 @@ import { ReportScreen } from "./CapillaryApp";
 import { SharedReportPage } from "./SharedReportPage";
 import { api } from "./api";
 import { analysisTargets, type AnalyzedImageInput } from "./aiAnalysis";
+import { zoomLabel, photoFrame } from "./zoomLabel";
+import type { DensityMeasurement } from "./densityCount";
 import { SiteExamHistory } from "./SiteExamHistory";
 
 vi.mock("./auth/AuthGate", () => ({ useAuth: () => ({status:"signedOut"}), logout:vi.fn() }));
@@ -133,4 +135,19 @@ it("今回の動画のみ発行時に選択し、再発行時にはオフへ戻�
   fireEvent.click(screen.getByText("動画なしでQRを再発行"));
   fireEvent.click(screen.getByText("この内容でQRを発行する"));
   await waitFor(()=>expect(issue).toHaveBeenLastCalledWith({reportId:"rep-5"}));
+});
+
+it("retains zoom per photo even without a count, and distinguishes device settings",()=>{
+  const base={frameWidth:640,frameHeight:480,cameraZoom:null};
+  for(const digitalZoom of [1,1.5,2,3]){
+    const frame=photoFrame({...base,digitalZoom,fraction:1/digitalZoom});
+    expect(zoomLabel(undefined,frame)).toBe("ズーム "+digitalZoom+"倍");
+  }
+  expect(zoomLabel(undefined,{...base,fraction:1,digitalZoom:1,cameraZoom:125})).toBe("カメラ設定値 125");
+  expect(zoomLabel()).toBe("");
+  expect(photoFrame({...base,fraction:1/3,digitalZoom:1})).toBeUndefined();
+  expect(photoFrame({...base,fraction:0.5,digitalZoom:NaN})).toBeUndefined();
+  const measured={frame:{...base,fraction:0.5},imageWidthPx:320,imageHeightPx:240} as DensityMeasurement;
+  expect(zoomLabel(measured)).toBe("ズーム 約2倍");
+  expect(zoomLabel(measured,{...base,fraction:1,digitalZoom:1})).toBe("ズーム 1倍");
 });

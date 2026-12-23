@@ -26,6 +26,8 @@ export type FrameInfo = {
   fraction: number;
   /** カメラ側のズームの値（使っていない・いちばん小さい値のときは null）。 */
   cameraZoom?: number | null;
+  /** 撮影時のアプリ拡大率。画像の寸法・撮影順から推測しない。 */
+  digitalZoom?: number;
 };
 
 const FIELD_KEY = "capillary-scope-field-width";

@@ -907,6 +907,7 @@ export const api: typeof RealApi = {
           args.images.length > 0
             ? args.images.filter(img => !img.patternFrame).map((img, i) => ({
                 tipReading: img.tipReading,
+                frame: img.frame ?? undefined,
                 id: `${id}/img-${i}`,
                 url: `data:${img.mimeType};base64,${img.dataBase64}`,
                 isPrimary: i === (args.primaryIndex ?? 0),
