@@ -761,8 +761,8 @@ html[data-print="compact"] #report-print .six-explained dl.six-items{display:blo
 .tp-sheet.tp-detail .six-results .six-note,.tp-sheet.tp-detail .six-results .six-note span {color:#163247}
 .tp-sheet .tp-grade p,.tp-sheet .tp-summary p,.tp-sheet .tp-action p {color:#163247}
 @media print {
-  .tp-sheet.tp-top.tp-brief>.tp-photo .r-figure {max-width:min(100%,calc(72mm * var(--fig-ratio,1.33)))}
-  .tp-sheet.tp-brief:has(.tp-gallery)>.tp-photo .r-figure {max-width:min(100%,calc(48mm * var(--fig-ratio,1.33)))}
+  .tp-sheet.tp-top.tp-brief .ns-photo-row>.tp-photo .r-figure {max-width:min(100%,calc(72mm * var(--fig-ratio,1.33)))}
+  .tp-sheet.tp-brief:has(.tp-gallery) .ns-photo-row>.tp-photo .r-figure {max-width:min(100%,calc(48mm * var(--fig-ratio,1.33)))}
   .tp-sheet.tp-top .tp-keys .tp-key:only-child {max-width:114mm;margin:auto;width:100%}
   .tp-sheet .tp-key small {line-height:1.35}
   .tp-sheet .tp-guide p {padding:3mm 0}
@@ -773,14 +773,14 @@ html[data-print="compact"] #report-print .six-explained dl.six-items{display:blo
   .tp-sheet.tp-top .tp-keys .r-figure {max-width:min(59%,calc(27mm * var(--fig-ratio,1.33)))}
   .tp-sheet .tp-gallery {grid-template-columns:1fr 1fr;gap:2mm 4mm}
   .tp-sheet .tp-gallery .r-figure {max-width:min(100%,calc(44mm * var(--fig-ratio,1.33)))}
-  .tp-sheet.tp-top>.tp-photo .r-figure {max-width:min(100%,calc(46mm * var(--fig-ratio,1.33)))}
+  .tp-sheet.tp-top .ns-photo-row>.tp-photo .r-figure {max-width:min(100%,calc(46mm * var(--fig-ratio,1.33)))}
   .tp-top .tp-values>div {padding:1.8mm 0}
   .tp-top .tp-action {margin:3mm 0}
   .tp-sheet .tp-grade p {font-size:10.8pt}
   .tp-sheet .tp-grade {padding:2.3mm 0}
   .tp-sheet .tp-close .r-figure {max-width:min(59%,calc(38mm * var(--fig-ratio,1.33)))}
   .tp-sheet.tp-before .tp-change {margin-bottom:1mm}
-  .tp-sheet.tp-top:has(.tp-key:nth-child(3))>.tp-photo .r-figure {max-width:min(100%,calc(40mm * var(--fig-ratio,1.33)))}
+  .tp-sheet.tp-top:has(.tp-key:nth-child(3)) .ns-photo-row>.tp-photo .r-figure {max-width:min(100%,calc(40mm * var(--fig-ratio,1.33)))}
   .tp-sheet.tp-detail .six-results.six-explained .six-items .six-note {line-height:1.31}
   .tp-sheet.tp-detail .six-results.six-explained .six-items .six-note,.tp-sheet.tp-detail .six-results.six-explained .six-items .six-note span {font-weight:500;color:#152f40}
 }

@@ -7,7 +7,7 @@
 //    と、手動（縞に沿って2点を打つ）の両方を用意する。
 // 速度は「試作・参考値」。校正値（μm/px）がある場合のみ mm/秒を出す。
 //
-// 同じコマの再サンプルを除外し、残った行のサンプル時刻で速度を求める。
+// コマの表示時刻で速度を求める。非対応端末のシーク処理は区別して記録する。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +16,7 @@ import { LoadingState } from "./States";
 
 type Point = { x: number; y: number };
 
-import { assessFlow, checkedSpeed, type FlowCheck, type Kymograph } from "./flowSegments";
+import { assessFlow, checkedSpeed, readTrace, sameLine, type FlowCheck, type Kymograph } from "./flowSegments";
 import { FlowPreview } from "./MeasurementLevels";
 
 type Props = {
@@ -56,6 +56,7 @@ export function FlowMeasure({
   onClose,
 }: Props) {
   const queryClient = useQueryClient();
+  const sourceRef=useRef<Blob|null>(null);
   const frameCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const kymoCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -77,7 +78,10 @@ export function FlowMeasure({
   const [calibration, setCalibration] = useState(
     initialCalibrationUmPerPx != null ? String(initialCalibrationUmPerPx) : "",
   );
+  const [replacement,approve]=useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+
+  useEffect(()=>approve(false),[check,calibration,manualSpeed,manualMode,savedResult?.pxPerSec,initialCalibrationUmPerPx]);
 
   // 同じ保存先の表示用URLが更新されても解析をやり直さない。
   const directUrl = videoStoragePath ? "" : videoUrl;
@@ -87,7 +91,7 @@ export function FlowMeasure({
     const video=document.createElement("video");
     let ownedUrl="";
     function release() {
-      if(videoRef.current===video)videoRef.current=null;
+      if(videoRef.current===video){videoRef.current=null;sourceRef.current=null;}
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -106,21 +110,18 @@ export function FlowMeasure({
     setLoadingText("保存した動画を読み込んでいます…");
     void (async () => {
       try {
-        let local=directUrl;
-        if (videoStoragePath || !directUrl.startsWith("blob:")) {
-          const blob=videoStoragePath ?
-            await readFlowBlob(api,observationId,videoStoragePath,signal,setLoadingText) :
-            await bounded(fetch(directUrl,{signal}).then(r=>{
-              if(!r.ok)throw new Error();
-              return r.blob();
-            }),signal,20000,"通信を確認して、動画をもう一度読み込んでください。");
-          if(signal.aborted)return;
-          ownedUrl=URL.createObjectURL(blob);
-          local=ownedUrl;
-        }
+        const blob=videoStoragePath ?
+          await readFlowBlob(api,observationId,videoStoragePath,signal,setLoadingText) :
+          await bounded(fetch(directUrl,{signal}).then(r=>{
+            if(!r.ok)throw new Error();
+            return r.blob();
+          }),signal,20000,"通信を確認して、動画をもう一度読み込んでください。");
+        if(signal.aborted)return;
+        sourceRef.current=blob;
+        ownedUrl=URL.createObjectURL(blob);
         signal.throwIfAborted();
         setLoadingText("計測する場面を開いています…");
-        await prepareFrame(video,local,signal);
+        await prepareFrame(video,ownedUrl,signal);
         if(signal.aborted)return;
         const scale=Math.min(1, MAX_ANALYSIS_WIDTH/Math.max(video.videoWidth,video.videoHeight));
         const w=Math.max(2,Math.round(video.videoWidth*scale));
@@ -220,8 +221,8 @@ export function FlowMeasure({
   ): Point => {
     const rect = canvas.getBoundingClientRect();
     return {
-      x: ((e.clientX - rect.left) / rect.width) * canvas.width,
-      y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+      x: Math.max(0,Math.min(canvas.width-1,((e.clientX - rect.left) / rect.width) * canvas.width)),
+      y: Math.max(0,Math.min(canvas.height-1,((e.clientY - rect.top) / rect.height) * canvas.height)),
     };
   };
 
@@ -304,69 +305,89 @@ export function FlowMeasure({
     const rows: Float32Array[] = [];
     const timestamps: number[] = [];
     let prevRow: Float32Array | null = null;
-    try {
-      for (let i = 0; i < sampleCount; i++) {
-        const t = (i / sampleCount) * Math.max(0, duration - 0.02);
-        await seekTo(video, t);
-        if(videoRef.current!==video)return;
-        wctx.drawImage(video, 0, 0, w, h);
-        const img = wctx.getImageData(0, 0, w, h);
-        const row = new Float32Array(lineLen);
-        for (let s = 0; s < lineLen; s++) {
-          const frac = lineLen === 1 ? 0 : s / (lineLen - 1);
-          const x = p1.x + (p2.x - p1.x) * frac;
-          const y = p1.y + (p2.y - p1.y) * frac;
-          const x0 = Math.max(0, Math.min(w - 1, Math.floor(x)));
-          const y0 = Math.max(0, Math.min(h - 1, Math.floor(y)));
-          const x1 = Math.min(w - 1, x0 + 1);
-          const y1 = Math.min(h - 1, y0 + 1);
-          const fx = x - Math.floor(x);
-          const fy = y - Math.floor(y);
-          const sample = (xx: number, yy: number): number => {
-            const idx = (yy * w + xx) * 4;
-            const r = img.data[idx] ?? 0;
-            const g = img.data[idx + 1] ?? 0;
-            const b = img.data[idx + 2] ?? 0;
-            return 0.299 * r + 0.587 * g + 0.114 * b;
-          };
-          row[s] =
-            sample(x0, y0) * (1 - fx) * (1 - fy) +
-            sample(x1, y0) * fx * (1 - fy) +
-            sample(x0, y1) * (1 - fx) * fy +
-            sample(x1, y1) * fx * fy;
-          for(let side=0;side<offsets.length;side++){
-            const sign=offsets[side];
-            const cx=Math.min(w-1,Math.max(0,Math.round(x+dx*sign)));
-            const cy=Math.min(h-1,Math.max(0,Math.round(y+dy*sign)));
-            references[side][rows.length*lineLen+s]=sample(cx,cy);
-          }
-        }
-        // 同じコマの再サンプル（重複フレーム）は時間軸に数えない。
-        let duplicate = false;
-        if (prevRow) {
-          let diff = 0;
-          for (let s = 0; s < lineLen; s++) {
-            diff += Math.abs((row[s] ?? 0) - (prevRow[s] ?? 0));
-          }
-          duplicate = diff / lineLen < 0.15;
-        }
-        if (!duplicate) {
-          rows.push(row);
-          timestamps.push(t);
-          prevRow = row;
-        }
-        if (i % 15 === 0) {
-          setBuildProgress(Math.round(((i + 1) / sampleCount) * 100));
-          await new Promise((r) => setTimeout(r, 0));
+    const collect=(t:number,timed:boolean)=>{
+      const img = wctx.getImageData(0, 0, w, h);
+      const row = new Float32Array(lineLen);
+      for (let s = 0; s < lineLen; s++) {
+        const frac = lineLen === 1 ? 0 : s / (lineLen - 1);
+        const x = p1.x + (p2.x - p1.x) * frac;
+        const y = p1.y + (p2.y - p1.y) * frac;
+        const x0 = Math.max(0, Math.min(w - 1, Math.floor(x)));
+        const y0 = Math.max(0, Math.min(h - 1, Math.floor(y)));
+        const x1 = Math.min(w - 1, x0 + 1);
+        const y1 = Math.min(h - 1, y0 + 1);
+        const fx = x - Math.floor(x);
+        const fy = y - Math.floor(y);
+        const sample = (xx: number, yy: number): number => {
+          const idx = (yy * w + xx) * 4;
+          const r = img.data[idx] ?? 0;
+          const g = img.data[idx + 1] ?? 0;
+          const b = img.data[idx + 2] ?? 0;
+          return 0.299 * r + 0.587 * g + 0.114 * b;
+        };
+        row[s] =
+          sample(x0, y0) * (1 - fx) * (1 - fy) +
+          sample(x1, y0) * fx * (1 - fy) +
+          sample(x0, y1) * (1 - fx) * fy +
+          sample(x1, y1) * fx * fy;
+        for(let side=0;side<offsets.length;side++){
+          const sign=offsets[side];
+          const cx=Math.min(w-1,Math.max(0,Math.round(x+dx*sign)));
+          const cy=Math.min(h-1,Math.max(0,Math.round(y+dy*sign)));
+          references[side][rows.length*lineLen+s]=sample(cx,cy);
         }
       }
-      await seekTo(video,anchor);
-      if(videoRef.current!==video)return;
-    } catch (e) {
-      if(videoRef.current!==video)return;
-      setError(e instanceof FlowLoadError ? e.message : "動画の解析に失敗しました。もう一度読み込んでください。");
-      setPhase("frame");
-      return;
+      // 同じコマの再サンプル（重複フレーム）は時間軸に数えない。
+      let duplicate = false;
+      if (!timed && prevRow) {
+        let diff = 0;
+        for (let s = 0; s < lineLen; s++) {
+          diff += Math.abs((row[s] ?? 0) - (prevRow[s] ?? 0));
+        }
+        duplicate = diff / lineLen < 0.15;
+      }
+      if (!duplicate) {
+        rows.push(row);
+        timestamps.push(t);
+        prevRow = row;
+      }
+    };
+    let timed=false;
+    const active=()=>videoRef.current===video;
+    const source=sourceRef.current;
+    if(source && typeof VideoDecoder!=="undefined"){
+      try{
+        const {timedFrames}=await import("./timedFrames");
+        if(!active())return;
+        timed=await timedFrames(source,video,wctx,sampleCount,active,t=>collect(t,true),setBuildProgress);
+      }catch{
+        // A browser may support HTML playback but lack a compatible decoder.
+        // The fallback starts from zero and never mixes the two time bases.
+      }
+    }
+    if(!active())return;
+    if(!timed) {
+      try {
+        rows.length=0;timestamps.length=0;prevRow=null;
+        for (let i = 0; i < sampleCount; i++) {
+          const t = (i / sampleCount) * Math.max(0, duration - 0.02);
+          await seekTo(video, t);
+          if(!active())return;
+          wctx.drawImage(video, 0, 0, w, h);
+          collect(t,false);
+          if (i % 15 === 0) {
+            setBuildProgress(Math.round(((i + 1) / sampleCount) * 100));
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
+        await seekTo(video,anchor);
+        if(!active())return;
+      } catch (e) {
+        if(videoRef.current!==video)return;
+        setError(e instanceof FlowLoadError ? e.message : "動画の解析に失敗しました。もう一度読み込んでください。");
+        setPhase("frame");
+        return;
+      }
     }
 
     if (rows.length < 8) {
@@ -382,11 +403,13 @@ export function FlowMeasure({
       frames: rows.length,
       fps: rows.length / duration,
       durationSec: duration,
-      pxScale: (video.videoWidth / w) * length/(lineLen-1),
+      pxScale: Math.hypot((p2.x-p1.x)*video.videoWidth/w,(p2.y-p1.y)*video.videoHeight/h)/(lineLen-1),
     };
     timesRef.current=timestamps;
     setKymo(built);
-    setCheck(assessFlow(built,timestamps,references.map(r=>r.subarray(0,data.length))));
+    const trace=readTrace({algorithm:timed?"ncc-2":"seek-2",sourceW:video.videoWidth,sourceH:video.videoHeight,
+      w,h,durationMs:Math.round(duration*1000),frames:rows.length,start:p1,end:p2});
+    setCheck({...assessFlow(built,timestamps,references.map(r=>r.subarray(0,data.length))),trace});
     setPhase("kymo");
   }, [linePoints]);
 
@@ -399,16 +422,28 @@ export function FlowMeasure({
 
   const autoPx = check ? checkedSpeed(check) : null;
   const speedPxPerSec = manualMode ? manualSpeed : autoPx;
+  const savedLine=readTrace(savedCheck?.trace);
+  const video=videoRef.current;
+  const canRestore=frameReady && savedLine && video && video.videoWidth===savedLine.sourceW &&
+    video.videoHeight===savedLine.sourceH && Math.round(video.duration*1000)===savedLine.durationMs;
+  const same=!!(savedLine && check?.trace && sameLine(savedLine,check.trace));
+  const matching=same && check?.trace?.frames===savedLine?.frames && check?.issue==="ok" &&
+    check.parts.every((v,i)=>v===savedCheck?.parts[i]);
+  const needsApproval=savedResult!=null && speedPxPerSec!=null && (savedResult.pxPerSec!==speedPxPerSec ||
+    savedResult.method!==(manualMode?"manual":"auto") || initialCalibrationUmPerPx!==calibNum ||
+    (!!savedLine && !manualMode && (!same || check?.parts.some((v,i)=>v!==savedCheck?.parts[i]))));
   const refresh=async()=>{
     await Promise.all(["observation","observations","subjectHistory"].map(name=>
       queryClient.invalidateQueries({queryKey:name==="observation" ? [name,observationId] : [name]})));
   };
   const save = useMutation({
     mutationFn: async () => {
+      if(needsApproval && !replacement)throw new Error("変更内容を確認してください。");
       if (!check) throw new Error("先に動画を解析してください。");
       return api.saveFlowMeasurement({
         id: observationId,
         videoPath:videoStoragePath??"",
+        expected:{px:savedResult?.pxPerSec??null,scale:initialCalibrationUmPerPx,check:savedCheck},
         calibrationUmPerPx: calibNum,
         speedPxPerSec,
         method:manualMode ? "manual":"auto",
@@ -490,6 +525,13 @@ export function FlowMeasure({
         <h2 className="text-xl font-bold text-[var(--text)]">
           手順1：測りたい毛細血管に沿って、始点と終点の2点をタップ
         </h2>
+        {canRestore && savedLine && <button type="button" className="ns-tool"
+          disabled={phase==="building"||save.isPending||clearSaved.isPending}
+          onClick={()=>{
+            setLinePoints([savedLine.start,savedLine.end]);setPhase("frame");setKymo(null);setCheck(undefined);
+            setManualMode(false);setManualSpeed(null);setManualPoints([]);setSavedNote(null);setError(null);
+            setCalibration(initialCalibrationUmPerPx==null?"":String(initialCalibrationUmPerPx));
+          }}>保存した線を呼び出す</button>}
         {!frameReady && !error && (
           <LoadingState compact label={loadingText} />
         )}
@@ -587,6 +629,13 @@ export function FlowMeasure({
         <section className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
             <h2 className="text-xl font-bold text-[var(--heading)]">手順2　{manualMode?"手動の計測値":"自動解析の結果"}を確認する</h2>
             <FlowPreview check={check} px={speedPxPerSec} scale={calibNum} manual={manualMode}/>
+            {check.trace?.algorithm==="seek-2" && <p>互換モードで再生位置から速さを推定しました。コマの選択により差が出る場合があります。</p>}
+            {savedLine && savedCheck && check.trace && !manualMode && <div className="ns-replay" role="status">
+              <b>{savedLine.algorithm!==check.trace.algorithm?"保存時とコマの読み取り方法が異なります。":!same?"保存時と別の線です。":matching?"同じ線で3区間とも保存値と一致しました。":"同じ線での再解析結果です。"}</b>
+              <p>前半・中盤・後半の順（ピクセル/秒）</p>
+              {[savedCheck,check].map((c,i)=><p key={i}>{i?"今回":"保存時"}　{c.parts.map(v=>v==null?"―":v.toFixed(3)).join(" ／ ")}　{c.trace?.frames}コマ</p>)}
+              {calibNum!==initialCalibrationUmPerPx && <p>校正値が変わっています。mm/秒への換算も変わります。</p>}
+            </div>}
             {check.issue!=="ok" && !manualMode && <>
               <p className="mt-3 text-base">
                 {autoPx!=null ? "速さは2区間で確認できました。安定性には3区間の記録が必要です。" : ""}
@@ -620,10 +669,12 @@ export function FlowMeasure({
             </p>
             {calibration.trim() && !calibNum && <p role="alert">校正値は0より大きい数字で入力してください。</p>}
             </>}
+            {needsApproval && <label className="ns-approve"><input type="checkbox" checked={replacement}
+              onChange={e=>approve(e.target.checked)}/> 保存値との違いを確認し、今回の結果で更新する</label>}
             {savedResult && autoPx==null ? <p>保存済みの速度はそのままです。位置を変えてもう一度お試しください。</p> :
             <button
               type="button"
-              disabled={save.isPending || clearSaved.isPending || (manualMode && manualSpeed==null) ||
+              disabled={(!!needsApproval && !replacement) || save.isPending || clearSaved.isPending || (manualMode && manualSpeed==null) ||
                 (autoPx!=null && !!calibration.trim() && !calibNum)}
               onClick={() => save.mutate()}
               className="mt-3 min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"

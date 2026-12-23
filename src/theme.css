@@ -6,6 +6,7 @@
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 @import "./scopeReport.css";
+@import "./edition.css";
 
 @theme {
   --text-xs: 12px;

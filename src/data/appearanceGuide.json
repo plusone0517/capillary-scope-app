@@ -1,0 +1,572 @@
+[
+  {
+    "number": 1,
+    "name": "まっすぐ",
+    "features": "細い２本の線がまっすぐ伸び、丸い先端でつながります。",
+    "background": "皮膚の表面に酸素を届けるため、細い血管は表面のすぐ近くまで伸びて戻ります。爪の根元では皮膚に沿って走るので、往復の道がよく見えます。",
+    "trend": "健康な人によく見られる基本の形です。まっすぐな血管の隣に、曲がった血管があっても自然です。",
+    "tip": "形を変えるためのケアは不要です。今の写真を、これから指先の変化を見ていく基準にしましょう。",
+    "kind": "皮膚の構造",
+    "refs": [
+      1,
+      2,
+      9
+    ],
+    "advice": [],
+    "photo": {
+      "file": "s27.webp",
+      "title": "Narrow rounded apices along a curved row",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-slender-027/",
+      "rotate": 0,
+      "frame": [
+        -56.4356,
+        -139.3564,
+        247.5248,
+        278.4653
+      ],
+      "spot": [
+        0.42,
+        0.692,
+        0.07,
+        0.266
+      ]
+    }
+  },
+  {
+    "number": 2,
+    "name": "ゆるい曲がり",
+    "features": "先端は丸く、途中がゆるやかに曲がっています。",
+    "background": "血管は周りの組織に支えられています。血管の長さに対して、両端の距離が短くなると、余った部分がたわみ、カーブを描くと考えられます。",
+    "trend": "健康な人にもよくある形です。ある調査では、曲がりがある人の割合は20〜40歳より41〜60歳で高めでした。",
+    "tip": "軽い曲がりを直す必要はありません。寒い時に指先が冷える方は、外に出る前に手袋をつけて急な冷えを防ぎましょう。",
+    "kind": "形が変わる一例",
+    "refs": [
+      1,
+      4,
+      6,
+      19
+    ],
+    "advice": [
+      {
+        "title": "冷えや緊張で指の色が変わるとき｜英国NHS",
+        "url": "https://www.nhs.uk/conditions/raynauds/"
+      }
+    ],
+    "photo": {
+      "file": "s21.webp",
+      "title": "Simple loops above a crossing deeper vessel",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-slender-021/",
+      "rotate": 0,
+      "frame": [
+        -41.5217,
+        -110.6793,
+        217.3913,
+        244.5652
+      ],
+      "spot": [
+        0.383,
+        0.657,
+        0.076,
+        0.287
+      ]
+    }
+  },
+  {
+    "number": 3,
+    "name": "Ｓ字の曲がり",
+    "features": "左右のカーブが連なり、Ｓ字を描いています。",
+    "background": "高い血糖が長く続くと、血管の内側の細胞が傷みやすくなります。血管の壁が作り替わる過程で、曲がりが強くなる可能性が研究されています。",
+    "trend": "糖尿病のある人では、曲がった血管が多い傾向があります。Ｓ字だけで血糖値は判断できません。",
+    "tip": "健診で血糖が高めで、甘い飲み物をよく飲む方は、いつもの１杯を水や無糖のお茶に替えてみましょう。",
+    "kind": "研究中の説",
+    "refs": [
+      5,
+      14
+    ],
+    "advice": [
+      {
+        "title": "高血糖と細い血管｜糖尿病情報センター",
+        "url": "https://dmic.jihs.go.jp/general/about-dm/060/020/02.html"
+      },
+      {
+        "title": "飲み物と血糖の管理｜米国CDC",
+        "url": "https://www.cdc.gov/diabetes/treatment/"
+      }
+    ],
+    "photo": {
+      "file": "t37.webp",
+      "title": "A prominent double bend among finer hairpins",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-tortuous-037/",
+      "rotate": 0,
+      "frame": [
+        -29.7203,
+        -104.1958,
+        233.1002,
+        262.2378
+      ],
+      "spot": [
+        0.32,
+        0.606,
+        0.096,
+        0.218
+      ]
+    }
+  },
+  {
+    "number": 4,
+    "name": "かぎ形",
+    "features": "先のすぐ下で、一方の線だけが横に折れて見えます。",
+    "background": "皮膚の中で血管が奥に回り込むと、その部分は短く写ります。実際はなだらかなカーブでも、写真では線が角を作ったように見えることがあります。",
+    "trend": "角のある血管は健康な人にもあります。ある調査では、年齢や性別によるはっきりした差は出ませんでした。",
+    "tip": "角が見えるだけなら、特別なケアは不要です。爪の根元を守るため、甘皮は切らずに残しましょう。",
+    "kind": "写り方の一例",
+    "refs": [
+      4,
+      12
+    ],
+    "advice": [
+      {
+        "title": "爪と甘皮を守る方法｜米国皮膚科学会",
+        "url": "https://www.aad.org/public/everyday-care/nail-care-secrets/basics/healthy-nail-tips"
+      }
+    ],
+    "photo": {
+      "file": "t17.webp",
+      "title": "Folded apices among straight-sided loops",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-tortuous-017/",
+      "rotate": 0,
+      "frame": [
+        -80.4348,
+        -140.4348,
+        217.3913,
+        326.087
+      ],
+      "spot": [
+        0.68,
+        0.576,
+        0.085,
+        0.173
+      ]
+    }
+  },
+  {
+    "number": 5,
+    "name": "交差",
+    "features": "２本の線が一度重なり、小さな輪が見えます。",
+    "background": "血管の行きと帰りの部分は、皮膚の中で深さが違うことがあります。手前と奥の線が写真で重なっても、血液はそれぞれの通り道を流れます。",
+    "trend": "先端が丸く、途中で１〜２回交差する形は、健康な人にもよく見られます。",
+    "tip": "交差だけで生活を変える必要はありません。気になる場合は、動画で輪の前後の流れを見てみましょう。",
+    "kind": "立体的な構造",
+    "refs": [
+      1,
+      2,
+      3
+    ],
+    "advice": [],
+    "photo": {
+      "file": "t41.webp",
+      "title": "An oval crossed tip beside elongated loops",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-tortuous-041/",
+      "rotate": 0,
+      "frame": [
+        -114.7059,
+        -139.5294,
+        235.2941,
+        264.7059
+      ],
+      "spot": [
+        0.738,
+        0.766,
+        0.08,
+        0.16
+      ]
+    }
+  },
+  {
+    "number": 6,
+    "name": "巻き込み",
+    "features": "小さな輪がいくつか重なり、巻いた糸のように見えます。",
+    "background": "限られた場所で血管が長く伸びると、何度もたわんで重なることがあります。傷が治る途中のマウスの皮膚でも、曲がる血管が一時的に増えました。",
+    "trend": "健康な人にもあります。何度も折り重なる形は、糖尿病のある人で多いという報告があります。",
+    "tip": "血糖が気になる方は、健診結果で血糖値の推移を確認しましょう。再検査の案内があれば受けましょう。",
+    "kind": "仮説と動物研究",
+    "refs": [
+      2,
+      5,
+      15,
+      19
+    ],
+    "advice": [
+      {
+        "title": "血糖値とHbA1c｜糖尿病情報センター",
+        "url": "https://dmic.jihs.go.jp/general/about-dm/030/010/01.html"
+      }
+    ],
+    "photo": {
+      "file": "t31.webp",
+      "title": "A double curl among short capillary tips",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-tortuous-031/",
+      "rotate": 0,
+      "frame": [
+        -57.5209,
+        -194.429,
+        278.5515,
+        313.3705
+      ],
+      "spot": [
+        0.368,
+        0.801,
+        0.07,
+        0.169
+      ]
+    }
+  },
+  {
+    "number": 7,
+    "name": "幅広のＵ字",
+    "features": "Ｕ字の内側にすき間があり、赤い線は細く見えます。",
+    "background": "血管を内側から押す力が変わると、周りの組織に支えられた血管がたわむという説があります。Ｕ字の両側が外にたわむと、内側のすき間が広がります。",
+    "trend": "国内の調査では、40歳以上の男性で、たばこを吸う頻度が高いほど幅が広い傾向がありました。",
+    "tip": "幅の広さだけで良し悪しは決まりません。喫煙中の方は、指先の血流を守るために禁煙を考えましょう。",
+    "kind": "研究中の説",
+    "refs": [
+      2,
+      6,
+      19
+    ],
+    "advice": [
+      {
+        "title": "冷えや緊張で指の色が変わるとき｜英国NHS",
+        "url": "https://www.nhs.uk/conditions/raynauds/"
+      },
+      {
+        "title": "禁煙を始める準備｜厚生労働省",
+        "url": "https://kennet.mhlw.go.jp/information/tobacco/t-06-002.html"
+      }
+    ],
+    "photo": {
+      "file": "s07.webp",
+      "title": "Widened U-shaped capillary apices",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-slender-007/",
+      "rotate": 180,
+      "frame": [
+        -90.3263,
+        -34.4406,
+        233.1002,
+        262.2378
+      ],
+      "spot": [
+        0.638,
+        0.344,
+        0.087,
+        0.25
+      ]
+    }
+  },
+  {
+    "number": 8,
+    "name": "丸いふくらみ",
+    "features": "先端だけが、赤い粒のように丸くふくらんでいます。",
+    "background": "指先で血液の流れを調節する働きが乱れ、血液が出ていきにくくなると、内側から押す力が強まります。その力で先端がふくらむという説があります。",
+    "trend": "健康な人にも小さな広がりはあります。２型糖尿病の人では、先端の広がりが多かったという報告もあります。",
+    "tip": "血糖が高めと言われた方は、健診結果の「HbA1c」を見てみましょう。過去１〜２か月の血糖の目安です。",
+    "kind": "研究中の説",
+    "refs": [
+      7,
+      8,
+      16
+    ],
+    "advice": [
+      {
+        "title": "血糖値とHbA1c｜糖尿病情報センター",
+        "url": "https://dmic.jihs.go.jp/general/about-dm/030/010/01.html"
+      }
+    ],
+    "photo": {
+      "file": "e25.webp",
+      "title": "Enlarged rounded apices above overlapping vessels",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-enlarged-025/",
+      "rotate": 0,
+      "frame": [
+        -42.3077,
+        -111.5385,
+        192.3077,
+        288.4615
+      ],
+      "spot": [
+        0.457,
+        0.515,
+        0.104,
+        0.138
+      ]
+    }
+  },
+  {
+    "number": 9,
+    "name": "太い折り返し",
+    "features": "Ｕ字の先から両側にかけて、赤い線自体が太く見えます。",
+    "background": "一部の病気では、免疫の働きで血管の内側の細胞が傷つき、周囲に炎症が起きます。先端に始まった広がりが両側に及ぶことがあります。",
+    "trend": "血管が著しく太くなる変化は、皮膚が硬くなる病気の一つ、全身性強皮症で見られます。実際の太さと症状が重要です。",
+    "tip": "寒さで指が白や紫に変わることを繰り返す方は、その時の指の写真を持って、皮膚科や内科で相談しましょう。",
+    "kind": "病気に伴う例",
+    "refs": [
+      1,
+      2,
+      10,
+      16
+    ],
+    "advice": [
+      {
+        "title": "冷えや緊張で指の色が変わるとき｜英国NHS",
+        "url": "https://www.nhs.uk/conditions/raynauds/"
+      },
+      {
+        "title": "指の色の変化と症状｜日本皮膚科学会",
+        "url": "https://qa.dermatol.or.jp/qa7/s1_q10.html"
+      }
+    ],
+    "photo": {
+      "file": "e09.webp",
+      "title": "A central loop with giant-capillary morphology",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-enlarged-009/",
+      "rotate": 0,
+      "frame": [
+        -25.6667,
+        -70.0,
+        166.6667,
+        250.0
+      ],
+      "spot": [
+        0.451,
+        0.47,
+        0.137,
+        0.21
+      ]
+    }
+  },
+  {
+    "number": 10,
+    "name": "細長い形",
+    "features": "細い赤い線が、先端から根元まで長く見えます。",
+    "background": "血管は爪の根元で皮膚に沿って走り、やがて奥へ向かいます。皮膚の表面に沿う部分が長いほど、根元まで写真に写ります。奥へ向かう部分は短く写ります。",
+    "trend": "65歳を超える人では、若い成人より長い血管が多かった調査があります。長さだけで血流の良し悪しは決まりません。",
+    "tip": "細長い形を変える必要はありません。冷房で指先が冷えやすい方は、手に冷風が当たらないよう風向きを変えましょう。",
+    "kind": "皮膚の構造",
+    "refs": [
+      2,
+      11,
+      12
+    ],
+    "advice": [
+      {
+        "title": "冷えや緊張で指の色が変わるとき｜英国NHS",
+        "url": "https://www.nhs.uk/conditions/raynauds/"
+      }
+    ],
+    "photo": {
+      "file": "s19.webp",
+      "title": "Parallel loops descending into a clear foreground",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-slender-019/",
+      "rotate": 180,
+      "frame": [
+        -56.25,
+        -21.7188,
+        156.25,
+        175.7812
+      ],
+      "spot": [
+        0.77,
+        0.411,
+        0.134,
+        0.4
+      ]
+    }
+  },
+  {
+    "number": 11,
+    "name": "高さの違い",
+    "features": "隣り合う血管の先端が、少しずつずれて並びます。",
+    "background": "爪の生え際はカーブしています。血管が伸びる向きも、そのカーブに沿って変わります。同じ長さでも斜めに伸びる血管は、隣より先が低く写ります。",
+    "trend": "健康な人の調査で、一部の血管が列から引っ込んで見える形は、20〜40歳より41〜60歳で多く見られました。",
+    "tip": "高さをそろえるケアは不要です。次回は同じ指で、低く見えた所にも血管が続けて見えるか比べましょう。",
+    "kind": "位置と向き",
+    "refs": [
+      4,
+      12
+    ],
+    "advice": [],
+    "photo": {
+      "file": "s08.webp",
+      "title": "Uneven loop heights along a curved nailfold",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-slender-008/",
+      "rotate": 0,
+      "frame": [
+        -17.6471,
+        -14.8529,
+        147.0588,
+        165.4412
+      ],
+      "spot": [
+        0.448,
+        0.395,
+        0.194,
+        0.355
+      ]
+    }
+  },
+  {
+    "number": 12,
+    "name": "枝分かれ",
+    "features": "ひとつの根元から、細かい枝が何本も伸びています。",
+    "background": "周りの組織に酸素が届きにくくなると、体は新しい血管を伸ばす合図を出します。それに応じて、近くの血管から細い枝が伸びることがあります。",
+    "trend": "枝分かれは健康な人にもあります。細かい枝が房のように集まる形は、糖尿病の人で多い傾向があります。",
+    "tip": "食後の血糖が高めで運動制限がなければ、食後に無理なく歩きましょう。糖尿病の治療中は主治医に相談しましょう。",
+    "kind": "体の反応の一例",
+    "refs": [
+      3,
+      5,
+      10,
+      17,
+      24
+    ],
+    "advice": [
+      {
+        "title": "食後の運動と注意点｜糖尿病情報センター",
+        "url": "https://dmic.jihs.go.jp/general/about-dm/040/040/03.html"
+      }
+    ],
+    "photo": {
+      "file": "b05.webp",
+      "title": "A branching capillary with multiple rounded apices",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-branching-005/",
+      "rotate": 0,
+      "frame": [
+        -7.8947,
+        -101.3158,
+        175.4386,
+        263.1579
+      ],
+      "spot": [
+        0.262,
+        0.588,
+        0.177,
+        0.221
+      ]
+    }
+  },
+  {
+    "number": 13,
+    "name": "ぎっしりした並び",
+    "features": "隣り合う血管の先が、すぐ近くに並んでいます。",
+    "background": "皮膚の表面近くには小さな突起が並びます。ひとつの突起に複数の毛細血管が入ると、先端が隣り合います。奥の列が重なって密に写ることもあります。",
+    "trend": "国内の調査では、男女ともに40歳以上の人は20〜39歳の人より、隣り合う血管の平均間隔が狭い傾向でした。",
+    "tip": "狭いほど良いわけではありません。間隔を変えようとせず、同じ幅に何本見えるか前回の記録と比べましょう。",
+    "kind": "皮膚の構造",
+    "refs": [
+      2,
+      6,
+      9,
+      12
+    ],
+    "advice": [],
+    "photo": {
+      "file": "s33.webp",
+      "title": "Closely neighboring loops with unequal calibers",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-slender-033/",
+      "rotate": 0,
+      "frame": [
+        -64.898,
+        -76.7347,
+        204.0816,
+        229.5918
+      ],
+      "spot": [
+        0.61,
+        0.521,
+        0.118,
+        0.226
+      ]
+    }
+  },
+  {
+    "number": 14,
+    "name": "間の広い並び",
+    "features": "隣り合う血管の間に、周りより広いすき間があります。",
+    "background": "毛細血管の手前で血管が縮むと、赤血球が入りにくくなります。すると赤い線が写りにくくなり、すき間に見えます。実際に本数が少ない場合もあります。",
+    "trend": "高血圧の人では、同じ範囲に見える血管の本数が少ない傾向があります。１か所のすき間で血圧は判断できません。",
+    "tip": "血圧が高めの方は、家庭で血圧を記録しましょう。塩分を減らすには、麺類の汁を飲み干さず残すのが一つの方法です。",
+    "kind": "血の流れと本数",
+    "refs": [
+      9,
+      13,
+      18,
+      20
+    ],
+    "advice": [
+      {
+        "title": "家庭での血圧測定｜日本高血圧学会",
+        "url": "https://www.jpnsh.jp/pub_katei.html"
+      },
+      {
+        "title": "血圧と減塩の工夫｜厚生労働省",
+        "url": "https://kennet.mhlw.go.jp/information/food/e-02-002"
+      }
+    ],
+    "photo": {
+      "file": "s14.webp",
+      "title": "A gradual transition between capillary calibers",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-slender-014/",
+      "rotate": 0,
+      "frame": [
+        -42.7119,
+        -51.0593,
+        169.4915,
+        190.678
+      ],
+      "spot": [
+        0.539,
+        0.514,
+        0.18,
+        0.22
+      ]
+    }
+  },
+  {
+    "number": 15,
+    "name": "横に走る血管",
+    "features": "縦に並ぶ血管の奥を、横の赤い線が通っています。",
+    "background": "指先を流れた血液は、皮膚の少し奥にある網目状の静脈に集まります。皮膚を通してこの網目の一部が見えると、横の線として写ります。",
+    "trend": "健康な人にも見えます。皮膚の透けやすさに左右され、若い成人より65歳を超える人で目立った調査もあります。",
+    "tip": "横の線だけで心臓への負担を心配する必要はありません。指の色の変化や痛みが続く時は、その症状を医師に伝えましょう。",
+    "kind": "血液が戻る道",
+    "refs": [
+      2,
+      9,
+      11
+    ],
+    "advice": [
+      {
+        "title": "冷えや緊張で指の色が変わるとき｜英国NHS",
+        "url": "https://www.nhs.uk/conditions/raynauds/"
+      }
+    ],
+    "photo": {
+      "file": "t15.webp",
+      "title": "Broad tortuous loops above a transverse vessel",
+      "url": "https://capillaroscopy.com/en/library/gracia-tello-tortuous-015/",
+      "rotate": 180,
+      "frame": [
+        -11.236,
+        -19.2135,
+        112.3596,
+        179.7753
+      ],
+      "spot": [
+        0.486,
+        0.282,
+        0.359,
+        0.167
+      ]
+    }
+  }
+]

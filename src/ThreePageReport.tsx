@@ -1,3 +1,4 @@
+import { FlowReading } from "./FlowReading";
 import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel } from "./compare";
 import { comparison, geometry } from "./fieldReview";
@@ -162,7 +163,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       {graded.map(r=><div key={r.id} className="tp-grade">
         <div><b>{r.label}</b><strong>{r.result!.grade}</strong></div>
         <div><b>{r.result!.text}{r.id==="shape" && shapes[0] && "　"+shapeName(shapes[0].code)+(shapes.length>1?" ほか":"")}</b>
-          <p>{r.id==="count" && count ? (reason===count.reason+count.neighbor?"本数が多く写るほど、評価が上がります。":count.reason+count.neighbor):shapeWhy}</p>
+          <p>{r.id==="count" && count ? (reason===count.reason+count.neighbor?"同じ幅に多くの血管が写るほど、評価が上がります。":count.reason+count.neighbor):shapeWhy}</p>
         </div>
       </div>)}
       {graded.length>0 && <p className="tp-muted">Ａ〜Ｆは写真に写った本数や形を比べるためのアプリ独自の区分です。</p>}
@@ -172,10 +173,12 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
           <p>{next}</p>{why&&<p>{why}</p>}
         </div>
       </div>
+      <div className={primary && shapes.length===1 && !evidencePhoto(obs,shapes[0].code)?.url ? "ns-photo-pair":"ns-photo-row"}>
       {primary && <Picture photo={primary} title={primary.measurement?"今回の写真　番号は血管の位置です":"今回の観察写真"}/>}
-      {primary && siteNote(primary) && <p className="tp-muted">{siteNote(primary)}</p>}
       {!!shapes.length && <div className="tp-keys">{shapes.slice(0,3).map(({code})=>
         <ShapeKey key={code} obs={obs} code={code}/>)}</div>}
+      </div>
+      {primary && siteNote(primary) && <p className="tp-muted">{siteNote(primary)}</p>}
       {shapes.length>3 && <p className="tp-muted">ほか{shapes.length-3}種類。残りの形は全文版に載せています。</p>}
       {!hasValue && gallery.length>0 && <div className="tp-gallery">{gallery.slice(0,4).map(p=>
         <Picture key={p.id} photo={p} title={p.title}/>)}</div>}
@@ -200,7 +203,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       </div>}
       {available.length<=3 && !!shapes.length && <div className="tp-close">
         <h2>写真で確かめる形</h2>
-        {shapes.slice(0,2).map(({code,match:m})=><div key={code}>
+        {shapes.slice(0,available.some(r=>r.id==="speed")?1:2).map(({code,match:m})=><div key={code}>
           <ShapeKey obs={obs} code={code}/>
           <div>{m && <b>確認した{m.totalFrames}枚のうち{m.hitFrames}枚に写っています。</b>}
             <p>{shapeNotes[code][1]}</p></div>
@@ -213,6 +216,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         <p>{count.outlook}</p>
       </div>}
       {hasValue && available.length<=3 && <div className="tp-focus"><b>これから見ていくこと</b><p>{focus}</p></div>}
+      {!consult && available.some(r=>r.id==="speed") && <FlowReading obs={obs}/>}
       {rows.some(r=>(r.id==="width"||r.id==="spacing")&&r.result)&&<p className="tp-ref">
         健康な方の調査で中央にあたる値は、{rows.filter(r=>(r.id==="width" || r.id==="spacing")&&r.result)
           .map(r=>r.id==="width"?"折り返しの幅が0.039 mm":"間隔が0.143 mm").join("、")}です。

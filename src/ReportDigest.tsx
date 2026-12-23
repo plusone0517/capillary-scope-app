@@ -1,3 +1,4 @@
+import { ResearchLibrary } from "./ResearchLibrary";
 import { ThreePageReport } from "./ThreePageReport";
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { IngredientSheet } from "./IngredientSheet";
@@ -319,6 +320,7 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
         <button type="button" onClick={()=>jump(1)}>2　理由と対策</button>
         <button type="button" onClick={()=>jump(2)}>3　比較</button>
       </>}
+      <ResearchLibrary obs={props.obs}/>
       <button type="button" disabled={total!==null} onClick={()=>setFull(v=>!v)}>
         {full?"3ページ版に戻る":"全文を見る"}
       </button>

@@ -5,7 +5,7 @@ export type Kymograph = {
   fps: number;
   durationSec: number;
   /**
-   * 解析用ピクセル1つが、元の動画の何ピクセルにあたるか（元の幅÷解析幅）。
+   * 解析用ピクセル1つが、元の動画の何ピクセルにあたるか（線の向きと縮小時の縦横の丸めを考慮）。
    * 傾き（解析ピクセル/フレーム）を元の動画のピクセル基準に戻すために使う。
    * 校正値（μm/px）は元の動画のピクセルあたりの値なので、速度も
    * 元のピクセル基準でないと mm/秒への換算がずれる。
@@ -15,7 +15,35 @@ export type Kymograph = {
 
 // These gates describe coverage of the recording, never a health score.
 // A null third is deliberately different from zero velocity.
+export type FlowTrace = {
+  algorithm: "ncc-2"|"seek-2";
+  sourceW:number; sourceH:number; w:number; h:number;
+  durationMs:number; frames:number;
+  start:{x:number;y:number}; end:{x:number;y:number};
+};
+
+export function readTrace(input:unknown):FlowTrace|undefined {
+  const t=input as FlowTrace;
+  if(t?.algorithm!=="ncc-2"&&t?.algorithm!=="seek-2")return;
+  const {algorithm,sourceW,sourceH,w,h,durationMs,frames,start,end}=t;
+  if(![sourceW,sourceH,w,h,durationMs,frames].every(n=>Number.isSafeInteger(n)&&n>0)
+    || frames<8 || frames>600 || Math.max(sourceW,sourceH)>65536) return;
+  const scale=Math.min(1,960/Math.max(sourceW,sourceH));
+  if(w!==Math.max(2,Math.round(sourceW*scale))||h!==Math.max(2,Math.round(sourceH*scale)))return;
+  const valid=(p:FlowTrace["start"])=>p&&Number.isFinite(p.x)&&p.x>=0&&p.x<w&&Number.isFinite(p.y)&&p.y>=0&&p.y<h;
+  if(!valid(start)||!valid(end)||Math.round(Math.hypot(start.x-end.x,start.y-end.y))<31)return;
+  return {algorithm,sourceW,sourceH,w,h,durationMs,frames,
+    start:{x:start.x,y:start.y},end:{x:end.x,y:end.y}};
+}
+
+export function sameLine(a:FlowTrace,b:FlowTrace) {
+  return a.algorithm===b.algorithm && a.sourceW===b.sourceW && a.sourceH===b.sourceH &&
+    a.durationMs===b.durationMs && a.w===b.w && a.h===b.h &&
+    a.start.x===b.start.x && a.start.y===b.start.y && a.end.x===b.end.x && a.end.y===b.end.y;
+}
+
 export type FlowCheck = {
+  trace?:FlowTrace;
   version: 1;
   parts: (number | null)[];
   issue: "time" | "line" | "motion" | "contrast" | "direction" | "ok";
@@ -30,10 +58,11 @@ export const flowHints: Record<FlowCheck["issue"],string> = {
 };
 export function readCheck(value:unknown):FlowCheck|undefined {
   const v=value as FlowCheck;
-  if (v?.version!==1 || !Object.hasOwn(flowHints,v.issue) || !Array.isArray(v.parts) ||
-    v.parts.length!==3 || !v.parts.every(x=>x===null || (typeof x==="number" && Number.isFinite(x) && x>0))) return;
+  if (v?.version!==1 || typeof v.issue!=="string" || !Object.hasOwn(flowHints,v.issue) || !Array.isArray(v.parts) ||
+    v.parts.length!==3 || !Array.from(v.parts).every(x=>x===null || (typeof x==="number" && Number.isFinite(x) && x>0))) return;
   if ((v.issue==="ok")!==v.parts.every(x=>x!==null)) return;
-  return v;
+  const trace=readTrace(v.trace);
+  return {version:1,issue:v.issue,parts:v.parts.slice(),...(trace?{trace}:{})};
 }
 
 function median(ns:number[]) {

@@ -1,0 +1,118 @@
+/* N-Scope • plain white stock, navy ink and a brass rule. */
+.ns-tool,.ns-library button,.ns-library select,.ns-library input {
+  background:#fff;color:#162f48;border:1px solid #9badba;min-height:46px;
+  padding:.58em 1em;border-radius:6px;font-size:1rem;line-height:1.5;font-weight:600
+}
+.ns-tool:hover,.ns-library button:hover {background:#f8f5ef}
+.ns-tool:disabled {opacity:.52}
+.ns-library {position:fixed;inset:0;margin:auto;width:min(960px,96vw);height:min(900px,94dvh);
+  background:white;border:0;border-top:4px solid #ae8952;padding:0;overflow:hidden;color:#142f46;max-height:94dvh;
+  font-size:clamp(17px,1.4vw,19px);line-height:1.75;border-radius:8px;box-shadow:0 15px 48px #0017294a}
+.ns-library[open] {display:flex;flex-direction:column}
+.ns-library::backdrop {background:#07192ea6}
+.ns-library header,.ns-tabs,.ns-search {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ns-library header {padding:14px 4%;justify-content:space-between}
+.ns-library h2 {font-size:1.4em;font-weight:bold;letter-spacing:.08em}
+.ns-library h3 {font-size:1.15em;line-height:1.5;font-weight:700;margin:.5em 0}
+.ns-tabs {padding:0 4%;border-bottom:1px solid #c6cfd2}
+.ns-tabs button {padding:10px 5px;border:0;border-radius:0;border-bottom:3px solid transparent}
+.ns-tabs button[aria-pressed=true] {border-color:#b38a49;color:#795521;background:#faf7ef}
+.ns-body {flex:1;overflow:auto;overscroll-behavior:contain;outline:0;padding:16px 4% 32px;overflow-wrap:anywhere}
+.ns-library .ns-search input {flex:1;min-width:0;font-weight:400}
+.ns-intro {margin:18px 0;padding:10px 20px 16px;background:#f3f7f9;border-left:3px solid #284864}
+.ns-studies>li {padding:1em 0;border-top:1px solid #c8d2d8}
+.ns-studies {margin-top:.7em;list-style:none}
+.ns-studies small,.ns-credit,.ns-library a {font-size:.9em;color:#516377}
+.ns-library a {color:#145980;text-underline-offset:.18em;text-decoration:underline;display:inline-block;padding:.4em 0}
+.ns-gallery {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(226px,100%),1fr));gap:22px 18px;margin:1em 0}
+.ns-gallery button {padding:0 0 .55em;border-radius:0;text-align:left;border:0;border-bottom:1px solid #ad915f;font-size:1.05em}
+.ns-gallery b {display:block;margin-top:.45em}
+.ns-detail {max-width:720px;margin:auto}
+.ns-detail dl>div {display:grid;grid-template-columns:9em 1fr;gap:12px;border-top:1px solid #d3d7da;padding:.9em 0}
+.ns-detail dt {font-weight:bold;color:#795521}
+.ns-clip {display:block;overflow:hidden;width:100%;aspect-ratio:2;position:relative;background:#f4f1ed}
+.ns-clip>span {display:block;position:absolute}
+.ns-clip img {width:100%;height:100%;max-width:none}
+.ns-clip i {position:absolute;border:2px solid white;border-radius:50%;box-shadow:0 0 0 1px #102b4699,inset 0 0 0 1px #102b4699}
+.ns-audit,.ns-replay,.ns-approve {display:block;background:#fff;color:#1b374b;padding:12px 18px;line-height:1.75;border-left:3px solid #af915e}
+.ns-audit summary {cursor:pointer;font-weight:bold}
+.ns-approve input {width:1.3em;height:1.3em;vertical-align:middle}
+.ns-replay {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+:is(#scope-reader,#scope-digest) .tp-sheet {--ink:#122e49;--brass:#aa8751;color:var(--ink);font-variant-numeric:tabular-nums}
+:is(#scope-reader,#scope-digest) .tp-sheet .digest-head {color:var(--ink);border-bottom:2px solid var(--brass);letter-spacing:.04em}
+:is(#scope-reader,#scope-digest) .tp-sheet .digest-head>span {color:#755327;letter-spacing:.07em}
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-summary:not(.tp-urgent) {border-top:1px solid #d4c3a5}
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-summary:not(.tp-urgent) h1 {color:var(--ink);letter-spacing:.025em}
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-summary:not(.tp-urgent)>b,
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-grade strong {color:#815d27}
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-grade strong {font-family:Georgia,"Times New Roman",serif;font-size:2.15em}
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-values span,
+:is(#scope-reader,#scope-digest) .tp-sheet :is(.tp-action,.tp-focus) b {color:var(--ink)}
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-focus {border-color:var(--brass);margin-top:.8em}
+:is(#scope-reader,#scope-digest) .tp-sheet :is(.tp-change,.tp-action) {border-color:var(--brass);background:#f8f5ec;color:var(--ink)}
+:is(#scope-reader,#scope-digest) .tp-sheet.tp-before thead th {color:white;background:var(--ink)}
+:is(#scope-reader,#scope-digest) .tp-sheet .tp-key {border-top-color:var(--brass)}
+.ns-reading {border-top:1px solid #ac956b;break-inside:avoid}
+.ns-reading small {display:block;color:#415365;font-size:.89em}
+.ns-reading a {text-decoration:underline;text-underline-offset:.15em}
+@media(max-width:700px){
+  .ns-library .ns-search>* {width:100%;flex-basis:100%}
+  .ns-library .ns-search input {flex-basis:100%}
+  .ns-tabs {gap:4px;flex-wrap:nowrap;justify-content:space-between}
+  .ns-tabs button {font-size:1rem;padding:6px 2px;line-height:1.35}
+  .ns-detail dl>div {display:block}
+  .tp-nav .ns-tool {grid-column:1/-1}
+}
+@media print {
+  .ns-library[open],.ns-audit {display:none!important}
+  .ns-reading {font-size:10pt;line-height:1.4}
+  .ns-reading p {margin:.25em 0}
+  .tp-sheet .tp-summary {border-top-width:1px}
+}
+:is(#scope-reader,#scope-digest) .tp-sheet.tp-before td:nth-child(2) {background:#edf3f7;color:#173953}
+:is(#scope-reader,#scope-digest) .tp-sheet .six-note .six-next b {color:#775324}
+:is(#scope-reader,#scope-digest) .tp-sheet .six-note .six-why b {color:#234564}
+:is(#scope-reader,#scope-digest) .tp-sheet .six-items>div {border-color:#c9d4d9}
+:is(#scope-reader,#scope-digest) .tp-sheet .six-segments>div {background:#f1f5f7;padding:.4em .7em;border-top:1px solid #a58c5f}
+:is(#scope-reader,#scope-digest) .tp-sheet .ns-reading {background:#faf8f1;padding:.55em .9em;border-top:1px solid #b29258;margin-top:.45em}
+:is(#scope-reader,#scope-digest) .tp-sheet .ns-reading p {margin:.2em 0}
+@media print {
+  #scope-digest .tp-detail .ns-reading p {font-size:10.5pt}
+  #scope-digest .tp-before tbody tr {height:13.5mm}
+  #scope-digest .tp-detail:has(.ns-reading) .six-items>div {padding:1.1mm 0}
+  #scope-digest .tp-detail .six-segments {margin-bottom:1mm}
+  #scope-digest .tp-detail .six-flow {margin-top:1mm}
+  #scope-digest .tp-detail .tp-ref {padding-top:1mm;margin-top:1.5mm}
+}
+.ns-detail dt small {display:block;color:#586471;font-weight:400}
+.ns-body label+p {margin-top:.7em}
+.ns-photo-row {display:contents}
+:is(#scope-reader,#scope-digest) .tp-sheet .digest-head>b,
+:is(#scope-reader,#scope-digest) .tp-sheet h1 {font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif}
+:is(#scope-reader,#scope-digest) .tp-sheet .ns-photo-pair {
+  display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:4%;
+  align-items:start;margin-top:1.15em;border-top:1px solid #b5965a;padding-top:.8em
+}
+:is(#scope-reader,#scope-digest) .ns-photo-pair .tp-photo>b {margin:0 0 .5em;font-size:1em}
+:is(#scope-reader,#scope-digest) .ns-photo-pair .tp-keys {display:block;margin:0}
+:is(#scope-reader,#scope-digest) .ns-photo-pair .tp-key {border:0;padding-top:0}
+:is(#scope-reader,#scope-digest) .ns-photo-pair .tp-key figcaption {font-size:1em}
+:is(#scope-reader,#scope-digest) .ns-photo-pair .tp-key>div {min-height:7em;align-items:center}
+:is(#scope-reader,#scope-digest) .ns-photo-pair .tp-key svg {max-width:100%;width:100%;height:auto}
+@media screen and (max-width:720px) {
+  #scope-reader .tp-sheet .ns-photo-pair {display:block}
+  #scope-reader .ns-photo-pair .tp-keys {margin-top:1em}
+  #scope-reader .ns-photo-pair .tp-key svg {max-height:8em}
+}
+@media print {
+  #scope-digest .ns-photo-pair .tp-photo .r-figure {max-width:min(100%,calc(59mm * var(--fig-ratio,1.33)))}
+  #scope-digest .ns-photo-pair .tp-key svg {max-height:32mm}
+  #scope-digest .ns-photo-pair .tp-key>div {margin-top:5mm}
+}
+@media print{
+  #scope-digest .tp-top:has(.ns-photo-pair) .tp-grade {padding:3.3mm 0}
+  #scope-digest .tp-top:has(.ns-photo-pair) .tp-values>div {padding:2.4mm 0}
+  #scope-digest .tp-top:has(.ns-photo-pair) .tp-summary h1 {font-size:21pt;margin:.22em 0}
+  #scope-digest .tp-top:has(.ns-photo-pair) .tp-action {padding:4mm;margin-top:4mm}
+  #scope-digest .ns-photo-pair+.tp-muted {margin-top:3mm}
+}

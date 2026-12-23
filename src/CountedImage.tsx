@@ -34,6 +34,17 @@ export function CountedImage({
     : { x: 0, y: 1 };
   const ratio = natural ? natural.w / natural.h : measurement ? w / h : null;
 
+  // Keep the tip visible. Move the label, never the point being measured.
+  const labels:{x:number;y:number}[]=[];
+  if(fits && measurement){
+    const edge=unit*10;
+    for(const tip of measurement.points.map(px)){
+      const x=Math.max(edge,Math.min(w-edge,tip.x));
+      const choices=[-31,-53,28,50,-75,72,0].map(d=>tip.y+unit*d);
+      const y=choices.find(y=>y>=edge&&y<=h-edge&&labels.every(q=>Math.hypot(x-q.x,y-q.y)>edge*2));
+      labels.push({x,y:y??Math.max(edge,Math.min(h-edge,tip.y))});
+    }
+  }
   return (
     <figure
       className="r-figure relative mx-auto w-full overflow-hidden rounded-[var(--radius)]"
@@ -87,21 +98,26 @@ export function CountedImage({
               strokeWidth={unit * 1.1}
             />
           ))}
+          {measurement.points.map(px).map((p,i)=>
+            <line key={"tip"+i} x1={p.x} y1={p.y} x2={labels[i].x} y2={labels[i].y}
+              stroke="white" strokeWidth={unit*1.2}/>)}
           {measurement.points.map(px).map((p, i) => (
             <g key={i}>
               <circle
                 cx={p.x}
                 cy={p.y}
-                r={unit * 3.4}
+                r={unit * 2.6}
                 fill="rgba(29,95,168,0.9)"
                 stroke="#ffffff"
                 strokeWidth={unit * 0.8}
               />
+              <rect x={labels[i].x-unit*9.5} y={labels[i].y-unit*9.5} width={unit*19} height={unit*19}
+                rx={unit*9.5} fill="#112e47" stroke="white" strokeWidth={unit}/>
               <text
-                x={p.x}
-                y={p.y + unit * 1.4}
+                x={labels[i].x}
+                y={labels[i].y + unit * 4.5}
                 textAnchor="middle"
-                fontSize={unit * 3.8}
+                fontSize={unit * (i>8 ? 11:13)}
                 fontWeight="bold"
                 fill="#ffffff"
               >

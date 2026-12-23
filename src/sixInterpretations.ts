@@ -38,8 +38,8 @@ function shapeText(result:Value,obs:Visit,short:boolean):Reading{
       next:short?"早めに医師へ写真を見せましょう。":"次回を待たず、写真を医師に見せて相談しましょう。"};
   }
   if(grade==="A")return {meaning:result.note,
-    why:"血液が行きと帰りで同じ道に沿うと、細いＵ字に見えます。",
-    next:short?"形を変える対策は不要です。":"この形を変える必要はありません。次回の比較用に今日の写真を残しましょう。"};
+    why:"血液が通る行きと帰りの道が、先端でつながっています。",
+    next:short?"形を変える対策は不要です。":"次回の比較に、今日の写真を残しましょう。"};
   if(grade==="B")return {meaning:result.note,
     why:obs.patterns.includes("crossing")?"奥と手前を走る血管が重なると、交差して見えます。":
       "皮膚の中を曲がって通る血管は、健康な方にも見られます。",
@@ -69,12 +69,12 @@ function countText(d:NonNullable<ReturnType<typeof countOutlook>>,short:boolean)
   // C以下では血圧の実測を案内する。区分を高血圧の判定に使わない。
   const less=d.letter!=="A" && d.letter!=="B";
   const meaning=reason+(short?"":neighbor)+"本数が多いほど高評価です。"+(short?"":change);
-  const visibility="血液の流れが途切れると、写る本数が減ります。";
+  const visibility="血液が流れている部分が、赤い線として写ります。";
   if(consult || n===0)return {meaning,why:visibility,
     next:consult?(short?"写真を医師に見せましょう。":d.outlook):"別の指でも血液が流れる様子を確認してもらいましょう。"};
   if(less)return {meaning,
     why:short?"血圧が高い方では本数が少ない傾向があります。":
-      visibility+countFunction.reduced+"血圧が高い方で本数が少ない傾向もあります。",
+      countFunction.reduced+"血圧が高い方では、写る本数が少ない傾向があります。",
     next:short?"家庭で血圧を測り、記録しましょう。":
       (direction==="single"?"同じ場所で"+n+"本前後が続けば安定です。":"")+
       "家庭で血圧を測りましょう。本数が減り続けるときは記録を持って相談しましょう。"};
@@ -101,20 +101,20 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
         "太さが同じでも、行きと戻りの線が離れると広く、重なると狭く写ります。",
       next:obs.flagGiant || obs.patterns.includes("giant")?"特に太い部分の写真を医師に見せましょう。":
         short?"幅を狭める必要はありません。":
-        "幅を狭くする必要はありません。"+(hasMeasuredSpeed(obs)?
-          "広がり続けたら血流の速さも比べましょう。":"広がる場所が増えるかを見ましょう。")};
+        hasMeasuredSpeed(obs)?
+          "幅が広がり続けたら、血流の速さも比べましょう。":"広がる場所が増えるかを見ましょう。"};
     case "spacing":return {
       answer:shapeAnswers.spacing,meaning:short?"":result.note+"血管の中の狭さを示す値ではありません。",
       why:(short?"間隔が狭いと同じ幅に多く並びます。":shapeReasons.spacing)+
         (short?"":"血液の流れが途切れると、すき間にも見えます。"),
       next:obs.flagLoss || obs.patterns.includes("capillary_loss")?"本数とすき間の写真を医師に見せましょう。":
-        short?"すき間と本数を一緒に比べましょう。":"本数が同じなら、並び方にも注目しましょう。減り続けたら写真を持って相談しましょう。"};
+        short?"すき間と本数を一緒に比べましょう。":"間隔が広がった場所で、写る本数も減ったか見ましょう。"};
     // 指先の冷却と血流は PMID 1950141、安静時の自然な変動は PMID 888975。
     // 防寒と緊張時の対処は NHS Raynaud’s。症状や病名を測定値から作らない。
     case "speed":{
       const trend=change==null?"":change===0?"前回と同じ速さです。":change>0?"前回より速く流れました。":"前回よりゆっくり流れました。";
       return {meaning:trend+(short?"血液が1秒間に進む距離です。":
-        "1秒間に血液が進む距離です。速さだけで良し悪しは決まりません。"),
+        "血液が1秒間に進む距離です。速いほど良いとは限りません。"),
         why:short?"指先が冷えると血管が縮みます。":"指先が冷えると血管が縮み、流れが一時的に遅くなります。",
         next:change!=null && change<0?"手を温めても指先の色が戻りにくいときは相談しましょう。":
           "寒い日は外出前に手袋を着けましょう。"};

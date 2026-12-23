@@ -91,6 +91,13 @@ export function linkedFields(a: Visit, b: Visit) {
 }
 
 export function comparison(a: Visit, b: Visit) {
+  const firstVideo=readCheck(a.flowCheck),nextVideo=readCheck(b.flowCheck);
+  const firstTrace=firstVideo?.trace,lastTrace=nextVideo?.trace;
+  // For two older recordings preserve the original comparison. A new analysis
+  // cannot establish equivalence to a legacy recording with no capture size.
+  const compatible=(!firstTrace&&!lastTrace)||!!(firstTrace&&lastTrace&&
+    firstTrace.algorithm===lastTrace.algorithm&&firstTrace.sourceW===lastTrace.sourceW&&
+    firstTrace.sourceH===lastTrace.sourceH);
   const warnings = conditionWarnings(a,b);
   const missing = unverifiedConditions(a,b);
   const pairs = linkedFields(a,b);
@@ -104,7 +111,7 @@ export function comparison(a: Visit, b: Visit) {
   return { pairs, assessment, all, missing,
     densityDelta: same && !missing.length && all,
     speedDelta: same && !missing.length && all && a.flowSpeedMethod==="auto" && b.flowSpeedMethod==="auto" &&
-      readCheck(a.flowCheck)?.issue==="ok" && readCheck(b.flowCheck)?.issue==="ok" &&
+      compatible && firstVideo?.issue==="ok" && nextVideo?.issue==="ok" &&
       a.calibrationUmPerPx != null && a.calibrationUmPerPx > 0 && a.calibrationUmPerPx === b.calibrationUmPerPx };
 }
 

@@ -125,3 +125,57 @@ it("区間の欠測を0で埋めない。3区間がそろったときだけ変�
   expect(variation([Infinity,2,3])).toBeNull();
   expect(variation([2,2,2])).toBe(0);
 });
+
+import {readCheck, readTrace, sameLine, type FlowTrace} from "./flowSegments";
+import {audit,verifyField} from "./measurementAudit";
+const trace:FlowTrace={algorithm:"ncc-2",sourceW:1920,sourceH:1080,w:960,h:540,durationMs:3000,
+  frames:90,start:{x:10.25,y:19.8},end:{x:354.6,y:285}};
+it("同じ動画データで解析を繰り返しても3区間とばらつきが変わらない",()=>{
+  const {k,times}=signal([1,2,3],160);
+  const first=assessFlow(k,times);
+  expect(first.issue).toBe("ok");
+  first.parts.forEach((v,i)=>expect(v).toBeCloseTo(30*(i+1),0));
+  const saved=JSON.parse(JSON.stringify({...first,trace}));
+  for(let i=0;i<10;i++){
+    const again=assessFlow({...k,data:k.data.slice()},times.slice());
+    expect(again.parts).toEqual(saved.parts);
+    expect(variation(again.parts)).toBe(variation(saved.parts));
+  }
+  expect(readCheck(saved)?.trace).toEqual(trace);
+  expect(sameLine(trace,{...trace,frames:89})).toBe(true);
+  expect(sameLine(trace,{...trace,start:trace.end,end:trace.start})).toBe(false);
+});
+it("線の情報に不備がある場合は線だけを除外し、従来の結果も保持する",()=>{
+  const valid={version:1,parts:[10,20,30],issue:"ok"};
+  for(const update of [{w:800},{sourceH:0},{frames:601},{durationMs:NaN},{algorithm:"later"},
+     {end:trace.start},{start:{x:960,y:5}},{end:{x:85,y:-1}}]){
+    expect(readTrace({...trace,...update})).toBeUndefined();
+    expect(readCheck({...valid,trace:{...trace,...update}})).toEqual(valid);
+  }
+  expect(readCheck({...valid,parts:Array(3)})).toBeUndefined();
+  expect(readCheck({...valid,trace:{...trace,url:"secret",end:{...trace.end,other:1}}})).toEqual({...valid,trace});
+});
+it("写真の位置と長さ、動画の換算値を検算し、記録なしを一致としない",()=>{
+  const record=visit("a",[5,6]);
+  expect(audit(record)).toMatchObject({photo:true,verified:2,expected:2,video:null});
+  const f=field(5);
+  expect(verifyField({...f,umPerPx:1.02})).toBe(false);
+  expect(verifyField({...f,points:[...f.points.slice(1),{x:1.1,y:0}]})).toBe(false);
+  record.flowCheck={version:1,issue:"ok",parts:[150,160,170],trace};
+  record.flowSpeedPxPerSec=160;
+  record.flowSpeedMmPerSec=.16;
+  expect(audit(record).video).toBe(true);
+  expect(audit({...record,calibrationUmPerPx:2}).video).toBe(false);
+  expect(audit({...record,densityPerMm:9}).photo).toBe(false);
+});
+it("映像サイズや解析方式が違う回を同じ条件の速度として扱わない",()=>{
+  const a=visit("a",[5,6]),b=visit("b",[6,5]);
+  b.fieldLinks=pairs;
+  a.flowCheck={version:1,issue:"ok",parts:[90,120,150],trace};
+  b.flowCheck={version:1,issue:"ok",parts:[90,120,150]};
+  expect(comparison(a,b).speedDelta).toBe(false);
+  b.flowCheck.trace={...trace,sourceW:960,sourceH:540};
+  expect(comparison(a,b).speedDelta).toBe(false);
+  b.flowCheck.trace={...trace};
+  expect(comparison(a,b).speedDelta).toBe(true);
+});

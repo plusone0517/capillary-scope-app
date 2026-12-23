@@ -1,3 +1,5 @@
+import { MeasurementAudit } from "./MeasurementAudit";
+import { ResearchLibrary } from "./ResearchLibrary";
 import { MeasurementGuide } from "./MeasurementGuide";
 // 毛細血管 分析アプリ：院内スタッフ向けの観察・レポートツール。
 // 主な入口は「検査履歴」「顧客カルテ」「検査をはじめる」。
@@ -576,6 +578,7 @@ function ListScreen({
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold tracking-wide text-[var(--heading)]">検査履歴</h1>
+        <ResearchLibrary/>
         <button
           type="button"
           onClick={() => go({ kind: "new" })}
@@ -1250,6 +1253,7 @@ export function ReportScreen({
 
       {!obs.patientId && qr.videoControl}
       {check.dialog}
+      <MeasurementAudit obs={obs}/>
       {(obs.status!=="finalized" || hints.length>0 || recorded.length<results.length) && <div className="no-print patient-next" data-testid="staff-report-check">
         <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し内容の確認"}</strong>
         {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お渡しの方法は下の「レポートのお渡し」から選べます。</p>}

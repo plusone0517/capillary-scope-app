@@ -604,7 +604,7 @@ function parseFlowNote(note: string | undefined): {
 } {
   if (!note) return { pxPerSec: null, umPerPx: null };
   const get = (key: string): number | null => {
-    const m = note.match(new RegExp(`${key}=([0-9.]+)`));
+    const m = note.match(new RegExp(`(?:^|;)${key}=([0-9.]+(?:[eE][+-]?[0-9]+)?)(?:;|$)`));
     if (!m || !m[1]) return null;
     const n = Number(m[1]);
     return Number.isFinite(n) ? n : null;
@@ -2452,11 +2452,13 @@ export const api = {
     speedPxPerSec: number | null;
     method: "auto" | "manual";
     check: FlowCheck;
+    expected?: {px:number|null;scale:number|null;check?:FlowCheck};
   }): Promise<{ ok: true }> {
     const check=readCheck(args.check);
     const px=args.speedPxPerSec;
     const um=args.calibrationUmPerPx;
     if(!check || (px!=null && !(Number.isFinite(px)&&px>0)) ||
+      (um!=null && px!=null && !(Number.isFinite(um*px)&&um*px/1000>0)) ||
       (um!=null && !(Number.isFinite(um)&&um>0)) ||
       (args.method==="auto" ? px!==checkedSpeed(check) : !px || checkedSpeed(check)==null))
       throw new Error("計測した線と区間をもう一度確認してください。");
@@ -2465,6 +2467,11 @@ export const api = {
       const data=(await tx.get(ref)).data() as Observation|undefined;
       if(!data || !args.videoPath || data.videos?.[0]?.storagePath!==args.videoPath)
         throw new Error("動画が変更されています。レポートから開き直してください。");
+      const stored=flowToCompat(data);
+      if(args.expected && (args.expected.px!==stored.flowSpeedPxPerSec ||
+        (args.expected.px!=null && args.expected.scale!==stored.calibrationUmPerPx) ||
+        JSON.stringify(readCheck(args.expected.check))!==JSON.stringify(readCheck(data.flowCheck))))
+        throw new Error("別の計測結果が保存されています。レポートから開き直して確認してください。");
       if(px==null && data.flowVelocity) throw new Error("保存済みの速度を残しました。別の位置でもう一度お試しください。");
       tx.update(ref,{
         flowVelocity: px==null ? null : {

@@ -11,7 +11,7 @@ const server = await createServer({
   server: { host: "127.0.0.1", hmr: false },
 });
 await server.listen();
-const browser = await chromium.launch({channel: "chrome"});
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel: "chrome"});
 try {
   const page = await browser.newPage({locale: "ja-JP"});
   page.setDefaultTimeout(10000);
@@ -447,6 +447,27 @@ try {
     const reader=page.locator("#scope-reader");
     await reader.locator(".tp-before tbody").waitFor();
     assert.equal(await reader.locator(".tp-sheet").count(),3);
+    await button("研究データ").click();
+    const library=page.getByRole("dialog",{name:"研究データ"});
+    await library.getByRole("button",{name:"文献を探す"}).click();
+    assert.equal(await library.locator(".ns-studies li").count(),8);
+    await library.locator("select").selectOption("");
+    assert.equal(await library.locator(".ns-studies li").count(),50);
+    await library.getByRole("searchbox").fill("暗算");
+    assert.ok(await library.locator(".ns-studies li").count()>=2);
+    await library.getByRole("button",{name:"写真で見る15タイプ"}).click();
+    assert.equal(await library.locator(".ns-gallery button").count(),15);
+    for(const width of [360,1100]){
+      await page.setViewportSize({width,height:820});
+      await library.locator(".ns-gallery button").nth(1).click();
+      await library.locator(".ns-detail img").evaluate(img=>img.decode());
+      assert.equal(await library.locator("dt").count(),4);
+      assert.ok(await library.locator(".ns-body").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      await library.getByRole("button",{name:"一覧に戻る"}).click();
+    }
+    await page.keyboard.press("Escape");
+    await library.waitFor({state:"detached"});
+    console.log("50 literature records and 15 photographs passed",mode);
     assert.equal(await reader.locator(".tp-before tbody tr").count(),6);
     assert.equal(await report.count(),0);
     for (const width of [360,820,1366]) {
@@ -826,6 +847,23 @@ try {
       assert.match(await results.locator('[data-item="speed"]').innerText(),/0\.1[12] mm\/秒/);
       assert.match(await results.locator('[data-item="stability"]').innerText(),/ばらつき/);
       console.log("flow check passed from video upload to level-only and calibrated results");
+      await button("血流速度を測る").click();
+      for(let pass=0;pass<3;pass++){
+        await button("保存した線を呼び出す").click();
+        await button("血流速度と安定性を解析する").click();
+        const analysis=page.locator(".ns-replay");
+        await analysis.waitFor({timeout:30000});
+        assert.match(await analysis.innerText(),/同じ線で3区間とも保存値と一致しました。/);
+        assert.equal((await analysis.innerText()).match(/72コマ/g)?.length,2);
+        assert.equal(await page.getByText(/互換モードで再生位置/).count(),0);
+      }
+      await calibration.fill("3");
+      assert.ok(await button("この結果を所見に保存する").isDisabled());
+      await button("作成前の確認に戻る").click();
+      await choiceScreen.or(reader).first().waitFor();
+      if(await choiceScreen.isVisible())await partialButton.click();
+      await button("全文を見る").click();
+      console.log("saved line and all three interval estimates matched",mode);
 
     }
     if(mode==="一般"){
