@@ -72,7 +72,7 @@ export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
         {!compact && before && <dd className="six-prev">前回　{before.text}</dd>}
         {!compact && (id==="width" || id==="spacing") && <dd className="six-diagram"><ReadingExamples id={id}/></dd>}
         <dd className="six-note" data-testid={id==="count" ? compact?"digest-count-meaning":"density-outlook" : undefined}>
-          <span className="six-meaning">{reading.meaning}</span>
+          <span className="six-meaning">{reading.answer && <strong>{reading.answer}</strong>}{reading.meaning}</span>
           <span className="six-next"><b>これから</b>{reading.next}</span>
         </dd>
       </div>;

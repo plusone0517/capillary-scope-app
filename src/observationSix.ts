@@ -16,11 +16,21 @@ export type ItemId = typeof items[number][0];
 // 5ページ版では要点だけを載せる。画面・7ページ版・全文では、実際の測定内容も添える。
 // 幅は折り返し全体の外幅。血管径の基準値は使わない（PMC9815820, Fig.2）。
 // 指先の冷却と血流速度は PMID 1950141 を参照。今回の原因は推定しない。
+// 幅は血管内の通り道の太さとは別。間隔も密なほど良いという尺度ではない。
+// Lim ほか Fig.2 (PMC9815820)、Ingegnoli ほか (PMID 23880032)。集団の中央値を判定に転用しない。
+export const shapeAnswers={
+  width:"Ｕ字の幅が広いだけで、血流が悪いわけではありません。",
+  spacing:"隣の血管との間隔は、狭いほど良いわけではありません。",
+};
+export const shapeReasons={
+  width:"血管の太さが同じでも、Ｕ字の開き方で幅は変わります。",
+  spacing:"全体に間隔が狭いと、同じ幅に多くの血管が並びます。",
+};
 export const itemMeaning:Record<ItemId,string>={
   count:countDirection,
   shape:"次回も確認したい形の種類や、詳しく調べたい所見の有無で評価が決まります。",
-  width:"血管の太さが同じでも、Ｕ字の左右が離れると幅は広くなります。",
-  spacing:"隣の血管の先端までの距離です。広いほど、まばらに並んで見えます。",
+  width:shapeAnswers.width+shapeReasons.width,
+  spacing:shapeAnswers.spacing+shapeReasons.spacing+"血管の中の狭さを示す値ではありません。",
   speed:"血液が1秒間に進む距離です。大きいほど速く流れています。",
   stability:"ばらつきが小さいほど速さは一定です。大きいほど変化が目立ちます。",
 };

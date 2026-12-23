@@ -1,11 +1,11 @@
 import type { ObservationRecord as Visit } from "./api";
-import type { Item, ItemId } from "./observationSix";
+import { shapeAnswers, shapeReasons, type Item, type ItemId } from "./observationSix";
 import { countOutlook, countFunction } from "./densityReading";
 import { readCheck } from "./flowSegments";
 import { shapeGuideByCode } from "./reportGuide";
 
 type Value=NonNullable<Item["result"]>;
-type Reading={meaning:string; next:string};
+type Reading={answer?:string; meaning:string; next:string};
 
 // 動画内の変化と、来店ごとの変化を区別する。倍率の記録がなくても相対的な変化は読める。
 // 丸めた数値が同じ場合、表示精度より小さな変化に方向をつけない。
@@ -56,15 +56,16 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
     }
     case "shape":return shapeText(result,obs,short);
     case "width":return {
-      meaning:short?"Ｕ字が開くほど幅は広くなります。血管の太さとは別です。":
-        result.note+"Ｕ字が開くと幅が広く、閉じると狭く見えます。血管の太さが同じでも幅は変わります。",
+      answer:shapeAnswers.width,
+      meaning:short?"血管の太さと、Ｕ字の開きは別です。":shapeReasons.width+result.note,
       next:short?"幅の広い形が増えるかを見ます。":
-        "平均が大きくなったら、幅が広いのは一部だけか、全体に増えたのかを見ます。"};
+        "幅の広い形が増えたら、本数や血流の速さも変わったかを見ます。"};
     case "spacing":return {
-      meaning:short?"間隔が狭いと、隣の血管と近くなります。広いとまばらです。":
-        result.note+"隣の血管までの間隔が狭い所では血管が集まり、広い所ではまばらに見えます。",
-      next:short?"すき間が広がったら本数にも注目しましょう。":
-        "すき間が広がったら、同じ範囲で本数も減ったのか、並び方が変わったのかを比べます。"};
+      answer:shapeAnswers.spacing,
+      meaning:short?"全体に狭いと同じ幅に多く並びます。":
+        shapeReasons.spacing+"血管の中の狭さを示す値ではありません。"+result.note,
+      next:short?"大きなすき間と本数の変化に注目します。":
+        "一部だけすき間が広がっていないか、本数が保たれているかを見ます。"};
     case "speed":{
       const trend=change==null?"":change===0?"前回と同じ速さです。":change>0?"前回より速く流れました。":"前回よりゆっくり流れました。";
       return {meaning:trend+(short?"指先の冷えで流れが遅くなることがあります。":

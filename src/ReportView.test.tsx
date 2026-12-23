@@ -767,11 +767,16 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
     ["本数が多いほど","ゆるやかに曲がって","Ｕ字","隣の血管","指先","順に速くなりました"].forEach((phrase,i)=>expect(text[i]).toContain(phrase));
     const next=Array.from(screen.getByTestId("six-results").querySelectorAll(".six-next"),n=>n.textContent);
     expect(new Set(next).size).toBe(6);
+    expect(text[2]).toMatch(/^Ｕ字の幅が広いだけで、血流が悪いわけではありません。/);
+    expect(text[3]).toMatch(/^隣の血管との間隔は、狭いほど良いわけではありません。/);
+    expect(text[3]).toContain("同じ幅に多く");
+    expect(next[3]).toContain("本数");
     for(const note of next)expect(note).toMatch(/^これから.+/);
     if(!compact){
       expect(text[2]).toContain("太さが同じでも");
       expect(text[2]).toContain("0.03 mm〜0.05 mm");
-      expect(text[3]).toContain("本数");
+      expect(text[3]).toContain("血管の中の狭さを示す値ではありません");
+      expect(next[2]).toContain("血流の速さ");
       expect(text[4]).toContain("1秒間");
       expect(text[5]).toContain("ばらつきが小さいほど");
     }
