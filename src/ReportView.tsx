@@ -20,6 +20,8 @@ import { consentMethodText, consentReportRows } from "./consentText";
 import { VisitComparison, PhotoDetail, FieldGeometry } from "./ScopeViewer";
 import { comparison, milestones } from "./fieldReview";
 import { Overview, ThreeVisits, PrintDigest } from "./ReportDigest";
+import { FocusList, PatternAppendix, ResearchMean, ReadingKey } from "./ReportGuidePages";
+import { shapeNotes } from "./shapeReading";
 import { MeasurementLevels } from "./MeasurementLevels";
 import { flowText } from "./flowSegments";
 import { CountDetails, PatternEvidence } from "./ReportEvidence";
@@ -392,12 +394,14 @@ export function ReportBody({
         )}
 
         <h2 className="r-sec">見られた形</h2>
+        <FocusList obs={obs}/>
         {obs.patterns.length > 0 ? (
           <div className="flex flex-col gap-3">
             {obs.patterns.map((code) => {
               const pattern = capillaryPatternByCode[code];
               if (!pattern) return null;
               const shape = shapeGuideByCode[code];
+              const title = trialMode || !shapeNotes[code] || ["normal","tortuous","crossing"].includes(code) ? pattern.name : shapeNotes[code][0];
               const matched = obs.patternMatches?.some(m => m.code === code &&
                 (obs.images.some(img => img.id === m.imageKey) || obs.patternFrames?.some(img => img.id === m.imageKey)));
               return (
@@ -407,7 +411,7 @@ export function ReportBody({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[var(--accent)] px-4 py-2">
                     <h3 className="r-pattern text-lg font-bold text-white">
-                      No.{patternNumberByCode[code] ?? "―"} {pattern.name}
+                      No.{patternNumberByCode[code] ?? "―"} {title}
                     </h3>
                     {shape && (
                       <span
@@ -419,17 +423,21 @@ export function ReportBody({
                       </span>
                     )}
                   </div>
-                  {matched && <PatternEvidence obs={obs} code={code} name={pattern.name} />}
+                  {matched && <PatternEvidence obs={obs} code={code} name={title} />}
                   <div className="r-pattern-body flex flex-col gap-3 px-4 py-3 sm:flex-row">
                     {!matched && <PatternDiagram
                       code={code}
-                      title={`${pattern.name}の模式図`}
+                      title={`${title}の模式図`}
                       className="r-pattern-fig h-28 w-full shrink-0 rounded border border-[var(--border)] sm:w-52"
                     />}
                     <div className="r-pattern-text flex flex-col gap-1">
                       {shape ? (
                         <>
                           <p className="r-body">{shape.seen}</p>
+                          {shapeNotes[code] && <>
+                            <p className="r-small"><b>なぜこう見える？　</b>{shapeNotes[code][1]}</p>
+                            {shape.level!=="consult" && <p className="r-small"><b>確かめる点　</b>{shapeNotes[code][2]}</p>}
+                          </>}
                           {shape.level === "consult" ? (
                             <p className="r-small font-bold" data-testid="shape-tip">{shape.view}{shape.tip}</p>
                           ) : trialMode && (
@@ -479,6 +487,8 @@ export function ReportBody({
           </>
         )}
 
+        <ReadingKey obs={obs}/>
+        <ResearchMean obs={obs}/>
         {obs.summaryNote?.trim() && <div className="patient-note">
           <h2 className="r-sec">所見のまとめ</h2>
           <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>
@@ -670,6 +680,7 @@ export function ReportBody({
 
         <p className="r-src mt-6 border-t border-[var(--border)] pt-3">{DISCLAIMER}</p>
       </div>
+      <PatternAppendix obs={obs}/>
     </div>
   );
 }

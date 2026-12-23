@@ -3,6 +3,7 @@ import { capillaryClinicalFlagLabels, capillaryPatternByCode } from "./patterns"
 import { comparison, measurements } from "./fieldReview";
 import { shapeGuideByCode, type ReportGuide } from "./reportGuide";
 import { readCheck, variation } from "./flowSegments";
+import { recordedShapes, shapeNotes } from "./shapeReading";
 import { densityGrade } from "./capillaryGrades";
 
 // 写真に写った特徴を先に述べる。形の分類名から生活習慣や臓器の状態を推測しない。
@@ -37,12 +38,13 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const codes=[...new Set(obs.patterns.filter(c=>Object.hasOwn(shapeGuideByCode,c)))];
   const focus=codes.filter(c=>c!=="normal").sort((a,b)=>
     Number(shapeGuideByCode[b].level==="consult")-Number(shapeGuideByCode[a].level==="consult"));
-  const first=focus[0]??codes[0];
+  const sorted=recordedShapes(obs);
+  const first=sorted.find(x=>x.code!=="normal" && x.match)?.code??focus[0]??codes[0];
   const flags=(["giant","hemorrhage","loss","ramified"] as const)
     .filter((_,i)=>[obs.flagGiant,obs.flagHemorrhage,obs.flagLoss,obs.flagRamified][i])
     .map(key=>capillaryClinicalFlagLabels[key]);
   const reasons=[...new Set([...focus.filter(c=>shapeGuideByCode[c].level==="consult")
-    .map(c=>capillaryPatternByCode[c].name),...flags.map(f=>f.replace(/あり$/,""))])];
+    .map(c=>c==="tissue_proliferation" ? shapeNotes[c][0] : capillaryPatternByCode[c].name),...flags.map(f=>f.replace(/あり$/,""))])];
   const n=obs.densityPerMm;
   const count=n!=null && Number.isFinite(n);
   const fields=measurements(obs);
@@ -60,7 +62,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   if(!count && pending && !headline.includes("未確定"))facts.push("血管の先端の位置を確認中のため、本数は未確定です。");
 
   const assessment:string[]=[];
-  if(focus.length>1 && !consult)assessment.push(appearance(focus[1]));
+  if(focus.length>1 && !consult)assessment.push(appearance(focus.find(c=>c!==first)!));
   if(focus.length>2 && !consult)assessment.push("今回は計"+codes.length+"種類の形を記録しました。下の「見られた形」で写真と図を比べられます。");
   const previous=prev && prev.patientId===obs.patientId && prev.id!==obs.id ? prev : null;
   const criteria=previous && comparison(previous,obs);
@@ -87,7 +89,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const cv=obs.flowSpeedMethod==="auto" && check?.issue==="ok" && (obs.flowSpeedPxPerSec??0)>0 ? variation(check.parts) : null;
   if(cv!=null)assessment.push("動画を前・中・後に分けると、3区間の速度のばらつきは"+cv+"％でした。");
   if(!consult && focus.length && focus.every(c=>c==="tortuous"||c==="crossing"))
-    assessment.unshift("この形は健康な方にも見られます。血流の速さは血管の形からは分からないので、動画で確認します。");
+    assessment.unshift("曲がりや交差は健康な方にも見られます。流れの速さは動画で確認します。");
   if(!assessment.length)assessment.push("写真の中で気になる部分を、受診時に医師と一緒にご確認ください。");
   return {consult,headline,facts,assessment,hints:everyday(codes,consult,!!obs.adviceMemo?.trim())};
 }
