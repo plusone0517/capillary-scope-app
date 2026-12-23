@@ -620,7 +620,7 @@ it("形だけの記録では読み取れた範囲と次の行動を案内し、�
   ]);
   expect(lead).toContain("3枚のうち1枚");
   expect(lead).toContain("No.28は、毛細血管が縦に長く見える形です。");
-  expect(lead).toContain("2型糖尿病の方を対象");
+  expect(lead).toContain("2型糖尿病の方では、血糖値が高めのグループで");
   expect(lead).toContain("血糖値が高めのグループ");
   expect(lead).toContain("毛細血管が長い傾向があります。");
   expect(lead).toContain("血糖の状態は血液検査で確かめます。");
