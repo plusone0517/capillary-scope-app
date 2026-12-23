@@ -438,12 +438,12 @@ export function ReportBody({
                           {(trialMode || !shapeNotes[code]) && <p className="r-body">{shape.seen}</p>}
                           {shapeNotes[code] && <>
                             <p className="r-small"><b>{code==="tortuous"?"ゆるやかな曲がり　":code==="crossing"?"交差して見える理由　":"なぜこう見える？　"}</b>{shapeNotes[code][1]}</p>
-                            <p className="r-small rp-check"><b>症状の目安　</b>{shapeNotes[code][2]}</p>
+                            <p className="r-small rp-check"><b>{code==="elongated"?"血糖との関係":"症状の目安"}　</b>{shapeNotes[code][2]}</p>
                           </>}
                           {shape.level === "consult" && <p className="r-small font-bold" data-testid="shape-tip">
                             この形は医療機関での確認をおすすめします。
                           </p>}
-                          {trialMode && shape.known && <p className="r-small" data-testid="shape-known"><b>研究報告　</b>{shape.known}</p>}
+                          {trialMode && code!=="elongated" && shape.known && <p className="r-small" data-testid="shape-known"><b>研究報告　</b>{shape.known}</p>}
                         </>
                       ) : <p className="r-body">{pattern.feature}</p>}
                     </div>

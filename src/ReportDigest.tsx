@@ -170,7 +170,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
             {p?.url ? <div className="sv-photo"><CountedImage src={p.url} alt={name(code)} measurement={null}>
               {p.point && <span className="sv-ring" style={{left:p.point.x+"%",top:p.point.y+"%"}}/>}
             </CountedImage></div> : <div className="rp-empty">照合画像の記録なし</div>}
-            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{p?.zoom && <small className="rp-capture">{p?.zoom}</small>}<p>{why}</p><p className="rp-check"><b>症状の目安　</b>{symptoms}</p></div>
+            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{p?.zoom && <small className="rp-capture">{p?.zoom}</small>}<p>{why}</p><p className="rp-check"><b>{code==="elongated"?"血糖との関係":"症状の目安"}　</b>{symptoms}</p></div>
           </div>
         </article>;
       })}

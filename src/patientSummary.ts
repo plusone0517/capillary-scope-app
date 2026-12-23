@@ -1,7 +1,7 @@
 import type { ObservationRecord as Visit } from "./api";
 import { capillaryClinicalFlagLabels, capillaryPatternByCode } from "./patterns";
 import { comparison, measurements } from "./fieldReview";
-import { shapeGuideByCode, type ReportGuide } from "./reportGuide";
+import { ELONGATED_CHECK, ELONGATED_STUDY, shapeGuideByCode, type ReportGuide } from "./reportGuide";
 import { recordedShapes, shapeNotes } from "./shapeReading";
 import { densityGrade } from "./capillaryGrades";
 
@@ -56,7 +56,10 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
     if(focus.length>2)facts.push("今回記録した"+codes.length+"種類の形は、下の図と写真で確認できます。");
   }
   if(!consult && !limited){
-    if(focus.includes("elongated"))assessment.push("血管は根元まで写ると長く見えます。");
+    if(focus.includes("elongated")) {
+      assessment.push("No.28は、毛細血管が縦に長く見える形です。"+ELONGATED_STUDY);
+      assessment.push("この形だけで血糖値の高低は判断できません。");
+    }
     if(focus.includes("tortuous"))assessment.push("ゆるやかな曲がりは健康な人にも見られます。");
     else if(focus.includes("crossing"))assessment.push("血管が交差して見えることは、健康な人にもあります。");
     if(first && !assessment.length)
@@ -69,7 +72,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
     : "血流の速さも記録されていません。");
   if(!consult && !count && !flow){
     if(limited)assessment.push("血管が少ないかどうか、血液の流れが遅いかどうかは、今回の記録からは分かりません。");
-    else assessment.push("この形だけで血流が悪いとはいえません。今回は本数と血流の速さの記録がありません。");
+    else if(!focus.includes("elongated"))assessment.push("この形だけで血流が悪いとはいえません。今回は本数と血流の速さの記録がありません。");
   }else if(!consult && !count)assessment.push("本数は今回の記録からは分かりません。");
   else if(!consult && !flow)assessment.push("写真で分かるのは写った範囲の本数です。血液の流れる速さは、動画で測ります。");
   const previous=prev && prev.patientId===obs.patientId && prev.id!==obs.id ? prev : null;
@@ -93,10 +96,10 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   if(!assessment.length)assessment.push("写真だけでは原因は分かりません。医師に写真を見せて、今後の対応を相談してください。");
   const action=consult ? "指先の色の変化や痛みがあれば、いつから、どんな時に起きるかを医師に伝えてください。" :
     limited ? "まず、撮影したスタッフと写真を見直してください。形や本数が分かりにくければ、同じ指をもう一度撮影してもらいましょう。" :
+    focus.includes("elongated") ? ELONGATED_CHECK + "次回は同じ指の同じ場所で、血管の形を比べましょう。" :
     !count && first ? "次回は同じ指の同じ場所を撮り、今回と同じ形が写るか見比べましょう。"+
       (!flow ? "血流の速さを知りたいときは、スタッフに動画での測定を依頼してください。" : "写真で本数も数えてもらうと、次回から比較できます。") :
     !first ? "スタッフと写真を見ながら、どんな形の血管が写っているか確認しましょう。" :
-    focus.includes("elongated") ? "次回は同じ指の同じ場所を撮り、長く見えた血管が同じように写るか見比べましょう。" :
     "次回は同じ指の同じ場所を撮り、血管の形や本数を今回の写真と見比べましょう。";
   return {consult,headline,facts,assessment,action,limited};
 }

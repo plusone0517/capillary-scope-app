@@ -314,7 +314,8 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(guide.getAttribute("role")).toBeNull();
     expect(guide.textContent).toContain("ゆるやかに曲がっている血管");
     expect(guide.textContent).toContain("3種類");
-    expect(guide.textContent).toContain("本数と血流の速さの記録がありません");
+    expect(guide.textContent).toContain("血糖値が高めのグループ");
+    expect(guide.textContent).not.toContain("本数と血流の速さの記録がありません");
     expect(screen.queryByTestId("report-advice")).toBeNull();
     expect(document.body.textContent).not.toContain("湯船につかる");
     expect(document.body.textContent).not.toContain("次回は3か月後");
@@ -617,6 +618,12 @@ it("形だけの記録では読み取れた範囲と次の行動を案内し、�
     "28型の模式図 No.28","28型の模式図 No.15",
   ]);
   expect(lead).toContain("3枚のうち1枚");
+  expect(lead).toContain("No.28は、毛細血管が縦に長く見える形です。");
+  expect(lead).toContain("2型糖尿病の方を対象");
+  expect(lead).toContain("血糖値が高めのグループ");
+  expect(lead).toContain("形だけで血糖値の高低は判断できません");
+  expect(lead).toContain("健診の血糖値やHbA1c");
+  expect(screen.getByText("血糖との関係")).toBeTruthy();
   expect(lead).toContain("健康な人にも");
   expect(lead).toContain("次にすること");
   expect(document.body.textContent).not.toMatch(/専門用語による説明|AIの確信度|追加の記録なし|レベル2/);
@@ -624,6 +631,9 @@ it("形だけの記録では読み取れた範囲と次の行動を案内し、�
   rerender(<ReportBody obs={{...visit,referralGiven:true}}/>);
   expect(screen.getByRole("alert").textContent).toContain("医療機関");
   expect(screen.getByTestId("report-guide").textContent).not.toContain("健康な人にも");
+  expect(screen.getByTestId("report-guide").textContent).not.toContain("血糖値が高めのグループ");
+  rerender(<ReportBody obs={{...visit,patterns:["tortuous"]}}/>);
+  expect(screen.getByTestId("report-guide").textContent).not.toContain("血糖");
 });
 
 it("写真・動画の計測が無い場合も4項目の確認方法を案内し、偽の数値を出さない",()=>{
@@ -719,6 +729,7 @@ describe("お渡し用の評価と28型の付録",()=>{
     expect(content("renal_decline","research")).toContain("高血圧");
     expect(content("renal_decline","general")).toContain("家庭血圧");
     expect(content("vessel_hardening","research")).toContain("HbA1c");
+    expect(content("elongated","research")).toContain("血糖値が高めの群");
     expect(content("dilated_loop","research")).toContain("喫煙");
     expect(content("deformity","research")).toContain("腹部肥満");
     expect(content("crossing","research")).toBeUndefined();

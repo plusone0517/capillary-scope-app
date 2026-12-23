@@ -198,9 +198,9 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
     ["general","指先の治りにくい傷、皮膚の硬さや色の変化がある場合は早めに受診を。",4],
   ],
   elongated: [
-    ["medical","奥まで透けると長く見えます。",2],
-    ["general","強い渇きや尿の増加は内科へ。",19],
-    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より長めでした。",3],
+    ["medical","根元まで写ると長く見えます。",2],
+    ["general","血糖値は健診で確認します。",19],
+    ["research","2型糖尿病の方で、血糖値が高めの群は毛細血管が平均して長めでした。",3],
   ],
 };
 
@@ -231,12 +231,12 @@ const references: Record<number,string> = {
   25:"https://qa.dermatol.or.jp/qa38/q21.html",
 };
 const sources=[
-  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
+  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」　８桁はPMID",
    "5 生活習慣 PMC9200324　7 腹部肥満 34150434　8 糖尿病網膜症 40534817　10 血流 11136289　12 NHS 爪周囲炎",
-   "18 NHS レイノー現象　19 糖尿病情報センター　20 NHS 関節リウマチ　21 難病情報センター「皮膚筋炎」　８桁はPMID"],
-  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
+   "18 NHS レイノー現象　19 糖尿病情報センター　20 NHS 関節リウマチ　21 難病情報センター「皮膚筋炎」"],
+  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」　８桁はPMID",
    "10 血流 11136289　11 血圧 32603698　12 NHS 爪周囲炎　13 喫煙 30877018　14 乾癬 22892767　15 乾癬 Termedia 17969",
-   "17 新生血管 PMC3828842　18 NHS レイノー現象　19 糖尿病情報センター　22〜24 NHS 血圧・貧血・乾癬　25 日本皮膚科学会　８桁はPMID"],
+   "17 PMC3828842　18 NHS レイノー現象　19 糖尿病情報センター　22〜24 NHS 血圧・貧血・乾癬　25 日本皮膚科学会"],
 ] as const;
 
 export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
@@ -245,7 +245,7 @@ export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
     aria-label={"毛細血管の28型　"+(offset+1)+"〜"+(offset+14)} data-testid="pattern-sheet">
     <div className="digest-head"><b>参考資料　毛細血管の28型　形の理由と気になる症状</b><strong>No.{offset+1}〜{offset+14}</strong>
       <span>{digest ? (digest-1+side)+" / "+digest : (side+1)+" / 2"}</span></div>
-    <div className="rp-preamble">{marked.size>0 ? "「今回」は記録した形です。" : ""}28型は独自の分類です。症状は体調を振り返る目安で、形だけで病気は決まりません。</div>
+    <div className="rp-preamble">{marked.size>0 ? "「今回」は記録した形です。" : ""}28型は独自の分類です。形だけで病気は決まりません。</div>
     <div className="rp-legend" aria-label="説明の根拠">
       {categoryOrder.map(kind=><ReferenceKey key={kind} kind={kind} legend/>)}
     </div>
@@ -262,7 +262,7 @@ export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
           <ul className="rp-detail" data-testid="shape-symptom">
             {notes.map(([kind,text,source])=><li className="rp-point" key={kind}>
               <ReferenceKey kind={kind}/>
-              <span>{text.split(/(高血圧|寝つき|飲酒の頻度|喫煙頻度|皮膚筋炎|関節リウマチ|腹部肥満|全身性強皮症|全身性エリテマトーデス|乾癬|HbA1c|網膜症|白や紫|しびれ|発疹|息切れ|膿|傷が治りにくい|強い渇き|むくみ|関節の痛み)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
+              <span>{text.split(/(血糖値|高血圧|寝つき|飲酒の頻度|喫煙頻度|皮膚筋炎|関節リウマチ|腹部肥満|全身性強皮症|全身性エリテマトーデス|乾癬|HbA1c|網膜症|白や紫|しびれ|発疹|息切れ|膿|傷が治りにくい|強い渇き|むくみ|関節の痛み)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
                 aria-label={"出典"+source+"を開く"} className="rp-cite">[{source}]</a>}</span>
             </li>)}
           </ul>
