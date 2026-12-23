@@ -160,6 +160,7 @@ export function ReportBody({
   historyPending,
   printHost,
   reviewed=false,
+  initialView="three",
   qrDataUrl,
   trialMode = false,
   history,
@@ -167,6 +168,7 @@ export function ReportBody({
   obs: Observation;
   printHost?: HTMLElement | null;
   reviewed?:boolean;
+  initialView?:"three"|"full";
   /** 同じ顧客の、この回までの本数の記録（推移グラフ用）。2回分以上あるときだけグラフを出す。 */
   history?: TrendInput[];
   /** 同じ対象者の直前の観察（ビフォアアフター比較欄用）。なければ欄ごと出さない。 */
@@ -320,6 +322,10 @@ export function ReportBody({
   const hasGrades=(obs.patterns.some(p=>Object.hasOwn(capillaryPatternByCode,p)) && shapeGrade(obs.patterns,flags.length).score!==null) || ratedCount;
 
   return (
+    <PrintDigest key={obs.id} initialView={initialView} host={printHost} reviewed={reviewed}
+      obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide}
+      firstVisit={!historyPending && history?.length===1 && history[0]?.id===obs.id}
+      historyPending={historyPending}>
     <div id="report-print" className="bg-[var(--surface)]">
       <div className="bg-[var(--paper)] px-5 py-4 sm:px-7">
         <div className="r-head flex items-start gap-3">
@@ -346,7 +352,6 @@ export function ReportBody({
       </div>
 
       <div className="px-5 py-4 sm:px-7">
-        <PrintDigest firstVisit={history?.length===1 && history[0]?.id===obs.id} historyPending={historyPending} key={obs.id} host={printHost} reviewed={reviewed} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
         <Overview obs={obs} prev={prev} guide={guide}/>
         {flags.length>0 && <p className="r-small mt-2">
           {flags.map(f=>capillaryClinicalFlagLabels[f]).join("、")}。{obs.referralGiven && "受診のご案内をしました。"}
@@ -657,6 +662,7 @@ export function ReportBody({
       <IngredientSheet/>
       <PatternAppendix obs={obs}/>
     </div>
+    </PrintDigest>
   );
 }
 

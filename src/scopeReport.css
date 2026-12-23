@@ -652,3 +652,76 @@ html[data-print="compact"] #report-print .six-explained dl.six-items{display:blo
  .tp-detail .tp-guide b{display:block;color:#006964}
  .tp-pair .tp-photo>b small{display:block;font-size:9.6pt}
 }
+
+/* The reader and the PDF share ThreePageReport. Keep paper sizing out of the phone layout. */
+@media screen {
+  .tp-nav {display:flex;align-items:stretch;flex-wrap:wrap;background:white;border-bottom:1px solid #b9cdd5;gap:4px;padding:8px 12px}
+  .tp-nav button {min-height:48px;color:#125675;font-size:1rem;font-weight:700;padding:8px 16px;border-radius:6px}
+  .tp-nav button:hover,.tp-nav button:focus-visible {background:#e2f1f2}
+  .tp-nav button:last-child {border:1px solid #367283;margin-left:auto}
+  #scope-reader {overflow-wrap:anywhere;color:#183245;line-height:1.7;background:#e7eef1;font-size:clamp(1rem,1.5vw,1.16rem)}
+  #scope-reader .tp-sheet {background:white;padding:clamp(16px,3vw,36px);margin:0 auto}
+  #scope-reader .tp-sheet+.tp-sheet {margin-top:14px}
+  #scope-reader .digest-head,#scope-reader .digest-id {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+  #scope-reader .digest-head {color:#12364f;border-bottom:2px solid #006964;padding-bottom:10px;font-size:1.14em}
+  #scope-reader .digest-head>span {white-space:nowrap;margin-left:auto;color:#20505c;font-weight:700}
+  #scope-reader .digest-issuer {margin-left:auto;font-size:.87em;max-width:43%}
+  #scope-reader .digest-issuer+span {margin-left:0}
+  #scope-reader .digest-id {justify-content:space-between;padding:10px 0;color:#405a6b}
+  #scope-reader h1 {font-size:1.45em;font-weight:700;line-height:1.4;color:#13344d;margin:8px 0 16px;scroll-margin-top:124px}
+  #scope-reader h2 {font-size:1.18em;font-weight:700;margin:1em 0 .3em}
+  #scope-reader p {margin:.35em 0}
+  #scope-reader .tp-lead,#scope-reader .tp-action {display:flex;align-items:center;gap:18px;background:#ebf6f4;border-left:5px solid #096863;padding:14px 18px;margin:16px 0}
+  #scope-reader :is(.tp-lead,.tp-action) b {color:#065954;font-size:1.13em}
+  #scope-reader .tp-lead strong {font-size:2em;line-height:1.25}
+  #scope-reader .tp-lead small {display:block}
+  #scope-reader .tp-lead>div:first-child:not(:only-child){white-space:nowrap;padding-right:18px;border-right:1px solid #9dbbb8}
+  #scope-reader .tp-alert {background:#fff5ec;border-color:#9e3724}
+  #scope-reader .tp-alert b {color:#902710}
+  #scope-reader .tp-action img {width:126px;max-width:100%;flex:none}
+  #scope-reader :is(.tp-values,.tp-pair,.tp-examples) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 30px}
+  #scope-reader .tp-values>div {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #b8cbce;padding:12px 0;gap:12px}
+  #scope-reader .tp-values span {color:#005e58;font-weight:700;text-align:right}
+  #scope-reader :is(.tp-muted,small,.tp-ref) {color:#445e70;font-size:.93em}
+  #scope-reader .tp-photo>b,#scope-reader .tp-examples b {display:block;margin:16px 0 8px;color:#143b50}
+  #scope-reader .r-figure {max-width:min(100%,calc(350px * var(--fig-ratio,1.33)))}
+  #scope-reader .tp-placeholder {min-height:9rem;display:grid;place-items:center;color:#476173;background:#f7fafb;border:1px dashed #8da6ae}
+  #scope-reader .tp-shapes {display:flex;flex-wrap:wrap;justify-content:center;text-align:center;gap:16px;margin:1.2em 0}
+  #scope-reader .tp-shapes>div {flex:1 1 12rem;border-top:1px solid #b8cbce;padding-top:.8em}
+  #scope-reader .tp-shapes svg {max-width:100%;height:84px;margin:0 auto 6px}
+  #scope-reader .tp-examples img {max-height:220px;max-width:100%;object-fit:contain}
+  #scope-reader .tp-guide b {display:block;color:#006964}
+  #scope-reader .tp-detail .six-note {font-size:1em}
+  #scope-reader .tp-detail .six-note>span {display:block;margin-top:.4em}
+  #scope-reader .tp-before table {width:100%;table-layout:fixed;border-collapse:collapse;margin-top:1em;font-variant-numeric:tabular-nums}
+  #scope-reader .tp-before :is(th,td) {text-align:left;padding:12px 10px;border-bottom:1px solid #b8cbce}
+  #scope-reader .tp-before th:first-child {width:19%}
+  #scope-reader .tp-before th:last-child {width:30%}
+  #scope-reader .tp-before thead th {color:white;background:#153a54}
+  #scope-reader :is(.tp-first td:first-of-type,.tp-repeat td:nth-of-type(2)) {color:#035b55;font-weight:700;background:#eaf5f3}
+  #scope-reader .tp-write {display:block;text-align:right;border-bottom:1px solid #8297a7;color:#526977}
+}
+@media screen and (max-width:680px) {
+  .tp-nav {display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:2px;padding:6px}
+  .tp-nav button {padding:5px 0;font-size:1rem}
+  .tp-nav button:last-child {grid-column:1/-1;width:100%}
+  #scope-reader .digest-head {font-size:1rem;gap:6px}
+  #scope-reader .digest-issuer {order:4;margin-left:0;max-width:none;width:100%;font-size:1rem}
+  #scope-reader .digest-head>span {margin-left:auto}
+  #scope-reader .tp-lead,#scope-reader .tp-action {display:block;padding:12px}
+  #scope-reader .tp-lead>div:first-child:not(:only-child) {display:flex;align-items:baseline;gap:6px;border:0;white-space:normal;padding:0 0 6px}
+  #scope-reader .tp-action img {margin:0 auto 12px}
+  #scope-reader :is(.tp-values,.tp-pair,.tp-examples) {display:block}
+  #scope-reader .tp-before table,#scope-reader .tp-before tbody,#scope-reader .tp-before tr {display:block}
+  #scope-reader .tp-before thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #scope-reader .tp-before tbody th:first-child {display:block;width:100%;color:#fff;background:#183d55;padding:7px 10px}
+  #scope-reader .tp-before td {display:grid;grid-template-columns:3em minmax(0,1fr);gap:6px;padding:8px 10px}
+  #scope-reader .tp-before td::before {content:attr(data-col);font-weight:700}
+  #scope-reader .tp-before tr {margin-bottom:12px}
+}
+@media print {
+  #scope-reader,#scope-reader * {visibility:visible}
+  #scope-reader {position:absolute;top:0;left:0;width:100%;background:white;overflow-wrap:anywhere}
+  .tp-before .tp-repeat td:nth-child(2){font-weight:400;color:inherit;background:white}
+  .tp-before .tp-repeat td:nth-child(3){font-weight:bold;color:#065e59;background:#eaf5f3}
+}

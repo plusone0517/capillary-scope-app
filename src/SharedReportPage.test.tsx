@@ -18,6 +18,8 @@ describe("QRで開くレポートの画面", () => {
     render(<SharedReportPage pathname="/r/rep-4" hash={`#t=${TOKEN}`} />);
     expect(await screen.findByText(/まで開けます/, undefined, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelectorAll("#scope-reader .tp-sheet")).toHaveLength(3);
+    expect(document.querySelectorAll("#scope-reader .tp-before tbody tr")).toHaveLength(6);
     const results=screen.getByTestId("six-results");
     expect(results.querySelectorAll("[data-item]").length).toBeGreaterThan(0);
     expect(results.querySelectorAll("[data-item]").length).toBeLessThanOrEqual(6);
@@ -70,6 +72,7 @@ describe("QRで開くレポートの画面", () => {
     });
     const {reportId} = await api.finalizeObservation({id});
     render(<SharedReportPage pathname={`/r/${reportId}`} hash={`#t=${TOKEN}`} />);
+    fireEvent.click(await screen.findByRole("button",{name:"全文を見る"}));
     const evidence = await screen.findByTestId("pattern-evidence", undefined, {timeout:3000});
     expect(evidence.querySelector("img")?.src).toBe("data:image/jpeg;base64,AQ==");
     expect(screen.getByTestId("pattern-location").style.left).toBe("32%");

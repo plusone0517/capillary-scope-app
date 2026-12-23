@@ -13,7 +13,7 @@ import { photosFor, evidencePhoto } from "./ScopeViewer";
 import { PatternDiagram } from "./PatternDiagram";
 
 type Photo = ReturnType<typeof photosFor>[number];
-type Props = {obs:Visit; prev:Visit|null; guide:ReportGuide; qr?:string|null; firstVisit?:boolean};
+type Props = {obs:Visit; prev:Visit|null; guide:ReportGuide; qr?:string|null; firstVisit?:boolean; screen?:boolean; historyPending?:boolean};
 const date=(v:Visit)=>new Date(v.observedAt).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo"});
 const codes=(v:Visit)=>recordedShapes(v).map(s=>patternNumberByCode[s.code]).sort((a,b)=>a-b);
 const points=(grade:string)=>({A:6,B:5,C:4,D:3,E:2,F:1}[grade]??0);
@@ -93,7 +93,7 @@ function siteNote(photo:Photo|undefined){
     gap?"間隔が最も広いのは"+gap.from+"番と"+gap.to+"番の間です（約"+loopMm(gap.um)+"）。":""].join("");
 }
 
-export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit}:Props){
+export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=false,historyPending}:Props){
   const {prev,match,rows}=threePageComparison(obs,provided);
   const result=patientSummary(obs,prev,guide);
   const shapes=recordedShapes(obs);
@@ -110,16 +110,16 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit}:Props){
       <IssuerText issuer={obs.issuer} compact/><span>{n} / 3</span></div>
     <div className="digest-id"><b>{obs.subjectName} 様</b><span>{date(obs)}　{fingerLabel(obs.finger)}</span></div>
     {obs.subjectName.includes("（ダミー）") && <b>表示確認用の架空の記録です。</b>}
-    <h1>{title}</h1>
+    <h1 tabIndex={screen?-1:undefined}>{title}</h1>
   </>;
   return <>
     <section className="digest-page tp-sheet tp-top">
       {mast(1,"今回の結果")}
-      <div className={"tp-lead"+(result.consult?" tp-alert":"")}>
+      <div className={"tp-lead"+(result.consult?" tp-alert":"")} role={result.consult?"alert":undefined}>
         {graded.length===2 && <div><small>本数と形の合計</small><strong>{score}</strong> / 12 点</div>}
         <div><b>{result.headline}</b><p>{result.consult?result.facts.join(""):graded.length===2&&graded[0].result?.grade===graded[1].result?.grade?"本数と形はどちらも"+graded[0].result!.grade+"判定です。":graded.map(r=>r.label+"は"+r.result!.grade+"判定です。").join("")}</p></div>
       </div>
-      <div className="tp-values">{rows.map(r=><div key={r.id}><b>{r.label}</b><span>{r.result?r.current:"次回に確認"}</span></div>)}</div>
+      {!!available.length && <div className="tp-values">{available.map(r=><div key={r.id}><b>{r.label}</b><span>{r.current}</span></div>)}</div>}
       {graded.length>0&&<p className="tp-muted">本数と形の評価はアプリ独自の区分です。Ａが６点、Ｆが１点です。</p>}
       {primary && <Picture photo={primary} title={primary.measurement?"番号は本数を数えた位置です":"今回の観察写真"}/>}
       {primary && <p>{siteNote(primary)}</p>}
@@ -127,7 +127,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit}:Props){
         <div key={code}><PatternDiagram code={code} title={shapeNotes[code][0]}/>
           <b>No.{patternNumberByCode[code]}　{shapeNotes[code][0]}</b></div>)}</div>}
       {shapes.length>3&&<p>ほか{shapes.length-3}種類。すべての形は全文版で確認できます。</p>}
-      <div className="tp-action">{qr && <img src={qr} alt="詳細版のQRコード"/>}
+      <div className="tp-action">{qr && <img src={qr} alt={screen?"受け取りQRコード":"詳細版のQRコード"}/>}
         <div><b>{result.consult?"医師に伝えること":"次回までにできること"}</b>
           <p>{result.action}</p>
           {!result.consult&&result.count&&["C","D","E","F"].includes(result.count.letter)&&<p>ご家庭で血圧を測り、記録しましょう。</p>}
@@ -156,6 +156,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit}:Props){
     </section>
     <section className="digest-page tp-sheet tp-before">
       {mast(3,"６項目のビフォーアフター")}
+      {screen && historyPending && !prev ? <p role="status">前回の記録を確認しています…</p> : <>
       <p>{prev ? match?.densityDelta?"同じ指の同じ場所で、前回と今回の値を比べました。":
         "撮影位置や条件がそろったと確認できないため、各回の記録を並べています。":
         first==="初回"?"今回は初回です。次回も同じ指の同じ場所で比べます。":"今回の記録を、次回の比較にお使いください。"}</p>
@@ -164,15 +165,16 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit}:Props){
         {prev?<Picture photo={right} title={"今回　"+date(obs)+"　"+fingerLabel(obs.finger)}/>:
         <div className="tp-photo"><b>次回　　　　年　　　月　　　日</b><div className="tp-placeholder">次回の写真を貼る欄</div></div>}
       </div>
-      <table aria-label="6項目の変化"><thead><tr><th>項目</th><th>{prev?"前回":first}の結果</th><th>{prev?"今回":"次回"}の結果</th><th>変化</th></tr></thead>
+      <table className={prev?"tp-repeat":"tp-first"} aria-label="6項目の変化"><thead><tr><th>項目</th><th>{prev?"前回":first}の結果</th><th>{prev?"今回":"次回"}の結果</th><th>変化</th></tr></thead>
         <tbody>{rows.map((r,i)=><tr key={r.id}><th>{r.label}</th>
-          <td>{r.previous??r.current}</td>
-          <td>{prev?r.current:<span className="tp-write">{["本/mm","型番号","mm","mm","mm/秒","％"][i]}</span>}</td>
-          <td>{prev?r.change:!r.result?"最初に測れた値が基準":i===1?"同じ形 ・ 違う形":
+          <td data-col={prev?"前回":first}>{r.previous??r.current}</td>
+          <td data-col={prev?"今回":"次回"}>{prev?r.current:<span className="tp-write">{["本/mm","型番号","mm","mm","mm/秒","％"][i]}</span>}</td>
+          <td data-col="変化">{prev?r.change:!r.result?"最初に測れた値が基準":i===1?"同じ形 ・ 違う形":
            ["増えた・同じ・減った","","広い・同じ・狭い","広い・同じ・狭い","速い・同じ・遅い","波が大きい・同じ・小さい"][i]}</td>
         </tr>)}</tbody>
       </table>
       <p className="tp-muted">{rows.some(r=>!r.result||r.previous==="―")&&"「―」は数値や形の記録がない項目です。"}{!prev&&"次回の結果を書き、変化に丸をつけてください。"}</p>
+      </>}
       <h2>変化を見るときのポイント</h2>
       <p>間隔が広がった所では、同じ範囲で本数も減ったかを確かめます。</p>
       <p>形は種類の数に加えて、どの番号の形が写っているかを比べます。</p>
