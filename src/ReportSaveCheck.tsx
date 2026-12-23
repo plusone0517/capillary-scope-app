@@ -4,15 +4,17 @@ import type { ObservationRecord } from "./api";
 import { hasMeasuredSpeed } from "./observationSix";
 
 type RecordParts=Pick<ObservationRecord,"patterns"|"densityPerMm"|"video"|"flowSpeedMmPerSec"|"calibrationUmPerPx"> &
-  Partial<Pick<ObservationRecord,"flowCheck"|"flowSpeedMethod">>;
+  Partial<Pick<ObservationRecord,"flowCheck"|"flowSpeedMethod"|"status">>;
 
 // 撮影と数値の確認は別の操作。お渡し前に録画も確認する。過去の記録と下書きはそのまま残す。
 export function missingItems(record:RecordParts):string[] {
   const result:string[]=[];
   if(!record.patterns.length)result.push("血管の形");
   if(record.densityPerMm==null || !Number.isFinite(record.densityPerMm) || record.densityPerMm<0)result.push("本数");
-  if(!record.video)result.push("動画の計測結果");
-  else if(!hasMeasuredSpeed({...record,flowSpeedMethod:record.flowSpeedMethod??null}))result.push("血流の速さ");
+  const speed=hasMeasuredSpeed({...record,flowSpeedMethod:record.flowSpeedMethod??null});
+  if(record.video && !speed)result.push("血流の速さ");
+  // 過去の確定済み記録は、動画を付け直さずに再発行できる。
+  if(!record.video && record.status==="draft" && !speed)result.push("動画の計測結果");
   return result;
 }
 

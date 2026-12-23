@@ -30,7 +30,7 @@ export function sixItems(obs: Visit): Item[] {
   const n=obs.densityPerMm;
   if (n!=null && Number.isFinite(n) && n>=0) {
     values.count={value:n,text:"1mmに"+n+"本",grade:grade(densityGrade(n).score),
-      note:"爪に近い列で数えた本数です。"};
+      note:"爪に近い列の、幅1mmあたりの本数です。"};
   }
   const codes=[...new Set(obs.patterns.filter(p=>Object.hasOwn(patternNumberByCode,p)))];
   if (codes.length) {

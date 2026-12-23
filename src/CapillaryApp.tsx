@@ -1240,7 +1240,7 @@ export function ReportScreen({
         <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し内容の確認"}</strong>
         {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お渡しの方法は下の「レポートのお渡し」から選べます。</p>}
         <p>{recorded.length ? "今回の掲載項目　"+recorded.join("・") : "今回は撮影記録を保存しています。下の手順で観察結果を追加できます。"}</p>
-        {hints.length>0 && <details open={missing.length>0 || needsFlow || !obs.video || undefined} className="mt-2">
+        {hints.length>0 && <details open={missing.length>0 || needsFlow || undefined} className="mt-2">
           <summary className="cursor-pointer font-bold">結果を追加するには（スタッフ用）</summary>
           <ul className="list-disc pl-5">{hints.map(step=><li key={step}>{step}</li>)}</ul>
         </details>}
