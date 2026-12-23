@@ -180,11 +180,11 @@ export function FieldGeometry({obs}:{obs:Visit}) {
   if (!rows.length) return null;
   const metric=(s:ReturnType<typeof geometry>["width"])=>s && <>{loopMm(s.mean)}{s.min!==s.max && <small>（{s.min/1000}〜{s.max/1000} mm）</small>}</>;
   return <div className="sv-geometry" data-testid="field-geometry">
-    <p className="r-num">写真ごとの血管の間隔と折り返しの幅</p>
+    <p className="r-num">写真ごとの血管の分布バランスと折り返しの幅</p>
     <p className="r-small">写真ごとに平均を示します。かっこの中は、最も狭い所から最も広い所までの範囲です。</p>
     {rows.map(({m,spacing,width,widest,positions,i})=><div className="sv-reading" key={i}>
       <b>画像{i+1}</b>
-      {spacing && <span>血管の間隔<strong>{metric(spacing)}</strong></span>}
+      {spacing && <span>血管の分布バランス（間隔）<strong>{metric(spacing)}</strong></span>}
       {width && <span>折り返しの幅（{width.n}本）<strong>{metric(width)}</strong></span>}
       {spacing && <div className="sv-ruler" role="img" aria-label={"画像"+(i+1)+"の計測線上の先端位置。左から"+positions.map(p=>p.number+"番").join("、")}>
         <div className="sv-track">

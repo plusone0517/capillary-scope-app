@@ -9,7 +9,7 @@ import { patternNumberByCode } from "./patterns";
 
 export const items = [
   ["count", "血管の本数", 20], ["shape", "血管の形", 20],
-  ["width", "折り返しの幅", 15], ["spacing", "血管の間隔", 15],
+  ["width", "折り返しの幅", 15], ["spacing", "血管の分布バランス", 15],
   ["speed", "血流の速さ", 15], ["stability", "流れの安定性", 15],
 ] as const;
 export type ItemId = typeof items[number][0];
@@ -18,24 +18,18 @@ export type ItemId = typeof items[number][0];
 // 指先の冷却と血流速度は PMID 1950141 を参照。今回の原因は推定しない。
 // 幅は血管内の通り道の太さとは別。間隔も密なほど良いという尺度ではない。
 // Lim ほか Fig.2 (PMC9815820)、Ingegnoli ほか (PMID 23880032)。集団の中央値を判定に転用しない。
-export const shapeAnswers={
-  width:"Ｕ字の幅が広いだけで、血流が悪いわけではありません。",
-  spacing:"隣の血管との間隔は、狭いほど良いわけではありません。",
-};
-export const shapeReasons={
-  width:"血管の太さが同じでも、Ｕ字の開き方で幅は変わります。",
-  spacing:"全体に間隔が狭いと、同じ幅に多くの血管が並びます。",
-};
 export const itemMeaning:Record<ItemId,string>={
   count:countDirection,
   shape:"次回も確認したい形の種類や、詳しく調べたい所見の有無で評価が決まります。",
-  width:shapeAnswers.width+shapeReasons.width,
-  spacing:shapeAnswers.spacing+shapeReasons.spacing+"血管の中の狭さを示す値ではありません。",
+  width:"１本の血管がＵ字に折り返す幅です。血管の太さが同じでも、開き方で幅が変わります。",
+  spacing:"隣り合う血管の間隔を比べます。同じ本数でも、一部に集まると広いすき間ができます。",
   speed:"血液が1秒間に進む距離です。大きいほど速く流れています。",
   stability:"ばらつきが小さいほど速さは一定です。大きいほど変化が目立ちます。",
 };
 
-type Value = { value: number; text: string; grade?: string; note: string };
+// 幅・間隔の範囲は有効な測定だけから算出する。点数や保存形式には使わない。
+type Range = {n:number; min:number; max:number};
+type Value = { range?: Range; value: number; text: string; grade?: string; note: string };
 export type Item = { id: ItemId; label: string; max: number; result: Value | null };
 const positive = (x: unknown): x is number => typeof x==="number" && Number.isFinite(x) && x>0;
 const digits = (n: number, places: number) => Number(n.toFixed(places));
@@ -51,10 +45,10 @@ export function hasMeasuredSpeed(obs:Pick<Visit,"flowSpeedMmPerSec"|"calibration
 
 // 平均だけでは、一部だけに広い所があるのか読み取りにくい。表示と同じ精度で範囲を添える。
 function spread(n:number,unit:string,min:number,max:number){
-  if(n<2)return "";
+  if(n<2)return unit==="本"?"１本の折り返しを見ました。":"隣り合う２本の間を見ました。";
   const low=loopMm(min), high=loopMm(max);
   return low===high ? n+unit+"とも"+(min<1?"":"約")+low+"です。" :
-    n+unit+"で"+low+"〜"+high+"でした。";
+    n+unit+"の"+(unit==="本"?"幅":"間隔")+"は"+low+"〜"+high+"です。";
 }
 
 export function sixItems(obs: Visit): Item[] {
@@ -92,10 +86,10 @@ export function sixItems(obs: Visit): Item[] {
       }
     }
   }
-  if (widthN && positive(widthSum)) values.width={value:widthSum/widthN,text:"平均 "+loopMm(widthSum/widthN),
-    note:spread(widthN,"本",narrow,wide)};
-  if (gapN && positive(gapSum)) values.spacing={value:gapSum/gapN,text:"平均 "+loopMm(gapSum/gapN),
-    note:spread(gapN,"か所",near,far)};
+  if (widthN && positive(widthSum)) values.width={value:widthSum/widthN,text:(widthN>1?"平均 ":"")+loopMm(widthSum/widthN),
+    range:{n:widthN,min:narrow,max:wide},note:spread(widthN,"本",narrow,wide)};
+  if (gapN && positive(gapSum)) values.spacing={value:gapSum/gapN,text:(gapN>1?"平均間隔 ":"間隔 ")+loopMm(gapSum/gapN),
+    range:{n:gapN,min:near,max:far},note:spread(gapN,"か所",near,far)};
 
   const speed=obs.flowSpeedMmPerSec;
   const check=readCheck(obs.flowCheck);

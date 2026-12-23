@@ -772,13 +772,16 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
     ["本数が多いほど","ゆるやかに曲がって","Ｕ字","隣の血管","指先","順に速くなりました"].forEach((phrase,i)=>expect(text[i]).toContain(phrase));
     const next=Array.from(screen.getByTestId("six-results").querySelectorAll(".six-next"),n=>n.textContent);
     expect(new Set(next).size).toBe(6);
-    expect(text[2]).toMatch(/^Ｕ字の幅が広いだけで、血流が悪いわけではありません。/);
-    expect(text[3]).toMatch(/^隣の血管との間隔は、狭いほど良いわけではありません。/);
-    expect(text[3]).toContain("同じ幅に多く");
+    expect(text[2]).toContain("内側の太さ");
+    expect(screen.getByTestId("six-results").querySelector('[data-item="spacing"] dt')?.textContent).toBe("血管の分布バランス");
+    const impacts=Array.from(screen.getByTestId("six-results").querySelectorAll(".six-impact"),n=>n.textContent);
+    expect(new Set(impacts).size).toBe(6);
+    for(const note of impacts)expect(note).toMatch(/^体との関係.+/);
+    expect(text.join("")).not.toContain("わけではありません");
     expect(next[3]).toContain("本数");
     const why=Array.from(screen.getByTestId("six-results").querySelectorAll(".six-why"),n=>n.textContent);
     expect(new Set(why).size).toBe(6);
-    for(const note of why)expect(note).toMatch(/^背景.+/);
+    for(const note of why)expect(note).toMatch(/^なぜ？.+/);
     for(const note of next)expect(note).toMatch(/^今日から.+/);
     expect(why[2]).toContain("行きと戻り");
     expect(why[4]).toContain("冷える");
@@ -787,18 +790,18 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
     if(!compact){
       expect(text[2]).toContain("太さが同じでも");
       expect(text[2]).toContain("0.03 mm〜0.05 mm");
-      expect(text[3]).toContain("血管の中の狭さを示す値ではありません");
+      expect(text[3]).toContain("酸素");
       expect(next[2]).toContain("血流の速さ");
       expect(text[4]).toContain("1秒間");
-      expect(text[5]).toContain("ばらつきが小さいほど");
+      expect(text[5]).toContain("心臓の拍動");
     }
     expect(text[2]).not.toMatch(/血圧|血糖|異常|血液量/);
     expect(screen.getByTestId("six-results").querySelectorAll(".six-examples")).toHaveLength(compact?0:2);
   }
   const spacingOnly=obs({patterns:[],densityMeasurement:measurement});
   rerender(<ObservationResults obs={spacingOnly} prev={null} explain/>);
-  expect(notes().join("")).not.toMatch(/太さが同じ|冷える|ばらつき/);
-  expect(screen.getByRole("img",{name:/血管の間隔の例/})).toBeTruthy();
+  expect(notes().join("")).not.toMatch(/太さが同じ|心臓の拍動|ばらつき/);
+  expect(screen.getByRole("img",{name:/血管の分布バランスの例/})).toBeTruthy();
   expect(screen.queryByRole("img",{name:/折り返しの幅の例/})).toBeNull();
   rerender(<ReportBody obs={spacingOnly}/>);
   expect(screen.getByTestId("field-geometry").textContent).not.toContain("平均外幅");
@@ -988,6 +991,40 @@ describe("お渡し用の評価と28型の付録",()=>{
 });
 
 import { threePageComparison } from "./ThreePageReport";
+import { rangeFinding } from "./sixInterpretations";
+
+describe("分布バランスは写真上の位置と間隔から説明する",()=>{
+  const field=(xs:number[])=>({...measurement,count:xs.length,densityPerMm:xs.length,
+    line:{start:{x:0,y:.5},end:{x:1,y:.5}},points:xs.map(x=>({x,y:.5}))});
+  const before=obs({id:"o-1",observedAt:"2026-08-28T01:30:00.000Z",
+    densityMeasurement:field([.1,.5,.9])});
+  it("平均間隔が同じでも、最短と最長の差が変われば区別する",()=>{
+    const now=linked({densityMeasurement:field([.1,.2,.9])});
+    const row=threePageComparison(now,before).rows[3];
+    expect(row.change).toBe("平均は同じ・範囲が変化");
+    expect(row.result?.note).toContain("0.1 mm〜0.7 mm");
+    expect(row.current).toEqual(row.previous);
+    expect(threePageComparison({...now,fieldLinks:[]},before).rows[3].change).toContain("条件");
+    const {container}=render(<SavedReport obs={now} prev={before}/>);
+    expect(container.querySelector(".tp-before .tp-gap-range")?.textContent).toBe("0.1〜0.7 mm");
+    expect(container.querySelector(".tp-change")?.textContent).toContain("平均間隔は同じ");
+  });
+  it("１か所だけの記録では偏りや比率を推定しない",()=>{
+    const now=linked({densityMeasurement:field([.1,.4]),densityPerMm:2});
+    const row=threePageComparison(now,before).rows[3];
+    expect(row.change).toBe("分布の比較は２か所から");
+    expect(row.current).toBe("間隔 0.3 mm");
+    expect(rangeFinding("spacing",row.result!)).not.toMatch(/平均|倍|そろ|偏り/);
+  });
+  it("記録内の平均に対する倍率を示し、等間隔や不正な位置には倍率を出さない",()=>{
+    const now=obs({densityMeasurement:field([.026,.331,.5,.604,.760,.887]),densityPerMm:6});
+    const row=sixItems(now)[3].result!;
+    expect(row.text).toBe("平均間隔 0.172 mm");
+    expect(rangeFinding("spacing",row)).toContain("今回の平均の約1.8倍");
+    expect(rangeFinding("spacing",sixItems(before)[3].result!)).not.toContain("倍");
+    expect(sixItems(obs({densityMeasurement:field([.1,.1,.6])}))[3].result).toBeNull();
+  });
+});
 describe("３ページ版の比較",()=>{
   const base={...measurement,loopWidth:summarizeLoopWidths([36,36,36])};
   const flow:Partial<ObservationRecord>={flowSpeedMethod:"auto",flowSpeedMmPerSec:.32,calibrationUmPerPx:2,
@@ -1006,7 +1043,8 @@ describe("３ページ版の比較",()=>{
     expect(t.rows.length).toBe(6);
     expect(t.rows[1].change).toContain("今回のみ No.28");
     expect(t.rows[1].change).toContain("前回のみ No.1");
-    for(const i of [0,2,3,4,5])expect(t.rows[i].change).toEqual("同じ値");
+    for(const i of [0,2,4,5])expect(t.rows[i].change).toEqual("同じ値");
+    expect(t.rows[3].change).toBe("平均と範囲は同じ");
   });
   it("幅の差をmmで表示し、撮影位置や条件、動画の確認が不足した差は出さない",()=>{
     const old=obs({...past,densityFields:[{imageKey:"img-1",status:"counted",measurement:{...base,loopWidth:summarizeLoopWidths([40,40,40])}}]});

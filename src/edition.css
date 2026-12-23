@@ -116,3 +116,46 @@
   #scope-digest .tp-top:has(.ns-photo-pair) .tp-action {padding:4mm;margin-top:4mm}
   #scope-digest .ns-photo-pair+.tp-muted {margin-top:3mm}
 }
+
+/* 幅や分布の値には、同じ写真・記録内での差を添える。 */
+:is(#scope-digest,#scope-reader) .tp-values>div {flex-wrap:wrap;row-gap:.18em}
+:is(#scope-digest,#scope-reader) .tp-values small {width:100%;font-size:.91em;color:#304e62}
+:is(#scope-digest,#scope-reader) .tp-values span {white-space:nowrap}
+.six-results .six-note .six-impact b {color:#12605f}
+.six-results .six-meaning {font-weight:600}
+.six-explained .six-note :is(.six-impact,.six-why,.six-next) {
+  display:grid;grid-template-columns:5.25em minmax(0,1fr);align-items:baseline
+}
+.six-results .six-note :is(.six-impact,.six-why,.six-next) b {font-size:.95em;line-height:inherit}
+:is(#scope-digest,#scope-reader) .tp-before th:first-child {width:22%}
+@media screen and (max-width:720px){
+  #scope-reader .tp-before tbody th:first-child {width:100%}
+  .six-results.six-explained .six-note :is(.six-impact,.six-why,.six-next) {display:block}
+  #scope-reader .tp-values>div {gap:.3em .6em}
+}
+@media print{
+  #scope-digest .tp-values>div {column-gap:1mm}
+  #scope-digest .tp-values span {font-size:11pt}
+  #scope-digest .tp-before th,#scope-digest .tp-before td {padding:1.6mm 1.4mm}
+  #scope-digest .tp-before th:first-child {white-space:nowrap}
+  .six-compact .six-note b {margin-left:.24em}
+  .six-compact .six-note .six-meaning {font-weight:500}
+}
+
+@media print{
+  #scope-digest .rp-measurements .six-results.six-explained .six-items>div {grid-template-columns:24% minmax(0,1fr);column-gap:3.2mm}
+  #scope-digest .rp-measurements .six-results.six-explained .six-items .six-note {line-height:1.32}
+  #scope-digest .rp-measurements .six-note>span:not(:first-child) {margin-top:.04em}
+  #scope-digest .rp-one.rp-dense:has(.six-compact) .digest-main .r-figure {max-width:min(100%,calc(32mm * var(--fig-ratio,1.33)))}
+}
+
+.tp-gap-range {display:block;font-size:.92em;font-weight:400}
+.tp-before .tp-ref {border-top:1px solid #c9d4d9;padding-top:.5em;color:#405467;font-size:.92em}
+.tp-before .tp-ref a {color:inherit;text-decoration:underline}
+@media print{
+  #scope-digest .tp-before .tp-ref {font-size:9.6pt;line-height:1.38;margin-top:2mm}
+  #scope-digest .tp-detail .six-examples svg {height:9.6mm}
+  #scope-digest .tp-detail .ns-reading {padding:.36em .72em}
+  #scope-digest .tp-detail .ns-reading p {line-height:1.35}
+  #scope-digest .tp-detail:has(.ns-reading) .six-results .six-items>div {padding:.95mm 0}
+}

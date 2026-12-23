@@ -24,7 +24,9 @@ describe("QRで開くレポートの画面", () => {
     expect(results.querySelectorAll("[data-item]").length).toBeGreaterThan(0);
     expect(results.querySelectorAll("[data-item]").length).toBeLessThanOrEqual(6);
     for(const row of results.querySelectorAll("[data-item]")){
-      expect(row.querySelector(".six-note")?.textContent?.trim()).toBeTruthy();
+      for(const section of [".six-meaning",".six-why",".six-impact",".six-next"]){
+        expect(row.querySelector(section)?.textContent?.trim()).toBeTruthy();
+      }
     }
     expect(screen.queryByText("6項目の見方を確認する")).toBeNull();
     expect(results.textContent).not.toMatch(/未測定|測定不能|評価でき|レベル|画素/);

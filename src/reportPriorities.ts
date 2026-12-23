@@ -56,12 +56,12 @@ export function reportPriorities(obs:Visit,prev:Visit|null,guide:ReportGuide,row
   const next=consult?"指の色が変わったり、痛んだりしたら、いつからかを医師に伝えましょう。":
     !hasValue?"担当スタッフと一緒に、今回の記録を見ながら、次に確認したい点を決めましょう。":
     mainlyCount && count && count.value===0?"別の場所でも血液の流れを確認してもらいましょう。":
-    mainlyCount && count && count.letter>="C"?"家庭で血圧を測り、日付と一緒に記録しましょう。":
+    mainlyCount && count && count.letter>="C"?"朝、家庭で血圧を測り、日付と一緒に記録しましょう。":
     code==="elongated" && !mainlyCount?"健診の結果で、血糖値やHbA1cを確認しましょう。":
     mainlyCount && count && count.letter<"C"?"寒い日は手を温かくして、指先の冷えを防ぎましょう。":
     shapeNext || (speed||variable?"寒い日は外出前に手袋を着け、指先を冷やさないようにしましょう。":"同じ指で、血管の並びに変化があるか比べましょう。");
   const why=consult||!hasValue?"":mainlyCount && count && count.letter>="C" && count.value>0 ?
-    "血圧が高い方では、写る本数が少ない傾向があります。血圧は実際の測定値で確かめます。":
+    "血圧が高い状態が続く方では、指の毛細血管が少ない傾向があります。":
     !mainlyCount && code==="elongated"?ELONGATED_STUDY+"血糖の状態は血液検査で確かめます。":"";
   const focus=consult?"まず、医師に今回の記録を見せましょう。":count?count.outlook:
     code?"次回は「"+shapeName(code)+"」が同じ場所に写るかを確かめましょう。":

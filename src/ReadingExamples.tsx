@@ -1,13 +1,10 @@
 import type { ItemId } from "./observationSix";
 
-// 説明用の模式図。幅の例では線の太さを、間隔の例では折り返しの大きさを固定する。
-// 写真上の測定線や本人の測定値を示す図とは区別する。
+// １本の開きと、同じ範囲・本数での並び方を区別する説明図。本人の測定値ではない。
 function Sketch({width,wide}:{width:boolean;wide:boolean}){
-  const half=width ? (wide ? 20 : 9) : 7;
-  const gap=wide ? 62 : 30;
-  const centers=width ? [52] : [52-gap/2,52+gap/2];
-  const distance=width ? 2*half+4 : gap;
-  const x=52-distance/2, end=52+distance/2;
+  const half=width ? (wide ? 20 : 9) : 5;
+  const centers=width ? [52] : wide ? [10,27,77,94] : [10,38,66,94];
+  const x=width ? 52-half-2 : centers[1], end=104-x;
   const y=width ? 55 : 8;
   const tick=width ? 38 : 19;
   return <svg viewBox="0 0 104 64" aria-hidden="true">
@@ -25,11 +22,10 @@ function Sketch({width,wide}:{width:boolean;wide:boolean}){
 export function ReadingExamples({id}:{id:ItemId}){
   if(id!=="width" && id!=="spacing")return null;
   const width=id==="width";
-  const part=width ? "幅" : "間隔";
   return <span className="six-examples" role="img" aria-label={width ?
     "折り返しの幅の例。同じ太さの線で、１本のＵ字の外側から外側までを矢印で示しています。" :
-    "血管の間隔の例。同じ形の血管を２本並べ、先端から隣の先端までを矢印で示しています。"}>
-    <span><Sketch width={width} wide={false}/>{part}が狭い例</span>
-    <span><Sketch width={width} wide/>{part}が広い例</span>
+    "血管の分布バランスの例。同じ４本でも、等間隔の並びと中央が広い並びがあります。"}>
+    <span><Sketch width={width} wide={false}/>{width?"幅が狭い例":"等間隔の例"}</span>
+    <span><Sketch width={width} wide/>{width?"幅が広い例":"偏りの例"}</span>
   </span>;
 }

@@ -492,6 +492,7 @@ try {
     assert.equal(await report.getByTestId("density-outlook").count(),Number(observations.includes("count")));
     assert.equal(await results.locator(".six-note").count(),observations.length);
     assert.equal(await results.locator("[data-item] .six-why").count(),observations.length);
+    assert.equal(await results.locator("[data-item] .six-impact").count(),observations.length);
     assert.equal(await results.locator("[data-item] .six-next").count(),observations.length);
     assert.equal(await report.locator(".rv-meaning").count(),0);
     assert.equal(observations.includes("count"),mode==="研究");
@@ -643,7 +644,7 @@ try {
       await shortReport.waitFor();
       assert.equal(await shortReport.locator(".digest-page").count(),3);
       assert.deepEqual(await shortReport.locator(".tp-before tbody th").allTextContents(),
-        ["血管の本数","血管の形","折り返しの幅","血管の間隔","血流の速さ","流れの安定性"]);
+        ["血管の本数","血管の形","折り返しの幅","血管の分布バランス","血流の速さ","流れの安定性"]);
       assert.ok(await shortReport.locator(".tp-before").getByRole("columnheader",{name:"前回の結果"}).isVisible());
       assert.equal(await shortReport.locator(".tp-pair img").count(),2);
       assert.match(await page.title(),/_3P$/);
@@ -710,6 +711,7 @@ try {
       assert.equal(await page.locator("#scope-digest [data-testid=digest-count-meaning]").count(),Number(observations.includes("count")));
       assert.equal(await page.locator("#scope-digest .six-compact .six-note").count(),observations.length);
       assert.equal(await page.locator("#scope-digest .six-compact .six-why").count(),observations.length);
+      assert.equal(await page.locator("#scope-digest .six-compact .six-impact").count(),observations.length);
       assert.equal(await page.locator("#scope-digest .six-compact .six-next").count(),observations.length);
       assert.doesNotMatch(await page.locator("#scope-digest .six-compact").innerText(),/スタッフ用|レベル|未測定|未記録|測定不能|総合評価/);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
@@ -734,6 +736,7 @@ try {
       assert.deepEqual(await extended.locator(".rp-measurements [data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item)),observations);
       assert.equal(await extended.locator(".rp-measurements .six-note").count(),observations.length);
       assert.equal(await extended.locator(".rp-measurements .six-why").count(),observations.length);
+      assert.equal(await extended.locator(".rp-measurements .six-impact").count(),observations.length);
       assert.equal(await extended.locator(".rp-measurements .six-next").count(),observations.length);
       assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
       assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
@@ -759,6 +762,7 @@ try {
       assert.equal(await extended.count(),0);
       assert.equal(await report.locator(".rp-entry").count(),28);
       assert.equal(await report.locator(".six-items .six-why").count(),observations.length);
+      assert.equal(await report.locator(".six-items .six-impact").count(),observations.length);
       assert.equal(await report.locator(".six-items .six-next").count(),observations.length);
       assert.ok(await report.locator(".six-items").evaluate(list=>Array.from(list.children).every(row=>row.clientWidth>=list.clientWidth-2)),"full report keeps one item per row");
       await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});

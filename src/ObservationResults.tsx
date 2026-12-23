@@ -21,7 +21,7 @@ function Radar({now,before}:{now:Score;before:Score|null}) {
       {[20,40,60,80,100].map(v=><polygon key={v} points={vertices(now.marks.map(()=>v))} fill="none" stroke="#a9bec7"/>)}
       {before&&<polygon points={vertices(before.marks.map(n=>n.percent))} fill="none" stroke="#6a5266" strokeWidth={2} strokeDasharray="4 3"/>}
       <polygon points={vertices(now.marks.map(n=>n.percent))} stroke="#00665e" strokeWidth={2.5} fill="#007568" fillOpacity=".12"/>
-      {["本数","形","幅","間隔","速さ","安定性"].map((t,i)=><text key={t} x={[108,189,189,108,26,26][i]} y={[13,50,125,165,125,50][i]} textAnchor="middle" fill="#163251" fontSize="12">{t}</text>)}
+      {["本数","形","幅","分布","速さ","安定性"].map((t,i)=><text key={t} x={[108,189,189,108,26,26][i]} y={[13,50,125,165,125,50][i]} textAnchor="middle" fill="#163251" fontSize="12">{t}</text>)}
     </svg>
   </div>;
 }
@@ -72,8 +72,9 @@ export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
         {!compact && before && <dd className="six-prev">前回　{before.text}</dd>}
         {!compact && (id==="width" || id==="spacing") && <dd className="six-diagram"><ReadingExamples id={id}/></dd>}
         <dd className="six-note" data-testid={id==="count" ? compact?"digest-count-meaning":"density-outlook" : undefined}>
-          <span className="six-meaning">{reading.answer && <strong>{reading.answer}</strong>}{reading.meaning}</span>
-          <span className="six-why"><b>背景</b>{reading.why}</span>
+          <span className="six-meaning">{reading.meaning}</span>
+          <span className="six-why"><b>なぜ？</b>{reading.why}</span>
+          <span className="six-impact"><b>体との関係</b>{reading.impact}</span>
           <span className="six-next"><b>今日から</b>{reading.next}</span>
         </dd>
       </div>;

@@ -1,3 +1,4 @@
+import { rangeFinding } from "./sixInterpretations";
 import { FlowReading } from "./FlowReading";
 import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel } from "./compare";
@@ -24,6 +25,12 @@ const refPhoto=(v:Visit)=>{
     images.find(p=>p.url);
 };
 
+function gapRange(item:Item){
+  const r=item.id==="spacing" && item.result?.range;
+  if(!r || r.n<2 || loopMm(r.min)===loopMm(r.max))return null;
+  return <small className="tp-gap-range">{loopMm(r.min).replace(" mm","")}〜{loopMm(r.max)}</small>;
+}
+
 function resultText(row:Item,visit:Visit){
   if (!row.result) return "―";
   const nums=row.id==="shape"?codes(visit):[];
@@ -48,6 +55,14 @@ function difference(row:Item,prior:Item,prev:Visit,obs:Visit,match:ReturnType<ty
   if ((id==="speed" || id==="stability") && !match.speedDelta) return "動画の条件を確認";
   if ((id==="width" || id==="spacing") && !match.pairs.every(p=>[p.first,p.last].every(m=>
     m && (id==="width"?geometry(m).width:geometry(m).spacing))))return "同じ範囲で再確認";
+  if(id==="spacing" && a.range && b.range){
+    const first=a.range,last=b.range;
+    if(first.n===1 || last.n===1)return "分布の比較は２か所から";
+    if(a.text===b.text){
+      const sameSpan=loopMm(first.min)===loopMm(last.min) && loopMm(first.max)===loopMm(last.max);
+      return sameSpan?"平均と範囲は同じ":"平均は同じ・範囲が変化";
+    }
+  }
   if(a.text===b.text)return "同じ値";
   if(a.text.includes("未満")||b.text.includes("未満"))return "数値を参照";
   const digits=id==="width"||id==="spacing"?0:id==="speed"?2:1;
@@ -59,7 +74,7 @@ function difference(row:Item,prior:Item,prev:Visit,obs:Visit,match:ReturnType<ty
   if(id==="count")return n+"本"+(d>0?"増加":"減少")+"（1mmあたり）";
   if(id==="speed")return n+" mm/秒 "+(d>0?"速い":"遅い");
   if(id==="stability")return "ばらつきが"+n+"ポイント"+(d>0?"増加":"減少");
-  return (n/1000)+" mm"+(d>0?"広い":"狭い");
+  return (id==="spacing"?"平均間隔が":"")+(n/1000)+" mm"+(d>0?"広い":"狭い");
 }
 
 export function threePageComparison(obs:Visit,provided:Visit|null){
@@ -68,7 +83,7 @@ export function threePageComparison(obs:Visit,provided:Visit|null){
   const match=prev?comparison(prev,obs):null;
   const before=prev?sixItems(prev):[];
   const rows=sixItems(obs).map((item,i)=>({
-    ...item, current:resultText(item,obs),
+    ...item, current:resultText(item,obs), prior:prev?before[i]:null,
     previous:prev?resultText(before[i],prev):null,
     change:prev&&match?difference(item,before[i],prev,obs,match):null
   }));
@@ -120,8 +135,8 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
   const gallery=photosFor(obs).filter(p=>p.url && p.id!==primary?.id);
   const comparable=prev && match?.densityDelta;
   const changes=rows.filter(row=>row.result && row.previous!=="―" && row.change &&
-    /増加|減少|広い|狭い|速い|遅い|のみ No\.|組み合わせ/.test(row.change));
-  const same=rows.filter(r=>r.change==="同じ値" || r.change==="同じ形を記録");
+    /増加|減少|広い|狭い|速い|遅い|のみ No\.|組み合わせ|範囲が変化/.test(row.change));
+  const same=rows.filter(r=>r.change==="同じ値" || r.change==="同じ形を記録" || r.change==="平均と範囲は同じ");
   const changeText=changes.slice(0,2).map(r=>{
     if(r.id==="count" && count?.change)return count.change.slice(0,-1);
     if(r.id==="shape" && prev){
@@ -130,6 +145,9 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       return "前回と写った形の組み合わせが違います";
     }
     if(r.id==="stability")return "速さのばらつきが前回より"+(r.change!.includes("減少")?"小さくなりました":"大きくなりました");
+    if(r.id==="spacing")return r.change!.includes("範囲が変化")?
+      "平均間隔は同じでも、間隔の広がり方に違いがあります":
+      "隣り合う血管の"+r.change+"です";
     return r.label+"は前回より"+r.change+"です";
   }).join("。");
   const gap=rows.find(r=>r.id==="spacing")?.change;
@@ -140,7 +158,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
   const conclusion=!prev ? firstVisit?"今回が初回です。次回はこの記録と比べます。":"今回の記録を次回の比較に使いましょう。":
     !hasValue?"今回は撮影記録です。今回の欄に判定や数値はありません。":
     !comparable?"撮影した場所や条件を確認できないため、２回の記録を並べました。":
-    changeText?changeText+"。":same.length?same.map(r=>r.label).join("・")+"は前回と同じです。":
+    changeText?changeText+"。":same.length?same.map(r=>r.id==="spacing"?"間隔の平均と範囲":r.label).join("・")+"は前回と同じです。":
     "２回の記録を並べました。両方に値がある項目から比べましょう。";
   const pair=match?.pairs.find(p=>p.diff!=null)??match?.pairs[0];
   const left=prev?(pair?photosFor(prev)[pair.i]:refPhoto(prev)):primary;
@@ -167,7 +185,12 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         </div>
       </div>)}
       {graded.length>0 && <p className="tp-muted">Ａ〜Ｆは写真に写った本数や形を比べるためのアプリ独自の区分です。</p>}
-      {measured.length>0 && <div className="tp-values">{measured.map(r=><div key={r.id}><b>{r.label}</b><span>{r.current}</span></div>)}</div>}
+      {measured.length>0 && <div className="tp-values">{measured.map(r=><div key={r.id}>
+        <b>{r.label}</b><span>{r.current}</span>
+        {(r.id==="spacing"||r.id==="width") && <small>{rangeFinding(r.id,r.result!)}</small>}
+        {r.id==="stability" && <small>ばらつきが小さいほど、流れは一定です。</small>}
+        {r.id==="speed" && <small>１秒間に血液が進む距離です。</small>}
+      </div>)}</div>}
       <div className="tp-action">{qr && <img src={qr} alt={screen?"受け取りQRコード":"詳細版のQRコード"}/>}
         <div><b>{consult?"医師に伝えること":hasValue?"今日から、まず一つ":"記録の使い方"}</b>
           <p>{next}</p>{why&&<p>{why}</p>}
@@ -194,8 +217,8 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         <p>以下は見方の例です。今回の判定はありません。</p>
         {["血液が通うと、赤い線が写真に写ります。同じ場所で本数が減り続けていないかを見ます。",
           "まっすぐなＵ字や、ゆるい曲がりなどを28種類の図と見比べます。番号は図の名前です。",
-          "１本のＵ字の開きです。開きが広いだけで血流が悪いわけではありません。",
-          "隣の血管までの距離です。すき間が広いときは、本数と並びを一緒に見ます。",
+          "１本のＵ字の開きです。線の太さが同じでも、開き方で幅が変わります。",
+          "隣り合う血管の間隔がそろっているか、本数と一緒に見ます。",
           "血液が１秒間に進む距離です。指先が冷えると一時的に遅くなることがあります。",
           "同じ動画の中での速さの変化です。ばらつきが小さいほど一定の速さで流れています。"].map((s,i)=>
           <div key={rows[i].id}><p><b>{rows[i].label}</b>{s}</p>
@@ -211,17 +234,12 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         <p className="tp-muted">No.は28種類の図の番号です。数字の大きさは重症度を表しません。</p>
       </div>}
       {available.length===4 && !consult && count && rows.find(r=>r.id==="spacing")?.result && <div className="tp-focus">
-        <b>本数と間隔を一緒に見ると</b>
+        <b>本数と分布バランスを一緒に見ると</b>
         <p>{together || "同じ本数でも、血管が片側に集まると、反対側に広いすき間ができます。"}</p>
         <p>{count.outlook}</p>
       </div>}
       {hasValue && available.length<=3 && <div className="tp-focus"><b>これから見ていくこと</b><p>{focus}</p></div>}
       {!consult && available.some(r=>r.id==="speed") && <FlowReading obs={obs}/>}
-      {rows.some(r=>(r.id==="width"||r.id==="spacing")&&r.result)&&<p className="tp-ref">
-        健康な方の調査で中央にあたる値は、{rows.filter(r=>(r.id==="width" || r.id==="spacing")&&r.result)
-          .map(r=>r.id==="width"?"折り返しの幅が0.039 mm":"間隔が0.143 mm").join("、")}です。
-        測り方が異なり、良し悪しの境目ではありません。（PMID 23880032）
-      </p>}
     </section>
     <section className="digest-page tp-sheet tp-before">
       {mast(3,prev?"６項目のビフォーアフター":"次回と比べるための記録")}
@@ -234,10 +252,10 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       </div>
       <table className={prev?"tp-repeat":"tp-first"} aria-label="6項目の変化"><thead><tr><th>項目</th><th>{prev?"前回":first}の結果</th><th>{prev?"今回":"次回"}の結果</th><th>{prev?"変化":"次回の見どころ"}</th></tr></thead>
         <tbody>{rows.map((r,i)=><tr key={r.id}><th>{r.label}</th>
-          <td data-col={prev?"前回":first}>{r.previous??r.current}</td>
-          <td data-col={prev?"今回":"次回"}>{prev?r.current:<span className="tp-write">{["本/mm","型番号","mm","mm","mm/秒","％"][i]}</span>}</td>
+          <td data-col={prev?"前回":first}>{r.previous??r.current}{gapRange(r.prior??r)}</td>
+          <td data-col={prev?"今回":"次回"}>{prev?<>{r.current}{gapRange(r)}</>:<span className="tp-write">{["本/mm","型番号","mm","mm","mm/秒","％"][i]}</span>}</td>
           <td data-col={prev?"変化":"注目点"}>{prev?r.change:
-           ["同じ幅に何本見える？","同じ形が写っている？","Ｕ字の開きは変わった？","広いすき間はどこ？","同じ場所での速さは？","速さに波がある？"][i]}</td>
+           ["同じ幅に何本見える？","同じ形が写っている？","Ｕ字の開きは変わった？","すき間と本数の変化は？","同じ場所での速さは？","速さに波がある？"][i]}</td>
         </tr>)}</tbody>
       </table>
       <p className="tp-muted">{rows.some(r=>!r.result||r.previous==="―")&&"「―」は数値や形の記録がない項目です。"}{!prev&&"次回の結果を書き込めます。"}</p>
@@ -245,9 +263,14 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       <div className="tp-focus">
         <b>{consult?"優先してほしいこと":prev?"次に確かめたいこと":"次回の見どころ"}</b>
         <p>{focus}</p>
-        {!consult && available.some(r=>r.id==="spacing") && count && <p>{available.length!==4 && together || "すき間が広がった所では、同じ範囲の本数も減ったかを見ましょう。"}</p>}
-        {!consult && shapes.length>0 && count && <p>形は「{shapeName(shapes[0]!.code)}」が同じ場所にあるかを見ましょう。</p>}
+        {!consult && available.some(r=>r.id==="spacing") && count && <p>{available.length!==4 && together || "すき間が広がり、本数も減り続けたら写真を医師に見せましょう。"}</p>}
+        {!consult && shapes.length>0 && count && <p>「{shapeName(shapes[0]!.code)}」が同じ場所にあるかも見ましょう。</p>}
       </div>
+      {rows.some(r=>(r.id==="width"||r.id==="spacing")&&r.result)&&<p className="tp-ref">
+        参考　健康な方の調査で真ん中にあたる値は、{rows.filter(r=>(r.id==="width" || r.id==="spacing")&&r.result)
+          .map(r=>r.id==="width"?"折り返しの幅が0.039 mm":"間隔が0.143 mm").join("、")}です。
+        測り方で値が変わるため、ご自身の変化を重視します。<a href="https://pubmed.ncbi.nlm.nih.gov/23880032/" target="_blank" rel="noreferrer noopener">（出典）</a>
+      </p>}
     </section>
   </>;
 }
