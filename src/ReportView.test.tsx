@@ -115,6 +115,7 @@ describe("レポートの標準の並び", () => {
     );
     expect(headings()).toEqual([
       "毛細血管について",
+      "4項目の測定レベル",
       "今回の観察画像",
       "今回の評価",
       "計測値と所見",
@@ -132,6 +133,7 @@ describe("レポートの標準の並び", () => {
     render(<ReportBody obs={obs({ adviceMemo: null, nextNote: null })} history={[{ id: "o-2", observedAt: "2026-11-28T01:30:00.000Z", value: 3 }]} />);
     expect(headings()).toEqual([
       "毛細血管について",
+      "4項目の測定レベル",
       "今回の観察画像",
       "今回の評価",
       "計測値と所見",
@@ -279,7 +281,7 @@ describe("レポートの標準の並び", () => {
       "医療機関で確かめておきたい形です。このレポートを持って、一度医療機関に相談しましょう。",
     );
     // 受診をすすめる回だけは、今回の目安（受診案内）を先頭に出す。最後には重ねて出さない。
-    expect(headings().slice(0, 3)).toEqual(["今回の目安", "毛細血管について", "今回の観察画像"]);
+    expect(headings().slice(0, 4)).toEqual(["今回の目安", "毛細血管について", "4項目の測定レベル", "今回の観察画像"]);
     expect(headings().filter((h) => h === "今回の目安")).toHaveLength(1);
     const second = screen.getAllByRole("heading", { level: 2 })[1]!;
     expect(alert.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

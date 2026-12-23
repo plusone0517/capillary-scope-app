@@ -122,7 +122,7 @@
 @media screen and (max-width:630px){.sv-ruler { grid-column:1/-1; }}
 
 .ml-report {margin:14px 0 18px;padding:15px 18px;background:white;color:var(--text);border:1px solid var(--border);border-radius:var(--radius);overflow-wrap:anywhere;}
-.ml-report h3 {font-size:21px;color:var(--heading);font-weight:700;letter-spacing:.02em}
+.ml-report h2,.ml-report h3 {font-size:21px;color:var(--heading);font-weight:700;letter-spacing:.02em}
 .ml-report p,.ml-info span,.ml-stage small {display:block;color:var(--dim);font-size:16px;line-height:1.55}
 .ml-report p {margin:5px 0 14px}
 .ml-row {display:grid;grid-template-columns:minmax(150px,1fr) minmax(178px,1fr) 3fr;align-items:center;gap:12px;border-top:1px solid #c8d5df;padding:13px 0;break-inside:avoid}
@@ -132,7 +132,8 @@
 .ml-ticks i {flex:1;height:5px;background:#e2e8ef;border-radius:1px}
 .ml-ticks i[data-lit=true] {background:#1d5fa8}
 .ml-parts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
-.ml-parts>div {display:grid;gap:4px;padding:10px;background:#edf4fa;color:var(--heading)}
+.ml-parts i {display:block;height:5px;background:#1d5fa8;print-color-adjust:exact}
+.ml-parts>div {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;padding:10px;background:#edf4fa;color:var(--heading)}
 @media screen and (max-width:780px) {
   .ml-report {padding:12px}
   .ml-row {grid-template-columns:1fr 1fr;gap:5px 10px}

@@ -3,12 +3,11 @@
 // 手順:
 // 1. 動画の1フレームを表示し、測りたい毛細血管に沿って始点・終点の2点を打つ。
 // 2. その線上の画素を全フレーム分並べた時空間画像（縞模様）を生成する。
-// 3. 縞の傾きから速度を推定する。自動推定（縞の整合が最大になる傾きを探索）
+// 3. 時刻の異なる行の模様を照合して位置の変化を求める。自動推定（動画の3区間）
 //    と、手動（縞に沿って2点を打つ）の両方を用意する。
 // 速度は「試作・参考値」。校正値（μm/px）がある場合のみ mm/秒を出す。
 //
-// フレームレートは実測：一定間隔でサンプルしたフレーム列から、
-// 重複フレーム（同じコマの再サンプル）を除いた実フレーム数 ÷ 動画の長さ。
+// 同じコマの再サンプルを除外し、残った行のサンプル時刻で速度を求める。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -447,6 +446,10 @@ export function FlowMeasure({
 
   const autoPx = check ? checkedSpeed(check) : null;
   const speedPxPerSec = manualMode ? manualSpeed : autoPx;
+  const refresh=async()=>{
+    await Promise.all(["observation","observations","subjectHistory"].map(name=>
+      queryClient.invalidateQueries({queryKey:name==="observation" ? [name,observationId] : [name]})));
+  };
   const save = useMutation({
     mutationFn: async () => {
       if (!check) throw new Error("先に動画を解析してください。");
@@ -459,10 +462,9 @@ export function FlowMeasure({
         check,
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      await refresh();
       setSavedNote(speedPxPerSec==null ? "確認できた範囲と次の撮影のポイントを保存しました。" : "計測結果を保存しました。レポートに参考値として載ります。");
-      void queryClient.invalidateQueries({ queryKey: ["observation", observationId] });
-      void queryClient.invalidateQueries({ queryKey: ["observations"] });
     },
     onError: (e) =>
       setError(e instanceof Error ? `保存できませんでした：${e.message}` : "保存できませんでした"),
@@ -470,10 +472,9 @@ export function FlowMeasure({
 
   const clearSaved = useMutation({
     mutationFn: () => api.clearFlowMeasurement({ id: observationId,videoPath:videoStoragePath??"" }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await refresh();
       setSavedNote("保存済みの計測結果を取り消しました。");
-      void queryClient.invalidateQueries({ queryKey: ["observation", observationId] });
-      void queryClient.invalidateQueries({ queryKey: ["observations"] });
     },
     onError: (e) =>
       setError(e instanceof Error ? e.message : "取り消しに失敗しました"),
@@ -499,12 +500,12 @@ export function FlowMeasure({
           結果は参考値です。診断や正常・異常の判定には使いません。
         </p>
         <p className="mt-1">
-          注意：指や画面の<strong>ブレが大きい区間では縞が乱れ、結果が不安定になります</strong>。ブレの少ない動画ほど安定します。速度の向きは、引いた線の向き（始点→終点）で決まります。
+          前・中・後の3区間のうち、2区間以上で動きを追えると速度を、全区間で追えるとばらつきを表示します。指とカメラを固定し、折り返しを避けて線を引きます。
         </p>
       </div>
 
       {savedNote && <p role="status" className="text-lg font-bold text-[var(--accent)]">{savedNote}</p>}
-      {savedCheck && !check && <FlowPreview check={savedCheck} px={savedResult?.pxPerSec??null} scale={initialCalibrationUmPerPx} manual={false}/>}
+      {savedCheck && !check && phase==="frame" && linePoints.length===0 && <FlowPreview check={savedCheck} px={savedResult?.pxPerSec??null} scale={initialCalibrationUmPerPx} manual={false}/>}
       {(savedResult || savedCheck) && (
         <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
           <p className="text-lg font-bold text-[var(--heading)]">保存済みの計測結果</p>
@@ -566,8 +567,8 @@ export function FlowMeasure({
       </section>
 
       {phase === "kymo" && kymo && (
-        <section aria-label="手順2：時空間画像と速度" className="flex flex-col gap-4">
-          <h2 className="text-xl font-bold text-[var(--text)]">手順2　測定結果を確認する</h2>
+        <details className="rounded-[var(--radius)] border border-[var(--border)] bg-white p-3">
+          <summary className="cursor-pointer py-2 text-lg font-bold text-[var(--heading)]">解析に使った縞模様を見る{autoPx!=null && "・手動で確認する"}</summary>
           <p className="text-base leading-relaxed text-[var(--text)]">
             横軸が血管に沿った位置、縦軸が時間（上から下へ流れます）です。流れる血球が斜めの縞になって見え、その傾きが速さです。解析したコマ数は平均で約
             {kymo.fps.toFixed(1)} コマ/秒（解析した{kymo.frames}コマ÷動画の長さ
@@ -579,10 +580,10 @@ export function FlowMeasure({
             className={`w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--video-bg)] ${
               manualMode ? "cursor-crosshair" : ""
             }`}
-            style={{ imageRendering: "pixelated" }}
+            style={{ imageRendering: "pixelated",maxHeight:"52dvh" }}
             onPointerDown={handleKymoTap}
           />
-          <div className="flex flex-wrap gap-2">
+          {autoPx!=null && <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               aria-pressed={!manualMode}
@@ -613,7 +614,7 @@ export function FlowMeasure({
             >
               手動で縞に沿って2点を打つ
             </button>
-          </div>
+          </div>}
           {manualMode && (
             <p className="text-base text-[var(--dim)]" aria-live="polite">
               {manualPoints.length < 2
@@ -622,10 +623,11 @@ export function FlowMeasure({
             </p>
           )}
 
-        </section>
+        </details>
       )}
       {check && (
         <section className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+            <h2 className="text-xl font-bold text-[var(--heading)]">手順2　{manualMode?"手動の計測値":"自動解析の結果"}を確認する</h2>
             <FlowPreview check={check} px={speedPxPerSec} scale={calibNum} manual={manualMode}/>
             {autoPx!=null && <>
             <label className="mt-3 flex flex-col gap-1 text-base font-medium text-[var(--text)]">

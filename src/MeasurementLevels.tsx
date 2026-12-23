@@ -20,7 +20,7 @@ export function flowLevels(flow:Pick<Visit,"flowCheck"|"flowSpeedMethod"|"flowSp
   const speed:Row={
     label:"血流速度",
     level:measured && scale && count===3 ? 3 : measured||count ? 2 : 1,
-    value:measured ? formatSpeed(flow as Visit) : count ? count+"区間で動きを確認" : "速度の確認待ち",
+    value:measured ? formatSpeed(flow) : count ? count+"区間で動きを確認" : "速度の確認待ち",
     detail:manual ? "手動で指定した縞から求めた参考値です。" :
       !check ? measured ? "保存済みの参考値です。動画を再解析すると区間ごとに確認できます。" :
       "動画で、同じ毛細血管のまっすぐな部分に沿って2点を選びます。" :
@@ -86,15 +86,29 @@ function LevelRows({items,previous}:{items:Row[];previous?:Row[]}) {
 
 export function MeasurementLevels({obs,prev,compact=false}:{obs:Visit;prev?:Visit|null;compact?:boolean}) {
   const items=measurementLevels(obs);
+  const check=readCheck(obs.flowCheck);
   if(compact)return <section className="ml-compact" aria-label="4項目の測定レベル">
     <b>測定レベル　<span>1 確認待ち　2 一部確認　3 詳細確認</span></b>
-    <div>{items.map(r=><div key={r.label}><strong>{r.label}　Lv.{r.level}</strong><span>{r.value}</span></div>)}</div>
+    <div>{items.map(r=><div key={r.label}><strong>{r.label}　レベル{r.level}</strong><span>{r.value.replace("（校正値なし）","")}</span></div>)}</div>
   </section>;
   return <section className="ml-report r-keep" aria-label="4項目の測定レベル" data-testid="measurement-levels">
-    <h3>4項目の測定レベル</h3>
-    <p>レベルは今回の写真や動画で確認できた範囲を示します。体調の良し悪しを表す点数ではありません。</p>
+    <h2>4項目の測定レベル</h2>
+    <p>写真や動画で確認できた範囲を3段階で示します。健康状態を表す点数ではありません。</p>
     <LevelRows items={items} previous={prev && prev.id!==obs.id && obs.patientId && prev.patientId===obs.patientId ? measurementLevels(prev) : undefined}/>
+    {check && obs.flowSpeedMethod==="auto" && <Intervals check={check} scale={obs.calibrationUmPerPx}/>}
   </section>;
+}
+
+function Intervals({check,scale}:{check:FlowCheck;scale:number|null}){
+  const max=Math.max(...check.parts.map(p=>p??0));
+  const show=check.parts.filter(positive).length>=2;
+  return <div className="ml-parts" aria-label="動画の区間別の速度（参考値）">
+    {check.parts.map((part,i)=><div key={i}><b>{["前半","中盤","後半"][i]}</b>
+      <span>{part==null ? "再確認" : !show ? "動きを確認" : positive(scale) ?
+        (part*scale/1000).toFixed(2)+" mm/秒" : part.toFixed(1)+" ピクセル/秒"}</span>
+      {show && part!=null && <i aria-hidden="true" style={{width:100*part/max+"%"}}/>}
+    </div>)}
+  </div>;
 }
 
 export function FlowPreview({check,px,scale,manual}:{check:FlowCheck;px:number|null;scale:number|null;manual:boolean}) {
@@ -103,8 +117,6 @@ export function FlowPreview({check,px,scale,manual}:{check:FlowCheck;px:number|n
   return <div className="ml-report" aria-live="polite">
     <h3>動画で確認できた範囲</h3>
     <LevelRows items={items}/>
-    {!manual&&<div className="ml-parts">{check.parts.map((part,i)=><div key={i}><b>{["前半","中盤","後半"][i]}</b>
-      <span>{part==null ? "再確認" : scale ? (part*scale/1000).toFixed(2)+" mm/秒" : part.toFixed(1)+" ピクセル/秒"}</span>
-    </div>)}</div>}
+    {!manual&&<Intervals check={check} scale={scale}/>}
   </div>;
 }
