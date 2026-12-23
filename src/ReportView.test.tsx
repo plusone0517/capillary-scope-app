@@ -631,6 +631,16 @@ describe("お渡し用の評価と28型の付録",()=>{
     render(<ReportBody obs={obs({patterns:["normal","tortuous"]})}/>);
     const sheets=screen.getAllByTestId("pattern-sheet");
     expect(sheets.map(s=>s.querySelectorAll(".rp-entry svg").length)).toEqual([14,14]);
+    for(const sheet of sheets){
+      expect(sheet.textContent).toContain("参考資料　毛細血管の28型");
+      expect(sheet.textContent).toContain("独自の分類");
+      expect(sheet.textContent).not.toMatch(/メディプロ|MEDIPRO|Ｎ血流スコープ|薬機法|サプリメント/i);
+      expect(sheet.querySelector(".digest-head svg, .digest-head img")).toBeNull();
+      expect(sheet.querySelector(".rp-source")?.textContent).toContain("10.1186/s42358-018-0046-4");
+    }
+    expect(sheets[0].textContent).toContain("レイノー現象");
+    expect(sheets[0].querySelector('[data-code="giant"]')?.textContent).toContain("全身性強皮症");
+    expect(sheets[1].querySelector('[data-code="renal_decline"]')?.textContent).toContain("高血圧");
     const cells=sheets.flatMap(s=>Array.from(s.querySelectorAll(".rp-entry")));
     expect(new Set(cells.map(c=>c.getAttribute("data-code"))).size).toBe(28);
     expect(cells.filter(c=>c.querySelector("em")).map(c=>c.getAttribute("data-code"))).toEqual(["normal","tortuous"]);

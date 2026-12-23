@@ -435,6 +435,11 @@ try {
       for(const root of ["#scope-digest","#report-print"]){
         assert.equal(await page.locator(root+" .rp-sheet").count(),2);
         assert.equal(await page.locator(root+" .rp-entry svg").count(),28);
+        assert.equal(await page.locator(root+" .rp-sheet .digest-head :is(img,svg)").count(),0);
+        for(const body of await page.locator(root+" .rp-sheet").allTextContents()){
+          assert.match(body,/参考資料　毛細血管の28型/);
+          assert.doesNotMatch(body,/メディプロ|MEDIPRO|Ｎ血流スコープ/i);
+        }
       }
       assert.ok(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.every(row=>row.scrollHeight<=row.clientHeight+1)),"appendix rows fit");
       assert.equal(await page.locator(".ml-compact strong").count(),4);
@@ -459,6 +464,9 @@ try {
       assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
       assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
       assert.equal(await extended.locator(".rp-sheet .rp-entry svg").count(),28);
+      assert.equal(await extended.locator(".rp-sheet .digest-head :is(svg,img)").count(),0);
+      for(const body of await extended.locator(".rp-sheet").allTextContents())assert.doesNotMatch(body,/メディプロ|MEDIPRO|Ｎ血流スコープ/i);
+      assert.ok(await extended.locator(".rp-entry").evaluateAll(rows=>rows.every(row=>row.scrollHeight<=row.clientHeight+1)),"seven-page appendix fits");
       assert.equal(await extended.locator(".advice-end").count(),await report.locator(".advice-end").count());
       assert.equal(await report.isVisible(),false);
       const pdf7=await page.pdf({preferCSSPageSize:true,printBackground:true});
