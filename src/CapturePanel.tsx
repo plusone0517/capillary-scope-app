@@ -547,6 +547,8 @@ export function useCapturePanel({
         discardRecordingRef.current = false;
         recorderRef.current = null;
         if (discard) return;
+        // 録画が止まってから動画の変換と代表画像の選択が終わるまで保存操作を待つ。
+        setBusy(true);
         const blob = new Blob(chunksRef.current, { type: mimeType });
         chunksRef.current = [];
         // 録画中に選んでおいた、いちばん鮮明な場面を動画に添える。
@@ -561,7 +563,8 @@ export function useCapturePanel({
           )
           .catch(() =>
             setCameraError("動画の保存用データへの変換に失敗しました"),
-          );
+          )
+          .finally(()=>setBusy(false));
       };
       recorderRef.current = recorder;
       recordStartRef.current = Date.now();

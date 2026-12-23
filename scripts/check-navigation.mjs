@@ -341,8 +341,19 @@ try {
   }
   await button("カメラを止める").click();
   await button("下書き保存して確認する").click();
+  const choiceScreen=page.getByTestId("report-review");
+  const partialButton=button("確認できた項目だけでレポートを作成");
+  await choiceScreen.waitFor();
   await page.getByText("下書き保存済み",{exact:true}).waitFor();
-  await button("編集する").click();
+  assert.equal(await page.locator("#report-print").count(),0);
+  assert.equal(await page.getByTestId("delivery-box").count(),0);
+  const meaning=choiceScreen.getByText("6項目の見方を確認する",{exact:true});
+  await meaning.click();
+  assert.equal(await choiceScreen.locator(".rv-meaning dt").count(),6);
+  assert.equal(await choiceScreen.locator(".rv-meaning .six-examples:visible").count(),2);
+  await meaning.click();
+  await button("写真を再読み込みして評価する").click();
+  await page.getByTestId("staff-retry").filter({hasText:"再読み込み完了　5 / 5枚"}).waitFor({timeout:25000});
   const savedZoom=page.getByTestId("registered-zoom");
   await savedZoom.first().waitFor();
   assert.deepEqual((await savedZoom.allTextContents()).map(x=>x.trim()),zooms.map(x=>"ズーム "+x+"倍"));
@@ -412,8 +423,42 @@ try {
     await page.getByText(/まっすぐなヘアピン型がそろって並んでいます/).first().waitFor();
     await button("下書き保存して確認する").click();
     const report = page.locator("#report-print");
+    await choiceScreen.waitFor();
+    assert.equal(await report.count(),0);
+    assert.equal(await page.getByTestId("delivery-box").count(),0);
+    assert.match(await choiceScreen.innerText(),/血流の速さ・流れの安定性/);
+    if(mode==="一般"){
+      await page.setViewportSize({width:360,height:800});
+      assert.ok(await choiceScreen.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.setViewportSize({width:1366,height:900});
+      await button("写真を再読み込みして評価する").click();
+      const photoReview=page.getByTestId("staff-retry");
+      await photoReview.filter({hasText:"再読み込み完了　1 / 1枚"}).waitFor();
+      await button("もう一度読み込む").click();
+      await button("本数・幅・間隔を確認").click();
+      await page.getByTestId("field-row").filter({hasText:"先端候補 3本"}).waitFor();
+      await button("保存して6項目を再確認").click();
+      await choiceScreen.waitFor();
+      assert.match(await choiceScreen.innerText(),/血管の本数/);
+      assert.equal(await report.count(),0);
+      console.log("saved photos reloaded, candidates not counted until confirmed");
+    }
+    await partialButton.click();
     const matches = report.getByTestId("pattern-evidence");
-    await report.getByTestId("measurement-levels").waitFor();
+    const results=report.getByTestId("six-results");
+    await results.waitFor();
+    const observations=await results.locator("[data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item));
+    assert.ok(observations.includes("shape"));
+    assert.equal(await report.getByTestId("density-outlook").count(),Number(observations.includes("count")));
+    assert.equal(await results.locator(".six-note").count(),observations.length);
+    assert.equal(await results.locator("[data-item] .six-why").count(),observations.length);
+    assert.equal(await results.locator("[data-item] .six-next").count(),observations.length);
+    assert.equal(await report.locator(".rv-meaning").count(),0);
+    assert.equal(observations.includes("count"),mode==="研究");
+    assert.equal(observations.includes("speed"),false);
+    assert.equal(observations.includes("stability"),false);
+    assert.doesNotMatch(await results.innerText(),/未測定|測定不能|評価でき|総合評価|スタッフ用|撮り直し/);
+    await page.getByTestId("staff-report-check").filter({hasText:"未確認の項目を見直す"}).waitFor();
     await page.getByText("下書き保存済み",{exact:true}).waitFor();
     if(mode==="一般"){
       const review=page.getByRole("dialog",{name:"未記録の項目を確認"});
@@ -427,15 +472,17 @@ try {
       assert.equal(await button("確定して閲覧リンクを発行").isDisabled(),true);
       await address.fill("preview@example.org");
       await button("確定して閲覧リンクを発行").click();
-      await review.getByText("本数",{exact:true}).waitFor();
+      await review.locator("strong").filter({hasText:"本数"}).waitFor();
+      assert.match(await review.innerText(),/血流の速さ・流れの安定性/);
       await review.getByRole("button",{name:"戻って確認する"}).click();
       await button("QRコードで渡す").click();
       await button("レポートを確定してQRを表示").click();
-      await review.getByText("本数",{exact:true}).waitFor();
+      await review.locator("strong").filter({hasText:"本数"}).waitFor();
+      assert.match(await review.innerText(),/血流の速さ・流れの安定性/);
       await review.getByRole("button",{name:"戻って確認する"}).click();
       await button("印刷して渡す").click();
       await button("印刷・PDF保存").click();
-      await review.getByRole("button",{name:"この内容で印刷・PDF保存に進む"}).click();
+      assert.equal(await review.isVisible(),false);
       await page.getByRole("dialog",{name:"印刷するレポートを選択"}).getByRole("button",{name:"閉じる"}).click();
       await page.getByText("下書き保存済み",{exact:true}).waitFor();
     }
@@ -456,13 +503,13 @@ try {
     await page.emulateMedia({media:"screen"});
     await guideDialog.getByRole("button",{name:"閉じる"}).click();
     await guideDialog.waitFor({state:"detached"});
-    assert.equal(await report.getByTestId("measurement-row").count(),4);
+    assert.equal(await report.getByTestId("measurement-row").count(),mode==="研究"?4:0);
     assert.equal((await report.locator("h2").first().innerText()).trim(),"今回の結果");
-    assert.ok(await report.getByTestId("grade-basis").evaluate(el=>!!(document.querySelector("#report-print [data-testid='measurement-levels']").compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
+    assert.ok(await report.getByTestId("grade-basis").evaluate(el=>!!(document.querySelector("#report-print [data-testid='six-results']").compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
     for(const width of [360,820,1280]) {
       await page.setViewportSize({width,height:900});
       assert.ok(await report.getByTestId("visit-overview").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"patient summary overflow "+width);
-      assert.ok(await report.getByTestId("measurement-levels").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"levels overflow "+width);
+      assert.ok(await results.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"results overflow "+width);
     }
     await matches.nth(1).waitFor();
     assert.equal(await matches.count(), 2);
@@ -541,13 +588,30 @@ try {
       if(await pending.isVisible())await pending.getByRole("button",{name:"この内容で印刷・PDF保存に進む"}).click();
         const box=page.getByRole("dialog",{name:"印刷するレポートを選択"});
         await box.waitFor();
-        assert.equal(await box.locator("button").count(),4);
+        assert.equal(await box.locator("button").count(),5);
         assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
         return box;
       };
       const chooser=await choosePrint();
       await chooser.getByRole("button",{name:"閉じる"}).click();
       assert.equal(await page.evaluate(()=>window.printed),false);
+      await choosePrint();
+      await button("比較版を印刷（A4・3ページ）").click();
+      await page.waitForFunction(()=>window.printed);
+      await page.emulateMedia({media:"print"});
+      const shortReport=page.locator("#scope-digest");
+      await shortReport.waitFor();
+      assert.equal(await shortReport.locator(".digest-page").count(),3);
+      assert.deepEqual(await shortReport.locator(".tp-before tbody th").allTextContents(),
+        ["血管の本数","血管の形","折り返しの幅","血管の間隔","血流の速さ","流れの安定性"]);
+      assert.ok(await shortReport.locator(".tp-before").getByRole("columnheader",{name:"前回の結果"}).isVisible());
+      assert.equal(await shortReport.locator(".tp-pair img").count(),2);
+      assert.match(await page.title(),/_3P$/);
+      const shortPdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
+      assert.equal((shortPdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length,3,"three-page PDF");
+      await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
+      await shortReport.waitFor({state:"detached"});
+      await page.emulateMedia({media:"screen"});
       await choosePrint();
       // 写真が1枚だけ読み込めない場合、白紙で印刷せず、選び直せる。
       await page.evaluate(()=>{
@@ -582,7 +646,7 @@ try {
       }
       for (const name of ["オメガ3","カカオフラバノール","オーツ麦β-グルカン","セイロンシナモン"]) assert.ok(ingredientNote.includes(name));
       assert.equal(await page.locator("#scope-digest .measure-sheet").count(),0);
-      assert.equal(await page.locator("#scope-digest .ml-compact small").count(),4);
+      assert.deepEqual(await page.locator("#scope-digest .six-compact [data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item)),observations);
       assert.doesNotMatch(await page.locator("#scope-digest").innerText(),/150人|68人|詳細確認/);
       assert.equal(await page.locator("#scope-digest .rp-three .rp-blank").count(),0);
     assert.equal(await page.locator("#scope-digest .rp-three article").count(),await report.locator(".rp-focus li").count());
@@ -602,7 +666,12 @@ try {
         }
       }
       assert.deepEqual(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.filter(row=>row.scrollHeight>row.clientHeight+1).map(row=>[row.dataset.code,row.scrollHeight,row.clientHeight])),[],"appendix rows fit");
-      assert.equal(await page.locator(".ml-compact strong").count(),4);
+      assert.equal(await page.locator("#scope-digest .six-compact dt").count(),observations.length);
+      assert.equal(await page.locator("#scope-digest [data-testid=digest-count-meaning]").count(),Number(observations.includes("count")));
+      assert.equal(await page.locator("#scope-digest .six-compact .six-note").count(),observations.length);
+      assert.equal(await page.locator("#scope-digest .six-compact .six-why").count(),observations.length);
+      assert.equal(await page.locator("#scope-digest .six-compact .six-next").count(),observations.length);
+      assert.doesNotMatch(await page.locator("#scope-digest .six-compact").innerText(),/スタッフ用|レベル|未測定|未記録|測定不能|総合評価/);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);
             assert.match(await page.title(),/^毛細血管観察レポート_\d{8}_\d{4}_5P$/);
@@ -622,7 +691,10 @@ try {
       await checkPatternNumbers();
       const heads=await extended.locator(".digest-head span").allTextContents();
       assert.deepEqual(heads.map(x=>x.trim().slice(-5)),["1 / 7","2 / 7","3 / 7","4 / 7","5 / 7","6 / 7","7 / 7"]);
-      assert.equal(await extended.locator(".rp-measurements .ml-row").count(),4);
+      assert.deepEqual(await extended.locator(".rp-measurements [data-item]").evaluateAll(rows=>rows.map(row=>row.dataset.item)),observations);
+      assert.equal(await extended.locator(".rp-measurements .six-note").count(),observations.length);
+      assert.equal(await extended.locator(".rp-measurements .six-why").count(),observations.length);
+      assert.equal(await extended.locator(".rp-measurements .six-next").count(),observations.length);
       assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
       assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
       assert.equal(await extended.locator(".rp-sheet .rp-entry svg.rp-drawing").count(),28);
@@ -646,6 +718,9 @@ try {
       assert.equal(await report.isVisible(),true);
       assert.equal(await extended.count(),0);
       assert.equal(await report.locator(".rp-entry").count(),28);
+      assert.equal(await report.locator(".six-items .six-why").count(),observations.length);
+      assert.equal(await report.locator(".six-items .six-next").count(),observations.length);
+      assert.ok(await report.locator(".six-items").evaluate(list=>Array.from(list.children).every(row=>row.clientWidth>=list.clientWidth-2)),"full report keeps one item per row");
       await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
       await page.emulateMedia({media:"screen"});
       console.log("comparison drag, zoom, wipe, cancel, 28-pattern positions, matching numbers at top/diagram/appendix and 5 / 7 / full print passed");
@@ -659,6 +734,7 @@ try {
       await page.getByRole("button",{name:/^AIに判定させる/}).click();
       await page.getByText(/再解析で中央の折り返しを確認/).first().waitFor();
       await button("変更を保存する").click();
+      await partialButton.click();
       await matches.filter({hasText:"再解析で中央の折り返しを確認"}).waitFor();
       assert.equal(await matches.count(),1);
       assert.equal(await matches.getByTestId("pattern-location").evaluate(el => el.style.left), "52%");
@@ -674,7 +750,10 @@ try {
       await button("動画ファイルで差し替える").waitFor();
       await button("変更を保存する").click();
       await page.evaluate(()=>sessionStorage.setItem("preview-flow-failure","both"));
-      await button("血流速度を測る").click();
+      await choiceScreen.waitFor();
+      const videoChoice=choiceScreen.getByRole("radio",{name:"動画から確認"});
+      if(await videoChoice.count())await videoChoice.check();
+      await button("動画を再読み込みして評価する").click();
       await page.getByText(/動画の通信が途中で止まりました/).waitFor();
       assert.ok(!(await page.getByText(/始まり側をタップ/).isVisible()));
       await page.evaluate(()=>sessionStorage.setItem("preview-flow-failure","storage"));
@@ -693,9 +772,17 @@ try {
       await page.evaluate(()=>sessionStorage.removeItem("preview-flow-failure"));
       console.log("flow retry and authenticated chunk simulation passed");
       await line(.17);
-      await button("測定レベルだけを保存する").click();
-      await button("レポートで確認する").click();
+      await button("同じ動画で測る位置を選び直す").click();
+      await page.getByText(/始まり側をタップ/).waitFor();
+      assert.equal(await button("血流速度と安定性を解析する").isDisabled(),true);
+      await line(.17);
+      await button("スタッフ用に撮影の確認事項を保存する").click();
+      await button("6項目を再確認する").click();
+      await choiceScreen.waitFor();
+      assert.match(await choiceScreen.innerText(),/血流の速さ・流れの安定性/);
+      await partialButton.click();
       await report.getByTestId("measurement-row").nth(2).filter({hasText:"レベル1"}).waitFor();
+      assert.equal(await results.locator('[data-item="speed"],[data-item="stability"]').count(),0);
       await button("血流速度を測る").click();
       await page.getByText(/始まり側をタップ/).waitFor();
       await frame.waitFor({state:"visible"});
@@ -703,11 +790,18 @@ try {
       const calibration=page.getByLabel("校正値（μm/px）");
       await calibration.fill("2");
       await button("この結果を所見に保存する").click();
-      await button("レポートで確認する").click();
+      await button("6項目を再確認する").click();
+      await choiceScreen.or(report).first().waitFor();
+      if(await choiceScreen.isVisible()){
+        assert.doesNotMatch(await choiceScreen.locator("fieldset").innerText(),/血流の速さ|流れの安定性/);
+        await partialButton.click();
+      }
       const levels=report.getByTestId("measurement-row");
       await levels.nth(2).filter({hasText:"レベル3"}).waitFor();
       assert.match(await levels.nth(2).innerText(),/0\.1[12] mm\/秒/);
       assert.match(await levels.nth(3).innerText(),/ばらつき/);
+      assert.match(await results.locator('[data-item="speed"]').innerText(),/0\.1[12] mm\/秒/);
+      assert.match(await results.locator('[data-item="stability"]').innerText(),/ばらつき/);
       console.log("flow check passed from video upload to level-only and calibrated results");
 
     }

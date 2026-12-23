@@ -1,3 +1,4 @@
+import { ThreePageReport } from "./ThreePageReport";
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { IngredientSheet } from "./IngredientSheet";
 import { useEffect, useRef, useState } from "react";
@@ -6,7 +7,8 @@ import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel, formatDensity, formatSpeed, primaryImageOf } from "./compare";
 import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
-import { MeasurementLevels } from "./MeasurementLevels";
+import { loopMm } from "./observationSix";
+import { ObservationResults } from "./ObservationResults";
 import { PatternAppendix, ReadingKey, ResearchMean } from "./ReportGuidePages";
 import { focusExplanation, followLabel, recordedShapes, shapeNotes } from "./shapeReading";
 import { patternNumberByCode } from "./patterns";
@@ -27,7 +29,7 @@ export function ThreeVisits({steps}: {steps:Steps}) {
   return <section aria-label="初回・前回・今回の本数" data-testid="three-visits">
     <div className="sv-steps">
       {steps.map(s=><div key={s.title}><b>{s.title}</b><time>{date(s.time)}</time>
-        <strong>{s.value == null ? "未計測" : s.value+" 本/mm"}</strong></div>)}
+        <strong>{s.value == null ? "―" : s.value+" 本/mm"}</strong></div>)}
     </div>
     <p className="sv-note">各回で見えた範囲の記録です。撮影場所や条件は回ごとに異なることがあります。</p>
   </section>;
@@ -57,6 +59,7 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
       <div className="patient-next r-keep"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p className="r-body">{result.action}</p></div>
+      <ObservationResults obs={obs} prev={prev}/>
     </div>
   </div>;
 }
@@ -87,7 +90,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   const selected=recordedShapes(obs);
   const second=source.find(p=>p.id!==primary?.id);
   const counted=source.some(p=>p.measurement);
-  const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm);
+  const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm) && obs.densityPerMm>=0;
   const mast=(page:number,title?:string)=><>
     <div className="digest-head"><IssuerMark issuer={obs.issuer} size={34}/><b>毛細血管観察レポート</b><IssuerText issuer={obs.issuer} compact/><span>{page} / {total}</span></div>
     <div className="digest-id"><span>{obs.subjectName} 様</span><span>{date(obs.observedAt)}　{fingerLabel(obs.finger)}</span></div>
@@ -100,7 +103,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     {p?.url ? <CountedImage src={p.url} alt={caption} measurement={p.measurement ?? null}/> : <p>写真の記録なし</p>}
   </div>;
   return <>
-    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+result.action.length+(obs.summaryNote?.length??0)>178 || result.consult || selected.length>3 ? " rp-dense":"")}>
+    <section className={"digest-page rp-one"+(result.facts.join("").length+result.assessment.join("").length+result.action.length+(obs.summaryNote?.length??0)+(result.count ? 90 : 0)>178 || result.consult || selected.length>3 ? " rp-dense":"")}>
       {mast(1,"今回の観察結果")}
       <div className="sv-summary">
         <strong className={result.consult?"digest-important":undefined}>{result.headline}</strong>
@@ -109,9 +112,13 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       </div>
       <h2>結果の見方</h2>
       <p>{result.assessment.join("")}</p>
+      {total===7 && result.count && <div className="rp-count-meaning" data-testid="digest-count-meaning">
+        <p><b>本数が{result.count.letter}の理由　</b>{result.count.reason}{result.count.neighbor}</p>
+        <p><b>この先の見通し　</b>{result.count.change}{result.count.outlook}</p>
+      </div>}
       <div className="patient-next"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p>{result.action}</p></div>
-      <div className="digest-main">{image(primary,"観察写真")}</div>
-      {total===5 && <MeasurementLevels compact obs={obs}/>}
+      {primary && <div className="digest-main">{image(primary,"観察写真")}</div>}
+      {total===5 && <ObservationResults compact obs={obs} prev={prev}/>}
       {obs.summaryNote?.trim() && <p><b>所見のまとめ　</b>{obs.summaryNote.length<=60 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
     </section>
     <section className={"digest-page rp-two"+((source.length>=3 || steps.length>0) ? " rp-dense":"")}>
@@ -126,16 +133,15 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
         <div>今回の本数<b>{formatDensity(obs.densityPerMm)}</b></div></div>}
       {steps.length>0 && <ThreeVisits steps={steps}/>}
       {counted && <h2>写真ごとに数えた本数</h2>}
-      {source.length===0 && <p>今回は写真の記録がありません。</p>}
       {source.slice(0,5).map((p,i)=>{
         const m=p.measurement;
         if(!m)return null;
-        const g=geometry(m);
+        const g=m.calibrationSource && m.calibrationSource!=="saved" ? geometry(m) : null;
         return <div key={p.id} className="digest-field">
           <div><b>画像{i+1}　{m.count}本 ／ {m.lengthMm.toFixed(2)} mm</b>
             {p.zoom && <span>　{p.zoom}</span>}
-            {g?.spacing && <span>　平均間隔 {g.spacing.mean} µm</span>}
-            {g?.width && <span>　ループ外幅の平均 {g.width.mean} µm（{g.width.n}本）</span>}
+            {g?.spacing && <span>　平均間隔 {loopMm(g.spacing.mean)}</span>}
+            {g?.width && <span>　折り返しの幅 {loopMm(g.width.mean)}（平均）</span>}
           </div>
         </div>;
       })}
@@ -181,8 +187,8 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     </section>
     {total===7 && <>
       <section className="digest-page rp-measurements">
-        {mast(4,"写真と動画で分かること")}
-        <MeasurementLevels obs={obs} prev={prev}/>
+        {mast(4,"今回の結果とこれからの見通し")}
+        <ObservationResults obs={obs} prev={prev} explain/>
         <Advice obs={obs} guide={guide}/>
       </section>
       <section className="digest-page rp-food">
@@ -194,10 +200,10 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   </>;
 }
 
-type PrintProps = Props & { host?:HTMLElement|null };
-type PrintMode = PageCount | "full";
+type PrintProps = Props & { firstVisit?:boolean; historyPending?:boolean; host?:HTMLElement|null; reviewed?:boolean };
+type PrintMode = 3 | PageCount | "full";
 
-export function PrintDigest({host,...props}:PrintProps) {
+export function PrintDigest({host,reviewed=false,...props}:PrintProps) {
   const check=useReportSaveCheck();
   const [total,setTotal]=useState<PrintMode|null>(null);
   const [error,setError]=useState("");
@@ -266,8 +272,8 @@ export function PrintDigest({host,...props}:PrintProps) {
   const trigger=<button type="button" aria-haspopup="dialog" disabled={total!==null}
     className={"rp-print-trigger"+(host && props.obs.status==="finalized"?" is-primary":"")}
     onClick={()=>{setError("");check.run({
-      missing:host?missingItems(props.obs):[],label:"この内容で印刷・PDF保存に進む",
-      note:"記録のない項目は未記録のまま印刷されます。印刷やPDF保存だけではQRは発行されません。",
+      missing:host && !reviewed?missingItems(props.obs):[],label:"この内容で印刷・PDF保存に進む",
+      note:"印刷やPDF保存だけではQRは発行されません。",
       proceed:()=>dialog.current?.showModal()
     });}}>
     {total ? "印刷を準備中…" : "印刷・PDF保存"}
@@ -283,11 +289,15 @@ export function PrintDigest({host,...props}:PrintProps) {
           <p>PDFにする場合は、次の印刷画面で送信先に「PDFに保存」を選んでください。</p>
           <p>5ページ版と7ページ版は、最後の2ページに28型の解説が付きます。</p>
           {error && <p role="alert">{error}</p>}
+          <button type="button" className="tp-choice" disabled={props.historyPending} onClick={()=>choose(3)} aria-label="比較版を印刷（A4・3ページ）">
+            <b>3ページ　結果とビフォーアフター</b>
+            <span>{props.historyPending?"前回の記録を確認中…":"今回の結果、評価の理由と対策、６項目の比較。初回は次回の記入欄付き。"}</span>
+          </button>
           <button type="button" onClick={()=>choose(5)} aria-label="要約版を印刷（A4・5ページ）">
             <b>5ページ　要約版</b><span>今回の結果、前回との比較、主な形と食品の紹介</span>
           </button>
           <button type="button" onClick={()=>choose(7)} aria-label="解説版を印刷（A4・7ページ）">
-            <b>7ページ　解説版</b><span>4項目の測定結果と、食品・料理例を各1ページで詳しく紹介</span>
+            <b>7ページ　解説版</b><span>写真・動画の観察結果と、食品・料理例を各1ページで紹介</span>
           </button>
           <button type="button" onClick={()=>choose("full")} aria-label="全文を印刷">
             <b>全文を印刷</b><span>すべての写真や所見を掲載。ページ数は記録の量で変わります。</span>
@@ -295,6 +305,6 @@ export function PrintDigest({host,...props}:PrintProps) {
           <button type="button" onClick={()=>dialog.current?.close()}>閉じる</button>
         </div>
       </dialog>,document.body)}
-    {total && total!=="full" && createPortal(<div ref={root} id="scope-digest"><Sheets {...props} total={total}/></div>,document.body)}
+    {total && total!=="full" && createPortal(<div ref={root} id="scope-digest">{total===3?<ThreePageReport {...props}/>:<Sheets {...props} total={total}/> }</div>,document.body)}
   </>;
 }

@@ -523,7 +523,7 @@ export function SimpleNewScreen({
   });
 
   const handleSave = () => {
-    if (create.isPending || create.isSuccess) return;
+    if (cap.recording || cap.busy || create.isPending || create.isSuccess) return;
     if (!customer) {
       setError("お客様を選んでください。");
       return;
@@ -853,6 +853,7 @@ export function SimpleNewScreen({
           </section>
           <section id="exam-counts" aria-label="本数" className="order-5 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">3. 本数を数える</h2>
+            <p className="text-base">折り返しの先端を数えると、輪郭がはっきりした部分は幅や間隔も表示できます。</p>
             <DensityFieldsPanel
               images={images.map((img, i) => ({
                 key: img.previewUrl,
@@ -865,6 +866,9 @@ export function SimpleNewScreen({
               onChange={setFieldCounts}
               onRead={(key, result) => setTipReadings(old => ({ ...old, [key]: result }))}
             />
+            <p className="text-base">{video
+              ? "録画済みです。保存後に「血流速度を測る」で血管に沿って2点を選びます。"
+              : "写真の次は動画です。指を固定し、1倍で10秒間録画してください。"}</p>
           </section>
           <section aria-label="レポートの文章" data-testid="report-text" className="order-5 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">4. レポートの文章（任意）</h2>
@@ -919,18 +923,20 @@ export function SimpleNewScreen({
             </p>
           )}
           <div className="sticky bottom-0 z-20 order-7 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
+          {images.length>0 && !video && !cap.guide.running && !cap.recording && !cap.busy &&
+            <p role="status" className="mb-1 text-base font-bold">次は1倍で10秒間、指を固定して録画してください。</p>}
           {images.length>0 && (missingCount || !selectedPatterns.length) && <div className="mb-2 flex flex-wrap items-baseline gap-x-3 text-base">
-            <strong>未記録</strong>
+            <strong>写真の確認</strong>
             {!selectedPatterns.length && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-shapes")?.scrollIntoView({block:"start"})}>形を確認する</button>}
             {missingCount && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-counts")?.scrollIntoView({block:"start"})}>本数を数える</button>}
           </div>}
             <button
               type="button"
-              disabled={cap.guide.running || cap.busy || create.isPending || create.isSuccess || aiPhase === "working" || writing}
+              disabled={cap.guide.running || cap.recording || cap.busy || create.isPending || create.isSuccess || aiPhase === "working" || writing}
               onClick={handleSave}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
-              {create.isPending ? "下書きを保存しています…" : "下書き保存して確認する"}
+              {cap.recording ? "録画中です…" : create.isPending ? "下書きを保存しています…" : "下書き保存して確認する"}
             </button>
           </div>
         </div>

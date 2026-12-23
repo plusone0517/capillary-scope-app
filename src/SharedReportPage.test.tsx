@@ -18,7 +18,15 @@ describe("QRで開くレポートの画面", () => {
     render(<SharedReportPage pathname="/r/rep-4" hash={`#t=${TOKEN}`} />);
     expect(await screen.findByText(/まで開けます/, undefined, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getAllByTestId("measurement-row")).toHaveLength(4);
+    const results=screen.getByTestId("six-results");
+    expect(results.querySelectorAll("[data-item]").length).toBeGreaterThan(0);
+    expect(results.querySelectorAll("[data-item]").length).toBeLessThanOrEqual(6);
+    for(const row of results.querySelectorAll("[data-item]")){
+      expect(row.querySelector(".six-note")?.textContent?.trim()).toBeTruthy();
+    }
+    expect(screen.queryByText("6項目の見方を確認する")).toBeNull();
+    expect(results.textContent).not.toMatch(/未測定|測定不能|評価でき|レベル|画素/);
+    expect(screen.queryByTestId("staff-report-check")).toBeNull();
     expect(screen.queryByText("ROOTS MILE に記録を残す")).toBeNull();
   });
 

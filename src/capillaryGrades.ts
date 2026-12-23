@@ -83,12 +83,19 @@ export const DENSITY_BANDS: { min: number; score: number; text: string }[] = [
   { min: -Infinity, score: 1, text: "3本以下" },
 ];
 
+/** 判定と説明は、小数第1位にそろえた同じ値と同じ表を使う。 */
+export function densityBand(density: number | null | undefined) {
+  if (density == null || !Number.isFinite(density) || density<0) return null;
+  const value = Math.round(density * 10) / 10;
+  const band = DENSITY_BANDS.find(b=>value>=b.min)!;
+  return {value, band, letter:scoreLetter(band.score)};
+}
+
 /** 本数（1mmあたり）。記録が無いときは null。 */
 export function densityGrade(density: number | null | undefined): CapillaryGrade {
-  if (density == null || !Number.isFinite(density)) return { score: null, detail: "記録なし" };
-  const d = Math.round(density * 10) / 10;
-  const band = DENSITY_BANDS.find((b) => d >= b.min)!;
-  return { score: band.score, detail: `1mmあたり${d}本` };
+  const reading=densityBand(density);
+  if (!reading) return { score: null, detail: "記録なし" };
+  return { score: reading.band.score, detail: `1mmあたり${reading.value}本` };
 }
 
 /**

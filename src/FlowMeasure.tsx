@@ -36,6 +36,7 @@ type Props = {
     mmPerSec: number | null;
     method: string;
   } | null;
+  draft?:boolean;
   onClose: () => void;
 };
 
@@ -51,6 +52,7 @@ export function FlowMeasure({
   initialCalibrationUmPerPx,
   savedCheck,
   savedResult,
+  draft=false,
   onClose,
 }: Props) {
   const queryClient = useQueryClient();
@@ -415,7 +417,7 @@ export function FlowMeasure({
     },
     onSuccess: async () => {
       await refresh();
-      setSavedNote(speedPxPerSec==null ? "確認できた範囲と次の撮影のポイントを保存しました。" : "計測結果を保存しました。レポートに参考値として載ります。");
+      setSavedNote(speedPxPerSec==null ? "確認できた範囲と次の撮影のポイントを保存しました。" : calibNum ? "計測結果を保存しました。レポートに速さを載せます。" : "計測結果を保存しました。レポートに速さを載せるには動画の目盛りを確認します。");
     },
     onError: (e) =>
       setError(e instanceof Error ? `保存できませんでした：${e.message}` : "保存できませんでした"),
@@ -442,7 +444,7 @@ export function FlowMeasure({
           onClick={onClose}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          レポートに戻る
+          {draft?"作成前の確認に戻る":"レポートに戻る"}
         </button>
       </div>
 
@@ -585,6 +587,21 @@ export function FlowMeasure({
         <section className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
             <h2 className="text-xl font-bold text-[var(--heading)]">手順2　{manualMode?"手動の計測値":"自動解析の結果"}を確認する</h2>
             <FlowPreview check={check} px={speedPxPerSec} scale={calibNum} manual={manualMode}/>
+            {check.issue!=="ok" && !manualMode && <>
+              <p className="mt-3 text-base">
+                {autoPx!=null ? "速さは2区間で確認できました。安定性には3区間の記録が必要です。" : ""}
+                {check.issue==="motion" || check.issue==="time" ?
+                  "動画全体が揺れていたり、短い場合は指とカメラを固定して10秒間撮り直します。" :
+                  "同じ動画で、反射を避けて血管のまっすぐな部分に線を引き直します。"}
+              </p>
+              <button type="button" disabled={save.isPending || clearSaved.isPending || !frameReady}
+                className="mt-2 min-h-14 rounded-[var(--radius)] border border-[var(--accent)] px-4 text-lg font-bold text-[var(--accent)]"
+                onClick={()=>{
+                  setLinePoints([]); setPhase("frame"); setKymo(null); setCheck(undefined);
+                  setManualPoints([]); setManualSpeed(null); setManualMode(false); setSavedNote(null); setError(null);
+                  frameCanvasRef.current?.scrollIntoView({block:"center"});
+                }}>同じ動画で測る位置を選び直す</button>
+            </>}
             {autoPx!=null && <>
             <label className="mt-3 flex flex-col gap-1 text-base font-medium text-[var(--text)]">
               校正値：1ピクセルあたりの長さ（μm/px）
@@ -611,9 +628,9 @@ export function FlowMeasure({
               onClick={() => save.mutate()}
               className="mt-3 min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
             >
-              {save.isPending ? "保存しています…" : autoPx==null ? "測定レベルだけを保存する" : "この結果を所見に保存する"}
+              {save.isPending ? "保存しています…" : autoPx==null ? "スタッフ用に撮影の確認事項を保存する" : "この結果を所見に保存する"}
             </button>}
-            {savedNote && <button type="button" onClick={onClose} className="ml-3 min-h-14 rounded border px-4">レポートで確認する</button>}
+            {savedNote && <button type="button" onClick={onClose} className="ml-3 min-h-14 rounded border px-4">{draft?"6項目を再確認する":"レポートで確認する"}</button>}
         </section>
       )}
     </div>

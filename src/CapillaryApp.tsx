@@ -3,6 +3,9 @@ import { MeasurementGuide } from "./MeasurementGuide";
 // 主な入口は「検査履歴」「顧客カルテ」「検査をはじめる」。
 // 対応環境は Windows PC（Chrome/Edge）と iPad（Safari）。
 
+import { ReportReview, reviewKey, type ReviewTarget } from "./ReportReview";
+import { usePhotoRetry } from "./usePhotoRetry";
+import { sixItems, staffSteps } from "./observationSix";
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { useEffect, useRef, useState } from "react";
 import { zoomLabel } from "./zoomLabel";
@@ -77,7 +80,7 @@ type View =
   | { kind: "customer"; id: string }
   | { kind: "new"; customerId?: string }
   | { kind: "report"; id: string }
-  | { kind: "edit"; id: string }
+  | { kind: "edit"; id: string; recheck?: ReviewTarget }
   | { kind: "measure"; id: string }
   | { kind: "trialData" }
   | { kind: "compare"; beforeId: string; afterId: string };
@@ -1113,14 +1116,22 @@ export function ReportScreen({
     onError: (e) => setActionError(describeFirebaseError(e)),
   });
   const check=useReportSaveCheck();
-  const missing=obs ? missingItems(obs) : [];
+  const [accepted,setAccepted]=useState<string|null>(null);
+  const results=obs ? sixItems(obs) : [];
+  const incomplete=results.filter(row=>!row.result);
+  const pending=obs?.status==="draft" && incomplete.length ? reviewKey(obs,results) : null;
+  const reviewed=pending!=null && pending===accepted;
+  const missing=obs?.status==="draft" ? incomplete.map(row=>row.label) : obs ? missingItems(obs) : [];
+  const hints=obs ? staffSteps(obs,results) : [];
+  const recorded=results.filter(item=>item.result).map(item=>item.label);
+  const needsFlow=!!obs?.video && results.some(row=>(row.id==="speed" || row.id==="stability") && !row.result);
   const requestIssue=(channel:"qr"|"email"="qr")=>{
     if(!obs || finalize.isPending)return;
     const draft=obs.status!=="finalized";
     const sendMail=channel==="email";
     const target=sendMail?"閲覧リンク":"QR";
     const videoPath=sendMail?undefined:includeVideoPath;
-    check.run({missing,
+    check.run({missing, reviewed,
       label:draft ? "この内容で確定して"+target+"を発行する" : "この内容で"+target+"を発行する",
       note:(draft ? "今の内容で確定して"+target+"を発行します。" :
         "発行すると以前の未使用のQRとメールのリンクは無効になります。")+
@@ -1181,6 +1192,14 @@ export function ReportScreen({
       </div>
     );
 
+  // Do not mount printing, sharing or the report until the draft has been reviewed.
+  if(obs.status==="draft" && detail.isFetching && !detail.isFetchedAfterMount)return <LoadingState/>;
+  if(pending && !reviewed)return <ReportReview key={pending} obs={obs} rows={results}
+    onRetry={target=>target==="video" && obs.video
+      ? go({kind:"measure",id}) : go({kind:"edit",id,recheck:target})}
+    onSkip={()=>{setAccepted(pending);window.scrollTo({top:0});}}
+    onExit={()=>go({kind:"list"})}/>;
+
   return (
     <div className="flex flex-col gap-3">
       <div className="no-print flex flex-wrap items-center gap-2">
@@ -1212,7 +1231,9 @@ export function ReportScreen({
           <button
             type="button"
             onClick={() => go({ kind: "measure", id })}
-            className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
+            className={"min-h-12 rounded-[var(--radius)] border px-4 text-base "+(needsFlow ?
+              "border-[var(--accent)] bg-[var(--accent)] font-bold text-white" :
+              "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]")}
           >
             血流速度を測る
           </button>
@@ -1229,12 +1250,17 @@ export function ReportScreen({
 
       {!obs.patientId && qr.videoControl}
       {check.dialog}
-      {(obs.status!=="finalized" || missing.length>0) && <div className="no-print patient-next" role="status">
-        <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し前に確認してください"}</strong>
+      {(obs.status!=="finalized" || hints.length>0) && <div className="no-print patient-next" data-testid="staff-report-check">
+        <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し内容の確認"}</strong>
         {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お渡しの方法は下の「レポートのお渡し」から選べます。</p>}
-        {missing.length>0 && <p>{missing.join("・")} の記録がありません。
-          {(!obs.patterns.length || obs.densityPerMm==null) && "「編集する」で写真を見直し、確認できた内容を記録してください。"}
-          {missing.includes("血流の速さ") && "「血流速度を測る」で保存した動画を確認できます。"}</p>}
+        <p>{recorded.length ? "今回の掲載項目　"+recorded.join("・") : "今回は撮影記録を保存しています。下の手順で観察結果を追加できます。"}</p>
+        {reviewed && <div className="rv-actions">
+          <button type="button" onClick={()=>{setAccepted(null);window.scrollTo({top:0});}}>未確認の項目を見直す</button>
+        </div>}
+        {!reviewed && hints.length>0 && <details open={missing.length>0 || needsFlow || undefined} className="mt-2">
+          <summary className="cursor-pointer font-bold">結果を追加するには（スタッフ用）</summary>
+          <ul className="list-disc pl-5">{hints.map(step=><li key={step}>{step}</li>)}</ul>
+        </details>}
       </div>}
         {obs.patientId ? (
           <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} setPrintHost={setPrintHost} />
@@ -1243,8 +1269,10 @@ export function ReportScreen({
       <div className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] shadow-sm">
         <ReportBody
           printHost={printHost}
+          reviewed={reviewed}
           obs={obs}
           prev={prevObs}
+          historyPending={history.isFetching || (prevId!=null && prevDetail.isFetching)}
           history={(history.data?.observations ?? [])
             .filter(o => o.observedAt < obs.observedAt || (o.observedAt === obs.observedAt && o.id <= obs.id))
             .map((o) => ({ id: o.id, observedAt: o.observedAt, value: o.densityPerMm }))}
@@ -1298,8 +1326,10 @@ function EditScreen({
   id,
   go,
   mode,
+  recheck,
 }: {
   id: string;
+  recheck?:ReviewTarget;
   go: (v: View) => void;
   mode: AppMode;
 }) {
@@ -1314,6 +1344,7 @@ function EditScreen({
   const aiExam = useAiExam("capillary");
   const [error, setError] = useState<string | null>(null);
   const editCheck=useReportSaveCheck();
+  const reload=usePhotoRetry(obs,recheck==="photos");
   const initializedFor = useRef<string | null>(null);
   const addFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -1472,8 +1503,8 @@ function EditScreen({
     onError: (e) => setError(describeFirebaseError(e)),
   });
 
-  if (detail.isPending || !form) return <LoadingState />;
-  if (detail.error || !obs)
+  if (detail.isPending || (!form && !detail.error && obs)) return <LoadingState />;
+  if (detail.error || !obs || !form)
     return (
       <p role="alert" className="text-lg text-[var(--alert)]">
         レポートを読み込めませんでした。
@@ -1481,6 +1512,10 @@ function EditScreen({
     );
 
   const photoMeasures = measurements(obs);
+  const retrying=obs.status==="draft" && !!recheck;
+  const selectedPhoto=obs.images.find(img=>img.isPrimary) ?? obs.images[0];
+  const localPhoto=(img:typeof obs.images[number])=>reload.values.get(img.id)?.url ?? img.url;
+  const jump=(target:string)=>document.querySelector<HTMLElement>(target)?.scrollIntoView({block:"center"});
   const handleSave = () => {
     if (!form.customer) {
       setError("お客様を選んでください。");
@@ -1491,7 +1526,7 @@ function EditScreen({
       return;
     }
     setError(null);
-    if(update.isPending)return;
+    if(update.isPending || analyzing || reload.busy || addImage.isPending || replaceVideo.isPending || removeVideo.isPending || extractStill.isPending || removeImage.isPending || setPrimary.isPending)return;
     const value=form.densityPerMm.trim();
     const missing=obs.status==="finalized" ? missingItems({...obs,patterns:form.patterns,densityPerMm:value ? Number(value) : null}) : [];
     editCheck.run({missing,label:"変更を保存する",note:"保存すると、発行済みの有効なQRで開くレポートにも変更が反映されます。",proceed:()=>update.mutate(form)});
@@ -1501,14 +1536,14 @@ function EditScreen({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {editCheck.dialog}
-        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">レポートを編集</h1>
+        <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">{retrying ? "未確認の項目を再評価" : "レポートを編集"}</h1>
         <MeasurementGuide/>
         <button
           type="button"
           onClick={() => go({ kind: "report", id })}
           className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 text-lg text-[var(--text)]"
         >
-          レポートに戻る
+          {retrying ? "作成前の確認に戻る" : "レポートに戻る"}
         </button>
       </div>
 
@@ -1518,6 +1553,28 @@ function EditScreen({
           lg未満：ラッパーを display:contents にして従来どおりの縦積みに戻す。 */}
       <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-13rem)] lg:min-h-[400px] lg:grid-cols-[minmax(380px,440px)_minmax(0,1fr)] lg:gap-4">
         <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-8 lg:overflow-y-auto lg:pr-1">
+          {retrying && <section className="rv-reload order-first" data-testid="staff-retry">
+            {recheck==="photos" ? <>
+              <h2>保存した写真を再確認</h2>
+              <p role="status">{!obs.images.length ? "写真を追加するか、動画から静止画を選んでください。" :
+                reload.busy ? "写真を再読み込み中…　"+reload.values.size+" / "+obs.images.length+"枚" :
+                "再読み込み完了　"+(reload.values.size-reload.failed.length)+" / "+obs.images.length+"枚"}</p>
+              {!!reload.failed.length && <p role="alert">画像{reload.failed.join("・")}を読み込めませんでした。通信を確認してもう一度お試しください。</p>}
+              {!!obs.images.length && <>
+                <p>本数は写真に印を付けて確認します。幅や間隔も同じ画面で測ります。</p>
+                <p>形は図から選べます。AIを使うときだけ「AIに判定させる」を押してください。</p>
+                <div className="rv-actions">
+                  <button type="button" disabled={reload.busy} onClick={()=>jump('[data-testid="field-row"]')}>本数・幅・間隔を確認</button>
+                  <button type="button" onClick={()=>jump('section[aria-label="形のパターン"] h2')}>形を確認</button>
+                  <button type="button" disabled={reload.busy} onClick={reload.again}>もう一度読み込む</button>
+                </div>
+              </>}
+            </> : <>
+              <h2>{obs.video ? "動画を確認" : "動画を追加して再確認"}</h2>
+              <p>{obs.video ? "撮り直した場合は、下のボタンで動画を差し替えてください。" : "下のボタンで今回の動画を追加してください。保存後に測る位置を選びます。"}</p>
+            </>}
+            <p>写真・動画の変更はその場で保存されます。所見を保存すると、6項目を再確認します。</p>
+          </section>}
           {obs.images.length < 5 && (
             <div className="order-2 flex flex-col gap-3">
               <button
@@ -1543,11 +1600,11 @@ function EditScreen({
             </div>
           )}
 
-          <div className="order-4 flex flex-col gap-3">
+          <div className={(retrying && recheck==="video" ? "order-1" : "order-4")+" flex flex-col gap-3"}>
             {obs.video ? (
               <>
                 <p className="text-base text-[var(--dim)]">
-                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。計測はレポート画面の「血流速度を測る」から行います。
+                  動画を差し替えると、保存済みの血流速度の計測結果は消えます。新しい動画で測り直してください。{retrying ? "保存後に「動画を再読み込みして評価する」を選んでください。" : "計測はレポート画面の「血流速度を測る」から行います。"}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -1597,23 +1654,17 @@ function EditScreen({
               value={form}
               onChange={setForm}
               trialMode={mode === "research"}
-              measureImageUrl={
-                (obs.images.find((img) => img.isPrimary) ?? obs.images[0])
-                  ?.url ?? null
-              }
+              measureImageUrl={selectedPhoto ? localPhoto(selectedPhoto) : null}
               measureImages={obs.images.map((img) => ({
-                tipReading: img.tipReading,
+                tipReading: recheck==="photos" ? reload.values.get(img.id)?.reading : img.tipReading,
                 frame: img.frame ?? photoMeasures.get(img.id)?.frame,
                 key: img.id,
-                url: img.url,
+                url: localPhoto(img),
                 isPrimary: img.isPrimary,
               }))}
               calibrationUmPerPx={obs.calibrationUmPerPx}
               aiImageAvailable={obs.images.length > 0}
-              aiImageUrl={
-                (obs.images.find((img) => img.isPrimary) ?? obs.images[0])
-                  ?.url ?? null
-              }
+              aiImageUrl={selectedPhoto ? localPhoto(selectedPhoto) : null}
               aiTierSlot={<AiTierSelector exam={aiExam} />}
               aiLabel={(base, step) => aiButtonLabel(aiExam, base, step)}
               onAnalyzing={setAnalyzing}
@@ -1642,11 +1693,11 @@ function EditScreen({
           <div className="sticky bottom-0 z-20 order-7 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
             <button
               type="button"
-              disabled={update.isPending || analyzing}
+              disabled={update.isPending || analyzing || reload.busy || addImage.isPending || replaceVideo.isPending || removeVideo.isPending || extractStill.isPending || removeImage.isPending || setPrimary.isPending}
               onClick={handleSave}
               className="min-h-16 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
-              {update.isPending ? "保存しています…" : "変更を保存する"}
+              {update.isPending ? "保存しています…" : retrying ? "保存して6項目を再確認" : "変更を保存する"}
             </button>
           </div>
         </div>
@@ -1666,7 +1717,7 @@ function EditScreen({
                     className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-2"
                   >
                     <div className="relative">
-                      <img src={img.url} alt={`観察画像 ${i + 1}`} className="aspect-[4/3] w-full rounded object-contain bg-[var(--video-bg)]" />
+                      <img src={localPhoto(img)} alt={`観察画像 ${i + 1}`} className="aspect-[4/3] w-full rounded object-contain bg-[var(--video-bg)]" />
                       <span className="photo-zoom" data-testid="registered-zoom">
                         {zoomLabel(photoMeasures.get(img.id), img.frame) || "倍率不明"}
                       </span>
@@ -1766,9 +1817,13 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
     );
 
   return (
-    <><MeasurementGuide/>
+    <><div className="rv-actions">
+      <MeasurementGuide/>
+      {obs.status==="draft" && <button type="button" onClick={()=>go({kind:"edit",id,recheck:"video"})}>撮り直した動画を選ぶ画面へ</button>}
+    </div>
     <FlowMeasure
       key={obs.video.storagePath}
+      draft={obs.status==="draft"}
       savedCheck={obs.flowCheck}
       observationId={id}
       videoUrl={obs.video.url}
@@ -1879,7 +1934,7 @@ export function CapillaryApp() {
           <ReportScreen key={view.id} id={view.id} go={go} mode={mode} />
         )}
         {view.kind === "edit" && (
-          <EditScreen id={view.id} go={go} mode={mode} />
+          <EditScreen key={view.id} id={view.id} go={go} mode={mode} recheck={view.recheck} />
         )}
         {view.kind === "measure" && <MeasureScreen id={view.id} go={go} />}
         {view.kind === "trialData" && (
