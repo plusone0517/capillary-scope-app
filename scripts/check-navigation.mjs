@@ -284,6 +284,11 @@ try {
   await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
   await begin.waitFor();
   await begin.click();
+  await button("測り方ガイド").click();
+  await countdown.waitFor({state:"detached"});
+  await page.getByRole("dialog",{name:"測り方ガイド"}).getByRole("button",{name:"閉じる"}).click();
+  assert.equal(await pic(2).count(),0);
+  await begin.click();
   await checkPhoto(2,640,480);
   await checkPhoto(3,320,240);
   await checkPhoto(4,213,160);

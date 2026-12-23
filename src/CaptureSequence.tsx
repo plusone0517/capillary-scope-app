@@ -4,7 +4,7 @@ import type { CapturedImage } from "./camera";
 // 倍率はアプリの切り出し倍率。カメラ固有のズーム設定値とは別に扱う。
 export const shots = [
   { zoom: 1, instruction: "爪の根元で血管の列にピントを合わせます" },
-  { zoom: 1, instruction: "隣に移し、前の範囲と重ならないようにします" },
+  { zoom: 1, instruction: "隣の血管の列へ移し、重なりを避けます" },
   { zoom: 2, instruction: "血管の折り返しを中央に合わせます" },
   { zoom: 3, instruction: "形を詳しく見たい血管を中央に合わせます" },
   { zoom: 3, instruction: "別の血管に移し、ピントを合わせます" },
@@ -67,6 +67,11 @@ export function useCaptureSequence(enabled: boolean, images: CapturedImage[], ca
     let timer: number;
     function tick(left: number) {
       if (!valid()) return;
+      // 本数確認や同意の画面が映像を覆っている間は、撮影を続けない。
+      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) {
+        stop();
+        return;
+      }
       setSeconds(left);
       if (left > 0) {
         timer = window.setTimeout(() => tick(left - 1), 1000);

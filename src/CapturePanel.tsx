@@ -665,12 +665,12 @@ export function useCapturePanel({
       }
       setCameraOn(true);
       const track = stream.getVideoTracks()[0];
-      track?.addEventListener("ended", () => {
+      track?.addEventListener?.("ended", () => {
         if (streamRef.current !== stream) return;
         stopStream();
         setCameraError("カメラの接続が切れました。接続を確認して、もう一度開始してください。");
       }, { once: true });
-      track?.addEventListener("mute", () => {
+      track?.addEventListener?.("mute", () => {
         if (streamRef.current === stream) stopSequence();
       });
       const activeId = track?.getSettings().deviceId;
@@ -823,7 +823,10 @@ export function useCapturePanel({
   const handleCapture = async () => {
     if (guide.mode !== "auto") await takePhoto(() => true);
     else if (guide.running) guide.stop();
-    else guide.start();
+    else {
+      setCameraError(null);
+      guide.start();
+    }
   };
 
   const handleFiles = async (files: FileList | null) => {
