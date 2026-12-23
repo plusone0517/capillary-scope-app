@@ -55,8 +55,8 @@ export type CustomerConsent = {
 /** お渡しの方法（記録に残すID → 画面の言葉）。IDは記録に残る値なので変えない。 */
 export const DELIVERY_METHODS = {
   paper: "紙で手渡し",
-  email: "PDFをメールで送った",
-  line: "LINEで送った",
+  email: "メールで送付",
+  line: "LINEで送った", // 旧履歴の表示専用。新規の選択肢には含めない。
   qr: "QRコードで受け取り",
   screen: "画面で一緒に見た",
   other: "その他",

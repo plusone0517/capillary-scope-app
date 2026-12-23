@@ -1093,7 +1093,7 @@ export function ReportScreen({
   const clip = obs?.video?.storagePath;
   const includeVideoPath = clip && selectedVideo === clip ? clip : undefined;
   const finalize = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (includeVideoPath:string|undefined) => {
       if (obs?.status === "finalized" && obs.reportId) {
         const { token,includesVideo } = await api.issueReportQr({ reportId: obs.reportId, ...(includeVideoPath ? {includeVideoPath} : {}) });
         return { reportId: obs.reportId, receiveToken: token, includesVideo, claimError: null };
@@ -1101,9 +1101,9 @@ export function ReportScreen({
       return api.finalizeObservation(includeVideoPath ? {id,includeVideoPath} : {id});
     },
     onMutate: () => setActionError(null),
-    onSuccess: (res) => {
+    onSuccess: (res,videoPath) => {
       setSelectedVideo("");
-      if (includeVideoPath && !res.includesVideo && res.receiveToken) setActionError("動画を追加できなかったため、写真のみで発行しました。");
+      if (res.receiveToken && !res.includesVideo && videoPath) setActionError("動画を追加できなかったため、写真のみで発行しました。");
       queryClient.setQueryData<Awaited<ReturnType<typeof api.getObservation>>>(["observation", id], old =>
         old?.observation ? { observation: { ...old.observation, status: "finalized", reportId: res.reportId, receiveToken: res.receiveToken } } : old,
       );
@@ -1114,15 +1114,18 @@ export function ReportScreen({
   });
   const check=useReportSaveCheck();
   const missing=obs ? missingItems(obs) : [];
-  const requestIssue=()=>{
+  const requestIssue=(channel:"qr"|"email"="qr")=>{
     if(!obs || finalize.isPending)return;
     const draft=obs.status!=="finalized";
-    const message=includeVideoPath ? "今回の動画もQRで再生できます。" : "";
+    const sendMail=channel==="email";
+    const target=sendMail?"閲覧リンク":"QR";
+    const videoPath=sendMail?undefined:includeVideoPath;
     check.run({missing,
-      label:draft ? "この内容で確定してQRを発行する" : "この内容でQRを発行する",
-      note:(draft ? "今の内容で確定すると、記録した範囲でお客様用のレポートを作成し、QRを発行します。" :
-        "今の内容で発行すると、以前の未使用のQRは無効になります。")+message,
-      proceed:()=>finalize.mutate()});
+      label:draft ? "この内容で確定して"+target+"を発行する" : "この内容で"+target+"を発行する",
+      note:(draft ? "今の内容で確定して"+target+"を発行します。" :
+        "発行すると以前の未使用のQRとメールのリンクは無効になります。")+
+        (videoPath?"今回の動画もQRで再生できます。":sendMail?"動画は含みません。メールはまだ送信されません。":""),
+      proceed:()=>finalize.mutate(videoPath)});
   };
   const reportId = obs?.status === "finalized" ? obs.reportId ?? "" : "";
   const token = reportId && finalize.data?.reportId === reportId ? finalize.data.receiveToken : obs?.receiveToken;
@@ -1133,7 +1136,23 @@ export function ReportScreen({
     draft: obs?.status !== "finalized",
     busy: finalize.isPending,
     issue: requestIssue,
-    error: finalize.data?.claimError ? "確定済みです。QRを発行できませんでした。" + finalize.data.claimError : null,
+    includesVideo: issuedWithVideo,
+    resetVideo: ()=>setSelectedVideo(""),
+    videoControl: clip && <div className="no-print grid gap-2 border-l-4 border-[var(--accent)] bg-white px-4 py-3">
+        {token && <strong>発行済みのQR　{issuedWithVideo ? "今回の動画あり" : "動画なし"}</strong>}
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
+          <input type="checkbox" checked={!!includeVideoPath} disabled={finalize.isPending}
+            onChange={e=>setSelectedVideo(e.target.checked ? clip : "")}/>
+          {token ? "再発行するQR" : "発行するQR"}に今回の動画を含める
+        </label>
+        {includeVideoPath && <p>有効期間中、QRを持つ人はログインせずに今回の動画を再生できます。音声や映り込みもご確認ください。</p>}
+        {token && <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="min-h-12 rounded border border-[var(--accent)] px-4 font-bold text-[var(--accent)]"
+            disabled={finalize.isPending} onClick={()=>requestIssue("qr")}>動画{includeVideoPath?"あり":"なし"}でQRを再発行</button>
+          <span>再発行すると以前の未使用のQRとメールのリンクは無効になります。</span>
+        </div>}
+      </div>,
+    error: finalize.data?.claimError ? "確定済みです。閲覧リンクを発行できませんでした。" + finalize.data.claimError : null,
   };
 
   const remove = useMutation({
@@ -1198,26 +1217,8 @@ export function ReportScreen({
             血流速度を測る
           </button>
         )}
-        {obs.status !== "finalized" && <span ref={setPrintHost} />}
-        {/* 主要アクションは1つだけを右端に大きく置く。
-            未確定なら「確定」、確定済みなら「印刷」が主要になる。 */}
-        {obs.status !== "finalized" ? (
-          <button
-            type="button"
-            disabled={finalize.isPending}
-            onClick={requestIssue}
-            className="ml-auto min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white disabled:opacity-40"
-          >
-            {finalize.isPending ? "確定しています…" : "レポートを確定してQRを発行"}
-          </button>
-        ) : (
-          <span className="ml-auto flex flex-wrap items-center gap-3">
-            <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-sm font-bold text-white">
-              確定済み
-            </span>
-            <span ref={setPrintHost} />
-          </span>
-        )}
+        {obs.status==="finalized" && <span className="ml-auto font-bold text-[var(--accent)]">確定済み</span>}
+        {!obs.patientId && <span ref={setPrintHost}/>}
       </div>
 
       {actionError && (
@@ -1226,31 +1227,18 @@ export function ReportScreen({
         </p>
       )}
 
-      {clip && <div className="no-print grid gap-2 border-l-4 border-[var(--accent)] bg-white px-4 py-3">
-        {token && <strong>発行済みのQR　{issuedWithVideo ? "今回の動画あり" : "動画なし"}</strong>}
-        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg">
-          <input type="checkbox" checked={!!includeVideoPath} disabled={finalize.isPending}
-            onChange={e=>setSelectedVideo(e.target.checked ? clip : "")}/>
-          {token ? "再発行するQR" : "発行するQR"}に今回の動画を含める
-        </label>
-        {includeVideoPath && <p>有効期間中、QRを持つ人はログインせずに今回の動画を再生できます。音声や映り込みもご確認ください。</p>}
-        {token && <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="min-h-12 rounded border border-[var(--accent)] px-4 font-bold text-[var(--accent)]"
-            disabled={finalize.isPending} onClick={requestIssue}>動画{includeVideoPath?"あり":"なし"}でQRを再発行</button>
-          <span>再発行すると以前の未使用のQRは無効になります。</span>
-        </div>}
-      </div>}
+      {!obs.patientId && qr.videoControl}
       {check.dialog}
       {(obs.status!=="finalized" || missing.length>0) && <div className="no-print patient-next" role="status">
         <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し前に確認してください"}</strong>
-        {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お客様用のQRはまだ発行されていません。</p>}
+        {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お渡しの方法は下の「レポートのお渡し」から選べます。</p>}
         {missing.length>0 && <p>{missing.join("・")} の記録がありません。
           {(!obs.patterns.length || obs.densityPerMm==null) && "「編集する」で写真を見直し、確認できた内容を記録してください。"}
           {missing.includes("血流の速さ") && "「血流速度を測る」で保存した動画を確認できます。"}</p>}
       </div>}
         {obs.patientId ? (
-          <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} />
-      ) : !qr.draft && <DeliveryQrPanel qr={qr} />}
+          <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} setPrintHost={setPrintHost} />
+      ) : <DeliveryQrPanel qr={qr} />}
 
       <div className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] shadow-sm">
         <ReportBody

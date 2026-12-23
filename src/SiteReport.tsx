@@ -42,7 +42,9 @@ export function ReportStep({
   comment,
   compares,
   qrDataUrl,
+  printInDelivery,
 }: {
+  printInDelivery?: boolean;
   /** レポートを開けるQRコード（あれば、印刷の最後に載せる）。 */
   issuer?: import("./api").Issuer|null;
   qrDataUrl?: string | null;
@@ -80,7 +82,7 @@ export function ReportStep({
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
-      <div className="no-print flex flex-wrap gap-2">
+      {!printInDelivery && <div className="no-print flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => printReport("large")}
@@ -89,7 +91,7 @@ export function ReportStep({
           印刷する
         </button>
         {actions}
-      </div>
+      </div>}
       {note && <div className="no-print text-base leading-relaxed text-[var(--dim)]">{note}</div>}
 
       <div

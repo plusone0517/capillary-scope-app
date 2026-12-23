@@ -417,9 +417,23 @@ try {
     await page.getByText("下書き保存済み",{exact:true}).waitFor();
     if(mode==="一般"){
       const review=page.getByRole("dialog",{name:"未記録の項目を確認"});
-      await button("レポートを確定してQRを発行").click();
+      const delivery=page.getByTestId("delivery-box");
+      await button("レポートのお渡し").click();
+      assert.equal(await delivery.getByText(/LINE/).count(),0);
+      assert.equal(await delivery.getByTestId("report-qr").count(),0);
+      await button("メールで送る").click();
+      const address=delivery.getByLabel("送信先メールアドレス");
+      await address.fill("preview@example.org,other@example.org");
+      assert.equal(await button("確定して閲覧リンクを発行").isDisabled(),true);
+      await address.fill("preview@example.org");
+      await button("確定して閲覧リンクを発行").click();
       await review.getByText("本数",{exact:true}).waitFor();
       await review.getByRole("button",{name:"戻って確認する"}).click();
+      await button("QRコードで渡す").click();
+      await button("レポートを確定してQRを表示").click();
+      await review.getByText("本数",{exact:true}).waitFor();
+      await review.getByRole("button",{name:"戻って確認する"}).click();
+      await button("印刷して渡す").click();
       await button("印刷・PDF保存").click();
       await review.getByRole("button",{name:"この内容で印刷・PDF保存に進む"}).click();
       await page.getByRole("dialog",{name:"印刷するレポートを選択"}).getByRole("button",{name:"閉じる"}).click();
@@ -518,6 +532,8 @@ try {
         assert.ok(Math.abs((marker.y+marker.height/2-photo.y)/photo.height-.45)<.015);
       }
       await page.evaluate(()=>{window.print=()=>{window.printed=true}});
+      await button("レポートのお渡し").click();
+      await button("印刷して渡す").click();
       const choosePrint=async()=>{
         await page.evaluate(()=>{window.printed=false});
         await button("印刷・PDF保存").click();
@@ -694,6 +710,32 @@ try {
       assert.match(await levels.nth(3).innerText(),/ばらつき/);
       console.log("flow check passed from video upload to level-only and calibrated results");
 
+    }
+    if(mode==="一般"){
+      const box=page.getByTestId("delivery-box");
+      await box.getByRole("button",{name:"メールで送る"}).click();
+      await box.getByLabel("送信先メールアドレス").fill("clinic+demo@example.org");
+      await button("確定して閲覧リンクを発行").click();
+      await button("この内容で確定して閲覧リンクを発行する").click();
+      const mail=box.getByRole("link",{name:"メールアプリを開く"});
+      const href=new URL(await mail.getAttribute("href"));
+      assert.equal(href.protocol,"mailto:");
+      assert.equal(decodeURIComponent(href.pathname),"clinic+demo@example.org");
+      assert.match(href.searchParams.get("body"),/\/r\/rep-.*#t=preview-token-for-ui-check/);
+      assert.doesNotMatch(href.searchParams.get("body"),/鈴木|美咲/);
+      assert.equal(await box.getByTestId("delivery-row").count(),0);
+      await page.setViewportSize({width:360,height:800});
+      assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"delivery overflows on mobile");
+      await page.setViewportSize({width:1366,height:900});
+      // 架空のリンクを検査するだけ。端末のメールアプリも実際の送信も使わない。
+      await mail.evaluate(el=>el.addEventListener("click",event=>event.preventDefault(),{once:true}));
+      await mail.click();
+      await button("送信済みとして記録する").waitFor();
+      assert.equal(await box.getByTestId("delivery-row").count(),0);
+      await button("送信済みとして記録する").click();
+      await box.getByText("1回お渡し済み").waitFor();
+      assert.doesNotMatch(await box.innerText(),/clinic\+demo/);
+      console.log("email handoff passed: draft, recipient, report URL, no auto send or record, explicit history, mobile");
     }
     await open("検査履歴");
     console.log("pattern flow passed", mode);

@@ -142,6 +142,7 @@ export function useReportQr(id: string, token: string | null) {
   // 別のレポートへ移った直後にも、古いQRは一瞬も出さない。
   const current = result?.payload === payload ? result : null;
   return {
+    shareUrl: payload,
     dataUrl: current?.url ?? null,
     failed: current?.url === null,
     rendering: !!payload && !current,
