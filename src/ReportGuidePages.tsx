@@ -84,7 +84,7 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
   vessel_hardening: [
     ["medical","曲がりで線が重なります。",2],
     ["general","強い渇きや頻尿は内科へ。",19],
-    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より太い傾向でした。",3],
+    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より太めでした。",3],
   ],
   microcirculation_onset: [
     ["medical","血管の傾きで細く見えます。寒さや緊張で血管が縮むこともあります。",18],
@@ -149,9 +149,9 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
     ["general","寒さで白くなった指に血流が戻ると、赤くなり痛むことがあります。",18],
   ],
   renal_decline: [
-    ["medical","見える血管が減ると間が開きます。",10],
-    ["general","高血圧は無症状でも起こります。",22],
-    ["research","高血圧の人で、血液が流れている毛細血管が少ない傾向があります。",11],
+    ["medical","血流の見えない所が空きます。",10],
+    ["general","無症状でも家庭血圧を確認。",22],
+    ["research","高血圧の人では、血液が流れる毛細血管が少ない傾向がありました。",11],
   ],
   autoimmune_lupus: [
     ["medical","全身性エリテマトーデスという免疫の病気でも強い曲がりが見られます。",1],
@@ -159,7 +159,7 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
   ],
   inflammation: [
     ["medical","ささくれなどの傷から細菌が入ると、爪の周りに炎症が起きます。",12],
-    ["general","熱を持って腫れる、ズキズキ痛む、膿がたまる場合は早めに受診を。",12],
+    ["general","熱を持って腫れる、ズキズキした痛みがある、膿が出る場合は受診を。",12],
   ],
   anemia: [
     ["medical","赤血球の流れや皮膚との色の差で薄く写ります。写真で貧血は測れません。",10],
@@ -170,8 +170,9 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
     ["general","痛みやしびれのない人にも見られます。交差は血管の詰まりを示しません。"],
   ],
   dilated_loop: [
-    ["medical","輪の両側が広い形です。寒さで指の色が変わる人にも見られます。",1],
-    ["general","冷えや緊張で指が白くなり、しびれや痛みを繰り返す場合は受診を。",18],
+    ["medical","輪の両側が広がっています。",1],
+    ["general","冷えで指が白くなり、しびれや痛みを繰り返すときは受診を。",18],
+    ["research","喫煙者に多いとの報告です。",13],
   ],
   corkscrew: [
     ["medical","血管が何度も曲がり巻いています。",2],
@@ -197,7 +198,7 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
   elongated: [
     ["medical","奥まで透けると長く見えます。",2],
     ["general","強い渇きや尿の増加は内科へ。",19],
-    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より長い傾向でした。",3],
+    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より長めでした。",3],
   ],
 };
 
@@ -214,6 +215,7 @@ const references: Record<number,string> = {
   10:pubmed(11136289),
   11:pubmed(32603698),
   12:"https://www.gloshospitals.nhs.uk/our-services/services-we-offer/trauma-orthopaedics/hand-clinic/infection-in-the-hand-and-wrist/paronychia-infection-of-the-nail-bed/",
+  13:pubmed(30877018),
   14:pubmed(22892767),
   17:"https://pmc.ncbi.nlm.nih.gov/articles/PMC3828842/",
   18:"https://www.nhs.uk/conditions/raynauds/",
@@ -230,7 +232,7 @@ const sources=[
    "5 生活習慣 PMC9200324　7 腹部肥満 34150434　8 糖尿病網膜症 40534817　10 血流 11136289　12 NHS 爪周囲炎",
    "18 NHS レイノー現象　19 糖尿病情報センター　20 NHS 関節リウマチ　21 難病情報センター「皮膚筋炎」　８桁はPMID"],
   ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
-   "10 血流 11136289　11 血圧 32603698　12 NHS 爪周囲炎　14 乾癬 22892767　17 新生血管 PMC3828842　18 NHS レイノー現象",
+   "10 血流 11136289　11 血圧 32603698　12 爪周囲炎　13 喫煙 30877018　14 乾癬 22892767　17 新生血管 PMC3828842　18 NHS レイノー現象",
    "19 糖尿病情報センター　22 NHS 高血圧　23 NHS 貧血　24 NHS 乾癬　25 日本皮膚科学会「爪の病気」　８桁はPMID"],
 ] as const;
 

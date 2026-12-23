@@ -148,6 +148,6 @@ it("retains zoom per photo even without a count, and distinguishes device settin
   expect(photoFrame({...base,fraction:1/3,digitalZoom:1})).toBeUndefined();
   expect(photoFrame({...base,fraction:0.5,digitalZoom:NaN})).toBeUndefined();
   const measured={frame:{...base,fraction:0.5},imageWidthPx:320,imageHeightPx:240} as DensityMeasurement;
-  expect(zoomLabel(measured)).toBe("ズーム 約2倍");
+  expect(zoomLabel(measured)).toBe("撮影時のズーム 約2.0倍");
   expect(zoomLabel(measured,{...base,fraction:1,digitalZoom:1})).toBe("ズーム 1倍");
 });

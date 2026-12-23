@@ -26,6 +26,6 @@ export function zoomLabel(m?: DensityMeasurement | null, saved?: FrameInfo | nul
   }
   const device = frame.cameraZoom != null ? "カメラ設定値 " + frame.cameraZoom : "";
   const zoom = scale != null && (scale > 1 || !device)
-    ? "ズーム " + (frame.digitalZoom == null && scale > 1 ? "約" : "") + scale + "倍" : "";
+    ? (frame.digitalZoom == null && scale > 1 ? "撮影時のズーム 約" + scale.toFixed(1) : "ズーム " + scale) + "倍" : "";
   return [zoom, device].filter(Boolean).join("　");
 }
