@@ -254,8 +254,12 @@ try {
   assert.match(await prompt.innerText(),/写真5枚完了/);
   await button("画像 3 を削除").click();
   assert.equal(await guideZoom(),"2.0倍");
+  // 削除直後は4枚目が仮に3番。JPEGの保存が終わり再び5枚揃ってから順番と倍率を照合。
   await button("撮影する（あと1枚）").click();
+  await checkPhoto(5,213,160);
   await checkPhoto(3,320,240);
+  await checkPhoto(4,213,160);
+  assert.equal(await guideZoom(),"1.0倍");
   for(let i=5;i>=1;i--) await button("画像 "+i+" を削除").click();
   await button("カメラを止める").click();
   console.log("guided capture passed: 1/1/2/3/3, exact field, retake, return to 1");
