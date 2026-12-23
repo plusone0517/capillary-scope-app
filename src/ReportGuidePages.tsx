@@ -231,12 +231,12 @@ const references: Record<number,string> = {
   25:"https://qa.dermatol.or.jp/qa38/q21.html",
 };
 const sources=[
-  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
+  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」　８桁はPMID",
    "5 生活習慣 PMC9200324　7 腹部肥満 34150434　8 糖尿病網膜症 40534817　10 血流 11136289　12 NHS 爪周囲炎",
-   "18 NHS レイノー現象　19 糖尿病情報センター　20 NHS 関節リウマチ　21 難病情報センター「皮膚筋炎」　８桁はPMID"],
-  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
+   "18 NHS レイノー現象　19 糖尿病情報センター　20 NHS 関節リウマチ　21 難病情報センター「皮膚筋炎」"],
+  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」　８桁はPMID",
    "10 血流 11136289　11 血圧 32603698　12 NHS 爪周囲炎　13 喫煙 30877018　14 乾癬 22892767　15 乾癬 Termedia 17969",
-   "17 新生血管 PMC3828842　18 NHS レイノー現象　19 糖尿病情報センター　22〜24 NHS 血圧・貧血・乾癬　25 日本皮膚科学会　８桁はPMID"],
+   "17 PMC3828842　18 NHS レイノー現象　19 糖尿病情報センター　22〜24 NHS 血圧・貧血・乾癬　25 日本皮膚科学会"],
 ] as const;
 
 export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
@@ -245,7 +245,7 @@ export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
     aria-label={"毛細血管の28型　"+(offset+1)+"〜"+(offset+14)} data-testid="pattern-sheet">
     <div className="digest-head"><b>参考資料　毛細血管の28型　形の理由と気になる症状</b><strong>No.{offset+1}〜{offset+14}</strong>
       <span>{digest ? (digest-1+side)+" / "+digest : (side+1)+" / 2"}</span></div>
-    <div className="rp-preamble">{marked.size>0 ? "「今回」は記録した形です。" : ""}28型は独自の分類です。症状は体調を振り返る目安で、形だけで病気は決まりません。</div>
+    <div className="rp-preamble">{marked.size>0 ? "「今回」は記録した形です。" : ""}28型は独自の分類です。形だけで病気は決まりません。</div>
     <div className="rp-legend" aria-label="説明の根拠">
       {categoryOrder.map(kind=><ReferenceKey key={kind} kind={kind} legend/>)}
     </div>

@@ -270,7 +270,7 @@
   .rp-sheet .rp-preamble {font-size:10.2pt;line-height:1.3;margin:1.45mm 0}
   .rp-legend {padding:1.55mm 0 1.8mm;column-gap:4mm;font-size:11.2pt}
   .rp-legend small {font-size:9.4pt}
-  .rp-atlas {grid-template-rows:repeat(7,31.5mm);column-gap:6mm}
+  .rp-atlas {grid-template-rows:repeat(7,30.7mm);column-gap:6mm}
   .rp-entry {padding:1mm 0 .6mm;line-height:1.28;font-size:9.9pt;line-break:strict}
   .rp-entry .rp-drawing {width:16mm;height:6.75mm}
   .rp-shape {margin-bottom:.65mm;gap:1.25mm;min-height:6.75mm}
