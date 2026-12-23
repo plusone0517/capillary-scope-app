@@ -603,6 +603,14 @@ describe("お渡し用の評価と28型の付録",()=>{
     expect(screen.getByRole("alert").textContent).toContain("医療機関");
     expect(document.querySelectorAll(".rp-entry em").length).toBe(5);
   });
+  it("照合枚数がないときは番号順で、研究対象外の指には平均差を出さない",()=>{
+    render(<ReportBody obs={obs({finger:"left_index",patterns:["hemorrhage","normal","elongated","vessel_hardening"],patternMatches:[]})}/>);
+    const list=screen.getByTestId("shape-focus");
+    expect(list.textContent).toContain("頻度の順位は分かりません");
+    expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.1","No.2","No.13"]);
+    expect(screen.getByTestId("study-mean").textContent).toContain("薬指・小指と条件が異なる");
+    expect(screen.getByTestId("study-mean").textContent).not.toContain("本/mm少ない");
+  });
   it("目盛りと本数がそろわないときは平均差を表示しない",()=>{
     render(<ReportBody obs={obs({patterns:[],densityFields:[]})}/>);
     expect(screen.getByTestId("study-mean").textContent).toContain("目盛り");

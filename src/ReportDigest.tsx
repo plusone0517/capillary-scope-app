@@ -6,7 +6,7 @@ import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
 import { MeasurementLevels } from "./MeasurementLevels";
 import { PatternAppendix, ReadingKey, ResearchMean } from "./ReportGuidePages";
-import { followLabel, recordedShapes, shapeNotes } from "./shapeReading";
+import { focusExplanation, followLabel, recordedShapes, shapeNotes } from "./shapeReading";
 import { patternNumberByCode } from "./patterns";
 import { evidencePhoto, photosFor } from "./ScopeViewer";
 import { PatternDiagram } from "./PatternDiagram";
@@ -117,7 +117,7 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
     </section>
     <section className={"digest-page rp-three"+(qr||obs.summaryNote?.trim() ? " rp-dense":"")}>
       {mast(3,"今回の主な形とその理由")}
-      <p>記録のある形を最大3種類、画像で確認できた割合の高い順に掲載します。枚数には動画の場面を含む場合があります。形の番号は巻末の図と対応しています。</p>
+      <p>{focusExplanation(selected)}</p>
       {[0,1,2].map(i=>{
         const row=selected[i];
         if(!row) return <div className="rp-blank" key={i}>第{i+1}欄　{!i?"今回は形の記録がありません。":"追加の形は記録されていません。"}</div>;

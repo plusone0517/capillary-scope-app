@@ -1,7 +1,7 @@
 import type { ObservationRecord as Visit } from "./api";
 import { capillaryPatterns, patternNumberByCode } from "./patterns";
 import { PatternDiagram } from "./PatternDiagram";
-import { followLabel, gradeReading, recordedShapes, referenceText, shapeNotes, studyMean } from "./shapeReading";
+import { focusExplanation, followLabel, gradeReading, recordedShapes, referenceText, shapeNotes, studyMean } from "./shapeReading";
 import { LogoMark } from "./Logo";
 
 export function ReadingKey({obs}:{obs:Visit}) {
@@ -10,7 +10,7 @@ export function ReadingKey({obs}:{obs:Visit}) {
     <div className="rp-letters">
       {gradeReading(obs).map(row=><div key={row.label}><b>{row.label}　{row.grade}</b>{row.why}</div>)}
     </div>
-    <div>A〜Fは、このアプリが写真の形と本数を分けた区分です。健康状態を点数化したものではありません。</div>
+    <div>形は次回も確認したい特徴、本数は1mmあたりの数でA〜Fに分けます。健康状態を示す点数ではありません。</div>
   </div>;
 }
 
@@ -19,7 +19,7 @@ export function ResearchMean({obs}:{obs:Visit}) {
     <strong>健康な成人の研究との比較</strong>
     <div><b>研究の平均　約{studyMean.toFixed(1)}本/mm</b>　{referenceText(obs)}</div>
     <div>研究では両手の薬指と小指の計4本を測定しました。今回は指1本の記録です。機器や撮影位置でも本数は変わるため、同じ場所での前回との差を重視します。</div>
-    <small>インドの健康な成人150人、20〜60歳。Gorasiya ほか（2022）PMCID PMC9595142</small>
+    <small>本数と蛇行の参考資料　インドの健康な成人150人（20〜60歳）Gorasiya ほか（2022）PMC9595142</small>
   </div>;
 }
 
@@ -27,8 +27,7 @@ export function FocusList({obs}:{obs:Visit}) {
   const shapes=recordedShapes(obs).slice(0,3);
   return <div className="rp-focus r-keep" data-testid="shape-focus">
     <strong>今回の主な形　最大3種類</strong>
-    <div>{shapes.some(s=>s.match) ? "同じ形が写った画像の割合が高い順に紹介します。枚数には動画から切り出した画像を含む場合があります。" :
-      "画像ごとの照合記録がない形は、記録された番号順に紹介します。"}</div>
+    <div>{focusExplanation(shapes)}</div>
     <ol>{[0,1,2].map(i=>{
       const item=shapes[i];
       if(!item)return <li key={i} className="rp-empty">{i+1}　追加の記録なし</li>;

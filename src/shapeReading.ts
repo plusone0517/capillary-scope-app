@@ -23,7 +23,7 @@ export const shapeNotes: Record<string, [string,string,string]> = {
   giant: ["特に太い折り返し","行きと戻りの両側が大きく広がると、周りより折り返し全体が太く見えます。","幅を測り、画像を持って医療機関に相談しましょう。"],
   hemorrhage: ["微小出血のような点","血管の外に少量の血液が出ると点状に見えます。爪の周りの小さな傷でも起こります。","指をぶつけた時期も伝えて、医療機関に相談しましょう。"],
   capillary_loss: ["列の途中の空白","血管が少ない場合や、撮影時に指を押しすぎた場合に、列の一部が空いて見えます。","押さずに撮り直した画像も持って医療機関に相談しましょう。"],
-  tortuous: ["ゆるやかな曲がり","血管が左右に曲がりながら伸びると、波のように見えます。健康な人にも見られる個人差の一つです。","曲がる場所や数が前回と同じかを比べます。"],
+  tortuous: ["ゆるやかな曲がり","血管の通り道には個人差があります。健康な成人の研究でも150人中68人に蛇行が見られました。","曲がる場所や数が前回と同じかを比べます。"],
   congestion: ["太く濃く見える列","太い線が狭い間隔で並ぶと、赤い色が密に見えます。照明でも色は変わります。","流れが遅いかどうかは、動画で動きを追って確認します。"],
   renal_decline: ["細く間隔の広い列","細い血管の一部が周りの色に紛れると、見える線の間が広くなることがあります。","隣の場所も撮影し、同じ幅で先端を数えます。"],
   autoimmune_lupus: ["長く大きなうねり","長い血管が途中で何度も向きを変えると、大きく波打って見えます。","大きな曲がりが複数の指にもあるか確認します。"],
@@ -36,7 +36,7 @@ export const shapeNotes: Record<string, [string,string,string]> = {
   comma: ["短く曲がる形","血管の一部だけが短く写り、片側に曲がると、読点のような形に見えます。","根元まで見えるように撮り直し、長さを比べます。"],
   branching_neo: ["途中から分かれる形","血管が新しく伸びる過程などで、途中から細い枝が伸びることがあります。","隣の血管との重なりも含め、医療機関で確認しましょう。"],
   disarray: ["向きや間隔のばらつき","高さや傾きがそろわないと、先端を結ぶ列が不ぞろいに見えます。","爪の縁に沿って撮り、隣の場所でも並び方を比べます。"],
-  elongated: ["長く伸びた形","根元から折り返しまで皮膚と平行に伸びる部分が長いと、写真でも長く見えます。","同じ倍率で隣の血管や前回の長さと比べます。"],
+  elongated: ["長く伸びた形","爪の根元では血管が皮膚に沿って走るため、奥まで写ると長く見えることがあります。","同じ倍率で隣の血管や前回の長さと比べます。"],
 };
 
 export function followLabel(code:string) {
@@ -46,6 +46,12 @@ export function followLabel(code:string) {
   return "次回も確認";
 }
 
+export function focusExplanation(records:ReturnType<typeof recordedShapes>) {
+  if (!records.length) return "形の記録があるときは、ここに最大3種類を表示します。";
+  if (!records[0].match) return "画像ごとの確認枚数がないため、記録した形を巻末の番号順に示します。頻度の順位は分かりません。";
+  return "画像で確認できた割合が高い順です。枚数には動画の場面を含む場合があります。"+
+    (records.slice(0,3).some(r=>!r.match) ? "確認枚数のない形は、その後に番号順で示します。" : "形の番号は巻末の図と対応しています。");
+}
 export function recordedShapes(obs:Visit) {
   const keys=new Set([...obs.images,...(obs.patternFrames??[])].map(img=>img.id));
   const confidence={high:3,medium:2,low:1};
@@ -56,7 +62,7 @@ export function recordedShapes(obs:Visit) {
     return {code,match,rate:match ? match.hitFrames/match.totalFrames : 0,
       quality:match ? confidence[match.confidence] : 0, consult:shapeGuideByCode[code]?.level==="consult"};
   }).sort((a,b)=>b.rate-a.rate || (b.match?.hitFrames??0)-(a.match?.hitFrames??0) ||
-    Number(b.consult)-Number(a.consult) || b.quality-a.quality ||
+    (a.match && b.match ? Number(b.consult)-Number(a.consult) : 0) || b.quality-a.quality ||
     patternNumberByCode[a.code]-patternNumberByCode[b.code]);
 }
 
@@ -78,7 +84,8 @@ export function gradeReading(obs:Visit) {
   const shape=shapeGrade([...new Set(obs.patterns)],flagged);
   const count=densityGrade(obs.densityPerMm);
   const band=DENSITY_BANDS.find(b=>b.score===count.score);
-  const follow=recordedShapes(obs).filter(({code})=>followLabel(code)==="次回も確認");
+  const follow=recordedShapes(obs).filter(({code})=>shapeGuideByCode[code]?.level==="watch" &&
+    !(COMMON_HEALTHY_SHAPES as readonly string[]).includes(code));
   const names=follow.slice(0,2).map(({code})=>"No."+patternNumberByCode[code]+" "+shapeNotes[code][0]);
   const reason=shape.score && shape.score>=2 && shape.score<=4 ?
     "次回も確認する形が"+follow.length+"種類（"+names.join("、")+(follow.length>2?" ほか":"")+"）" : shape.detail;
