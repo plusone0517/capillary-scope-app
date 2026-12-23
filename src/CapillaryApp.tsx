@@ -864,6 +864,7 @@ function NewScreen({
   const [error, setError] = useState<string | null>(null);
 
   const cap = useCapturePanel({
+    capillaryGuide: true,
     images,
     primaryIndex,
     onChange: (next, nextPrimary) => {
@@ -984,7 +985,7 @@ function NewScreen({
                 frame: img.frame ?? null,
                 isPrimary: i === (images[primaryIndex] ? primaryIndex : 0),
               }))}
-              aiImageAvailable={images.length > 0}
+              aiImageAvailable={!cap.guide.running && images.length > 0}
               aiImageUrl={
                 (images[primaryIndex] ?? images[0])?.previewUrl ?? null
               }
@@ -1015,7 +1016,7 @@ function NewScreen({
           <div className="sticky bottom-0 z-20 order-6 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
             <button
               type="button"
-              disabled={create.isPending || create.isSuccess || analyzing}
+              disabled={cap.guide.running || cap.busy || create.isPending || create.isSuccess || analyzing}
               onClick={handleSave}
               className="min-h-16 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
@@ -1028,7 +1029,7 @@ function NewScreen({
             alignment={alignment.overlay}
             cap={cap}
             className="order-2 lg:h-full"
-            afterImages={<VideoStillNote still={still} className="lg:shrink-0" />}
+            afterImages={!cap.guide.running && <VideoStillNote still={still} className="lg:shrink-0" />}
           />
         </div>
       </div>

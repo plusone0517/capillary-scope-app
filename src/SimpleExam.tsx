@@ -122,6 +122,7 @@ export function SimpleNewScreen({
   const [error, setError] = useState<string | null>(null);
 
   const cap = useCapturePanel({
+    capillaryGuide: true,
     images,
     primaryIndex,
     onChange: (next, nextPrimary) => {
@@ -630,7 +631,7 @@ export function SimpleNewScreen({
             <button
               type="button"
               disabled={
-                aiPhase === "working" || writing || create.isPending || (images.length === 0 && !video) || !canUseAi(consent) || !aiExam.available
+                cap.guide.running || cap.busy || aiPhase === "working" || writing || create.isPending || (images.length === 0 && !video) || !canUseAi(consent) || !aiExam.available
               }
               onClick={() => void handleAnalyze()}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white shadow-[var(--shadow-card)] disabled:opacity-40"
@@ -869,7 +870,7 @@ export function SimpleNewScreen({
             <button
               type="button"
               data-testid="draft-run"
-              disabled={!canUseAi(consent) || !aiExam.available || writing || aiPhase === "working" || selectedPatterns.length === 0}
+              disabled={cap.guide.running || !canUseAi(consent) || !aiExam.available || writing || aiPhase === "working" || selectedPatterns.length === 0}
               onClick={() => void writeReport()}
               className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
             >
@@ -924,7 +925,7 @@ export function SimpleNewScreen({
           </div>}
             <button
               type="button"
-              disabled={create.isPending || create.isSuccess || aiPhase === "working" || writing}
+              disabled={cap.guide.running || cap.busy || create.isPending || create.isSuccess || aiPhase === "working" || writing}
               onClick={handleSave}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
@@ -937,7 +938,7 @@ export function SimpleNewScreen({
             alignment={alignment.overlay}
             cap={cap}
             className="order-3 lg:h-full"
-            afterImages={<VideoStillNote still={still} className="lg:shrink-0" />}
+            afterImages={!cap.guide.running && <VideoStillNote still={still} className="lg:shrink-0" />}
             stageNode={
               aiPhase === "done" && !changedSinceAnalysis && representativeUrl && annotationItems.length > 0 ? (
                 <FittedImage>

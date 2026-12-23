@@ -40,9 +40,10 @@ type CapturedImage,
 type CapturedVideo,
 type SharpnessMeter,
 } from "./camera";
+import { PhotoModes, PhotoPrompt, shots, useCaptureSequence } from "./CaptureSequence";
 import { ImageQualityHint } from "./ImageQualityHint";
 
-export const MAX_IMAGES = 5;
+export const MAX_IMAGES = shots.length;
 // 録画の長さ。10秒で自動的に止める（2026-11-28 ユーザー決定。20秒は長かった）。
 const MAX_RECORD_SEC = 10;
 
@@ -204,6 +205,7 @@ function describeCameraError(err: unknown): string {
 }
 
 type Props = {
+  capillaryGuide?: boolean;
   images: CapturedImage[];
   primaryIndex: number;
   onChange: (images: CapturedImage[], primaryIndex: number) => void;
@@ -213,6 +215,7 @@ type Props = {
 
 /** 撮影まわりの状態と操作をまとめたフック。表示部品はこれを受け取って描く。 */
 export function useCapturePanel({
+  capillaryGuide = false,
   images,
   primaryIndex,
   onChange,
@@ -264,9 +267,17 @@ export function useCapturePanel({
   /** ハードウェアズームの現在値（capabilities の単位のまま）。 */
   const [hwZoom, setHwZoom] = useState<number | null>(null);
   /** デジタルズーム倍率（1〜3）。ハードウェアズームが無い場合に使う。 */
-  const [digitalZoom, setDigitalZoom] = useState(1);
+  const [manualZoom, setDigitalZoom] = useState(1);
+  const guide = useCaptureSequence(capillaryGuide, images, cameraOn, recording, busy, takePhoto);
+  const { stop: stopSequence } = guide;
+  // ガイドではカメラの機種ごとに異なる目盛りを使わず、常に元映像から切り出す。
+  const digitalZoom = guide.guided ? (recording ? 1 : guide.shot?.zoom ?? 1) : manualZoom;
   /** デジタルズームの表示位置（-1〜1、中心からのずれ）。 */
   const [digitalPan, setDigitalPan] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    if (guide.guided) setDigitalPan({x: 0, y: 0});
+  }, [guide.guided, guide.index, cameraOn]);
+
   // ===== フォーカス（ハードウェアAF／手動／合い具合の目安）=====
   /** ハードウェア手動フォーカスの現在値（capabilities の単位のまま）。 */
   const [hwFocusDistance, setHwFocusDistance] = useState<number | null>(null);
@@ -291,19 +302,37 @@ export function useCapturePanel({
   // 最小値と最大値が同じカメラでは、アプリ側で調整する。
   const brightnessRange = trackCaps.brightness && trackCaps.brightness.max > trackCaps.brightness.min
     ? trackCaps.brightness : undefined;
-  const zoomRange = trackCaps.zoom && trackCaps.zoom.max > trackCaps.zoom.min
+  const cameraRange = trackCaps.zoom && trackCaps.zoom.max > trackCaps.zoom.min
     ? trackCaps.zoom : undefined;
+  const zoomRange = guide.guided ? undefined : cameraRange;
   // カメラ側のズームを使っているときの値（使っていない・いちばん小さい値のときは null）。
   // 撮影・録画のときに、その画像の長さの計算に使う情報として覚える。
   const cameraZoomRef = useRef<number | null>(null);
   cameraZoomRef.current =
-    zoomRange && hwZoom != null && hwZoom !== zoomRange.min ? hwZoom : null;
+    cameraRange && hwZoom != null && hwZoom !== cameraRange.min ? hwZoom : null;
   const activeCameraZoom = (): number | null => cameraZoomRef.current;
   /** 明るさ：ハードウェア制御が使えるか（使えない場合はソフトウェア補正）。 */
   const brightnessMode: "hw" | "sw" = brightnessRange ? "hw" : "sw";
   /** ズーム：ハードウェア制御が使えるか（使えない場合はデジタルズーム）。 */
   const zoomMode: "hw" | "digital" = zoomRange ? "hw" : "digital";
   const focusDistanceRange = trackCaps.focusDistance;
+  // 手動でカメラ側を拡大した後は、二重に拡大しないよう元の倍率を確認する。
+  const baseZoom = cameraRange?.min;
+  const restoringZoom = guide.guided && baseZoom !== undefined && hwZoom != null && hwZoom !== baseZoom;
+  useEffect(() => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!restoringZoom || !cameraOn || !track || baseZoom == null) return;
+    let disposed = false;
+    void applyAdvanced(track, { zoom: baseZoom }).then(() => {
+      if (disposed || track !== streamRef.current?.getVideoTracks()[0]) return;
+      const actual = readTrackSetting(track, "zoom");
+      if (actual !== baseZoom) {
+        guide.select("manual");
+        setCameraError("カメラ側のズームを戻せませんでした。手動で倍率を確認してください。");
+      } else setHwZoom(actual);
+    });
+    return () => { disposed = true; };
+  }, [restoringZoom, cameraOn, baseZoom, guide.select]);
   const focusModes = trackCaps.focusMode ?? [];
   /** ワンショットAF（ボタンを押して1回合わせる）が使えるか。 */
   const hasSingleShotAf = focusModes.includes("single-shot");
@@ -441,6 +470,7 @@ export function useCapturePanel({
   }, [cameraOn, hasHwFocus]);
 
   const stopStream = useCallback(() => {
+    stopSequence();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       discardRecordingRef.current = true;
       recorderRef.current.stop();
@@ -463,7 +493,7 @@ export function useCapturePanel({
     }
     setSharpness(null);
     sharpnessMaxRef.current = 0;
-  }, []);
+  }, [stopSequence]);
 
   const stopRecording = useCallback(() => {
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
@@ -568,6 +598,7 @@ export function useCapturePanel({
   };
 
   const startStream = useCallback(async (targetDeviceId: string) => {
+    stopSequence();
     setCameraError(null);
     // 解像度は ideal のみで要求する（exact で要求すると、対応外のカメラで
     // OverconstrainedError になり起動できないため）。
@@ -634,6 +665,14 @@ export function useCapturePanel({
       }
       setCameraOn(true);
       const track = stream.getVideoTracks()[0];
+      track?.addEventListener?.("ended", () => {
+        if (streamRef.current !== stream) return;
+        stopStream();
+        setCameraError("カメラの接続が切れました。接続を確認して、もう一度開始してください。");
+      }, { once: true });
+      track?.addEventListener?.("mute", () => {
+        if (streamRef.current === stream) stopSequence();
+      });
       const activeId = track?.getSettings().deviceId;
       if (activeId) setDeviceId(activeId);
       setActiveLabel(track?.label ?? "");
@@ -672,7 +711,7 @@ export function useCapturePanel({
       setCameraError(describeCameraError(err));
       setCameraOn(false);
     }
-  }, []);
+  }, [stopSequence, stopStream]);
 
   /** USBの挿し直しなどに、ページ再読み込みなしで列挙と接続をやり直す。 */
   const redetectCamera = useCallback(async () => {
@@ -721,9 +760,19 @@ export function useCapturePanel({
     };
   }, [support.kind, stopStream]);
 
-  const handleCapture = async () => {
+  const capturing = useRef(false);
+  async function takePhoto(valid: () => boolean): Promise<boolean> {
     const videoEl = videoRef.current;
-    if (!videoEl || images.length >= MAX_IMAGES) return;
+    const stream = streamRef.current;
+    const track = stream?.getVideoTracks()[0];
+    if (!valid() || busy || restoringZoom || recording || capturing.current || images.length >= MAX_IMAGES) return false;
+    if (!videoEl || !cameraOn || !track || track.readyState !== "live" || track.muted ||
+        videoEl.readyState < 2 || videoEl.paused || !videoEl.videoWidth || !videoEl.videoHeight) {
+      setCameraError("映像を確認できません。カメラの映像が動いてから撮影してください。");
+      return false;
+    }
+    capturing.current = true;
+    setCameraError(null);
     setBusy(true);
     try {
       // プレビューの見た目（ソフトウェア明るさ補正・デジタルズームの
@@ -736,8 +785,9 @@ export function useCapturePanel({
         const vw = videoEl.videoWidth;
         const vh = videoEl.videoHeight;
         const box = previewBoxRef.current;
-        const containerW = box?.clientWidth || vw;
-        const containerH = box?.clientHeight || vh;
+        // ガイドではプレビューの縦横比にかかわらず、縦・横とも指定倍率で切り出す。
+        const containerW = guide.guided ? vw : box?.clientWidth || vw;
+        const containerH = guide.guided ? vh : box?.clientHeight || vh;
         const rect = computeZoomRect(
           containerW,
           containerH,
@@ -751,12 +801,31 @@ export function useCapturePanel({
       }
       options.cameraZoom = activeCameraZoom();
       const captured = await captureFromVideo(videoEl, options);
-      const next = [...images, captured];
-      onChange(next, images.length === 0 ? 0 : primaryIndex);
-    } catch (e) {
-      setCameraError(e instanceof Error ? e.message : "撮影に失敗しました");
+      if (!valid() || streamRef.current !== stream || track.readyState !== "live") {
+        URL.revokeObjectURL(captured.previewUrl);
+        return false;
+      }
+      const next = [...images];
+      const before = guide.guided ? guide.assigned.findIndex(n => n > guide.index) : -1;
+      const at = before === -1 ? next.length : before;
+      next.splice(at, 0, captured);
+      onChange(next, !images.length ? 0 : primaryIndex + (at <= primaryIndex ? 1 : 0));
+      return true;
+    } catch {
+      setCameraError("撮影できませんでした。映像を確認して、もう一度撮影してください。");
+      return false;
     } finally {
+      capturing.current = false;
       setBusy(false);
+    }
+  }
+
+  const handleCapture = async () => {
+    if (guide.mode !== "auto") await takePhoto(() => true);
+    else if (guide.running) guide.stop();
+    else {
+      setCameraError(null);
+      guide.start();
     }
   };
 
@@ -793,6 +862,7 @@ export function useCapturePanel({
   };
 
   return {
+    guide,
     // 親から受けた値
     images,
     primaryIndex,
@@ -842,7 +912,7 @@ export function useCapturePanel({
     activeLabel,
     cameraOn,
     cameraError,
-    busy,
+    busy: busy || restoringZoom,
     recording,
     recordElapsed,
     // 操作
@@ -917,10 +987,11 @@ export function CaptureToolbar({ cap }: { cap: CapturePanelApi }) {
     <div className="capture-tools no-print ml-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-2 max-lg:order-last max-lg:basis-full"
       role="group" aria-label="撮影の調整" title={cap.cameraOn ? undefined : "カメラを開始すると調整できます"}>
       <div className="flex items-center gap-2">
-        <CameraStepper name="ズーム" slider={zoomSlider} onChange={cap.setZoomValue} disabled={!cap.cameraOn} />
-        <button type="button" className="zoom-reset" onClick={cap.resetZoomView}
-          disabled={!cap.cameraOn || zoomSlider.value <= zoomSlider.min}>
-          ズームを戻す
+        <CameraStepper name="ズーム" slider={zoomSlider} onChange={cap.setZoomValue} disabled={!cap.cameraOn || cap.guide.guided} />
+        <button type="button" className="zoom-reset"
+          onClick={cap.guide.guided ? () => cap.guide.select("manual") : cap.resetZoomView}
+          disabled={!cap.cameraOn || (cap.guide.guided ? cap.guide.running || cap.recording || cap.busy : zoomSlider.value <= zoomSlider.min)}>
+          {cap.guide.guided ? "手動に切替" : "ズームを戻す"}
         </button>
       </div>
       <CameraStepper name="明るさ" slider={brightnessSlider} onChange={cap.setBrightnessValue} disabled={!cap.cameraOn} />
@@ -1159,11 +1230,16 @@ export function CaptureMediaDisplay({
 
   const digitalActive =
     zoomMode === "digital" && digitalZoom > 1 && cameraOn;
+  // 余白まで拡大写真に入れず、保存される領域だけを表示する。
+  const fit = naturalSize.width && naturalSize.height
+    ? Math.min(boxSize.width / naturalSize.width, boxSize.height / naturalSize.height) : 0;
+  const viewW = cap.guide.guided ? naturalSize.width * fit : boxSize.width;
+  const viewH = cap.guide.guided ? naturalSize.height * fit : boxSize.height;
   const zoomRect =
     digitalActive && boxSize.width > 0 && naturalSize.width > 0
       ? computeZoomRect(
-          boxSize.width,
-          boxSize.height,
+          viewW,
+          viewH,
           naturalSize.width,
           naturalSize.height,
           digitalZoom,
@@ -1186,8 +1262,8 @@ export function CaptureMediaDisplay({
   const handlePanMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || e.pointerId !== drag.pointerId || !zoomRect) return;
-    const maxShiftX = (zoomRect.width - boxSize.width) / 2;
-    const maxShiftY = (zoomRect.height - boxSize.height) / 2;
+    const maxShiftX = (zoomRect.width - viewW) / 2;
+    const maxShiftY = (zoomRect.height - viewH) / 2;
     setDigitalPan({
       x:
         maxShiftX > 0
@@ -1215,8 +1291,12 @@ export function CaptureMediaDisplay({
     videoStyle.filter = `brightness(${brightnessPct / 100})`;
   }
   if (zoomRect) {
-    videoStyle.left = zoomRect.left;
-    videoStyle.top = zoomRect.top;
+    videoStyle.left = zoomRect.left + (boxSize.width - viewW) / 2;
+    videoStyle.top = zoomRect.top + (boxSize.height - viewH) / 2;
+    if (cap.guide.guided) {
+      const { top, left, width, height } = zoomRect;
+      videoStyle.clipPath = `inset(${-top}px ${width+left-viewW}px ${height+top-viewH}px ${-left}px)`;
+    }
     videoStyle.width = zoomRect.width;
     videoStyle.height = zoomRect.height;
     videoStyle.maxWidth = "none";
@@ -1252,11 +1332,12 @@ export function CaptureMediaDisplay({
             style={videoStyle}
             className="absolute inset-0 h-full w-full object-contain"
           />
-          {cameraOn && (digitalActive || (cap.zoomRange && cap.hwZoom!=null && cap.hwZoom!==cap.zoomRange.min)) &&
+          {cameraOn && !recording && <PhotoPrompt guide={cap.guide} hasVideo={!!video} full={fsActive} />}
+          {cameraOn && !cap.guide.guided && (digitalActive || (cap.zoomRange && cap.hwZoom!=null && cap.hwZoom!==cap.zoomRange.min)) &&
             <span data-testid="live-zoom" className="pointer-events-none absolute right-2 top-16 z-10 rounded bg-black/75 px-3 py-1 text-base font-bold text-white">
               {digitalActive ? "デジタル "+digitalZoom.toFixed(1)+"倍" : "カメラ設定値 "+cap.hwZoom}
             </span>}
-          {cameraOn && alignment && <>
+          {cameraOn && alignment && !digitalActive && <>
             <img src={alignment.url} alt="前回の写真を重ねて表示中" data-testid="scope-overlay"
               style={{opacity:alignment.opacity}} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
             <span className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/75 px-3 py-1 text-base text-white">前回の写真を重ねて表示中</span>
@@ -1289,7 +1370,7 @@ export function CaptureMediaDisplay({
               ● 録画中 {recordElapsed.toFixed(0)}秒
             </p>
           )}
-          {cameraOn && !fsActive && (
+          {cameraOn && !fsActive && !cap.guide.running && (
             <button
               type="button"
               onClick={enterFullscreen}
@@ -1302,9 +1383,9 @@ export function CaptureMediaDisplay({
           {fsActive && (
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute inset-x-0 bottom-0 z-20 flex items-center gap-2 bg-gradient-to-t from-black/75 via-black/50 to-transparent px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-10 sm:gap-3 sm:px-5"
+              className="absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/75 via-black/50 to-transparent px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-10 sm:gap-3 sm:px-5"
             >
-              <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className="hidden min-w-0 flex-1 items-center gap-2 sm:flex">
                 <div className="flex items-center gap-1.5">
                   {images.slice(0, 3).map((img, i) => (
                     <img
@@ -1339,12 +1420,12 @@ export function CaptureMediaDisplay({
               <button
                 type="button"
                 disabled={
-                  !cameraOn || busy || recording || captureDisabled || images.length >= MAX_IMAGES
+                  !cap.guide.running && (!cameraOn || busy || recording || captureDisabled || images.length >= MAX_IMAGES)
                 }
                 onClick={() => void handleCapture()}
                 className="min-h-[4.5rem] shrink-0 rounded-full bg-[var(--accent)] px-7 text-xl font-bold text-white shadow-lg disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {images.length >= MAX_IMAGES ? "撮影上限" : "撮影"}
+                {images.length >= MAX_IMAGES ? "撮影上限" : cap.guide.mode === "auto" ? cap.guide.label : "撮影"}
               </button>
               {recording ? (
                 <button
@@ -1354,7 +1435,7 @@ export function CaptureMediaDisplay({
                 >
                   ■ 止める {recordElapsed.toFixed(0)}秒
                 </button>
-              ) : recorderOk && !video && !stillOnly ? (
+              ) : recorderOk && !video && !stillOnly && !cap.guide.running ? (
                 <button
                   type="button"
                   disabled={!cameraOn || busy}
@@ -1380,14 +1461,15 @@ export function CaptureMediaDisplay({
           <p className="mb-1 text-base font-medium text-[var(--text)]">
             画像（{images.length}枚）。押した画像が代表になります
           </p>
-          <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-x-visible">
+          <ul className={`flex gap-2 overflow-x-auto pb-1 ${cap.guide.enabled && cameraOn ? "" : "lg:flex-wrap lg:overflow-x-visible"}`}>
             {images.map((img, i) => (
               <li
                 key={img.previewUrl}
-                className="flex w-24 shrink-0 flex-col gap-1 lg:w-36"
+                className={`flex w-24 shrink-0 flex-col gap-1 ${cap.guide.enabled && cameraOn ? "lg:w-28" : "lg:w-36"}`}
               >
                 <button
                   type="button"
+                  disabled={busy || cap.guide.running}
                   onClick={() => onChange(images, i)}
                   aria-label={`画像 ${i + 1} を代表画像にする`}
                   aria-pressed={i === primaryIndex}
@@ -1406,6 +1488,7 @@ export function CaptureMediaDisplay({
                 </button>
                 <button
                   type="button"
+                  disabled={busy || cap.guide.running}
                   onClick={() => removeImage(i)}
                   aria-label={`画像 ${i + 1} を削除`}
                   className="min-h-11 rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--alert)]"
@@ -1551,11 +1634,13 @@ export function CaptureControls({
     <section aria-label="撮影の操作" className={`flex flex-col gap-4 ${className}`}>
       {support.kind === "ok" && (
         <>
+          {cap.guide.enabled && <PhotoModes guide={cap.guide} disabled={recording || busy} />}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-base font-medium text-[var(--text)]">
               カメラ
               <select
                 aria-label="カメラ（スコープ）を選ぶ"
+                disabled={cap.guide.running || busy || recording}
                 className="min-h-14 w-full min-w-0 truncate rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-lg text-[var(--text)]"
                 value={deviceId}
                 onChange={(e) => {
@@ -1596,6 +1681,7 @@ export function CaptureControls({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
+              disabled={cap.guide.running || busy || recording}
               onClick={() => void redetectCamera()}
               className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base font-medium text-[var(--text)]"
             >
@@ -1619,7 +1705,7 @@ export function CaptureControls({
                 解像度
                 <select
                   aria-label="解像度を選ぶ"
-                  disabled={recording}
+                  disabled={recording || cap.guide.running || busy}
                   className="min-h-14 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-lg text-[var(--text)] disabled:opacity-40"
                   value={resolutionKey}
                   onChange={(e) =>
@@ -1681,6 +1767,7 @@ export function CaptureControls({
                 </label>
                 <input
                   id="cap-zoom"
+                  disabled={cap.guide.guided}
                   type="range"
                   aria-label="ズーム"
                   className="min-h-11 w-full"
@@ -1699,10 +1786,11 @@ export function CaptureControls({
                   )}
                   <button
                     type="button"
-                    onClick={resetZoomView}
+                    disabled={cap.guide.running || recording || busy}
+                    onClick={cap.guide.guided ? () => cap.guide.select("manual") : resetZoomView}
                     className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base font-medium text-[var(--text)]"
                   >
-                    ズームを戻す
+                    {cap.guide.guided ? "手動に切替" : "ズームを戻す"}
                   </button>
                 </div>
               </div>
@@ -1810,22 +1898,23 @@ export function CaptureControls({
           {!hideMainActions && (
           <button
             type="button"
-            disabled={!cameraOn || busy || recording || captureDisabled || images.length >= MAX_IMAGES}
+            disabled={!cap.guide.running && (!cameraOn || busy || recording || captureDisabled || images.length >= MAX_IMAGES)}
             onClick={() => void handleCapture()}
             className="min-h-16 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-xl font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             {images.length >= MAX_IMAGES
               ? `撮影は最大${MAX_IMAGES}枚までです`
+              : cap.guide.mode === "auto" ? cap.guide.label
               : (captureLabel ?? `撮影する（あと${MAX_IMAGES - images.length}枚）`)}
           </button>
           )}
 
-          {cameraOn && !stillOnly && !video && recorderOk && softwareCorrections && (
+          {cameraOn && !cap.guide.running && !stillOnly && !video && recorderOk && softwareCorrections && (
             <p className="text-sm leading-relaxed text-[var(--dim)]">
               {softwareCorrections}は録画に反映されません。
             </p>
           )}
-          {!stillOnly && !video && (
+          {!stillOnly && !video && !cap.guide.running && (
             recording ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-xl font-bold text-[var(--alert)]" aria-live="polite">
@@ -1895,7 +1984,7 @@ export function CaptureControls({
         {!hideMainActions && (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || cap.guide.running}
             onClick={() => fileInputRef.current?.click()}
             className="min-h-14 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg font-medium text-[var(--text)] disabled:opacity-40"
           >
@@ -1905,7 +1994,7 @@ export function CaptureControls({
         {!stillOnly && (
           <button
             type="button"
-            disabled={busy || recording || video != null}
+            disabled={busy || cap.guide.running || recording || video != null}
             onClick={() => videoFileInputRef.current?.click()}
             className="min-h-14 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-lg font-medium text-[var(--text)] disabled:opacity-40"
           >
