@@ -50,7 +50,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const speed=obs.flowSpeedMmPerSec;
   const flow=speed!=null && speed>0 && obs.calibrationUmPerPx!=null && obs.calibrationUmPerPx>0 ?
     "動画で追った部分の血流速度は、推定で毎秒"+speed.toFixed(2)+"mmです。" : "";
-  const numeric=count ? (fields.size>1?fields.size+"か所の平均で、":"")+"幅1mmあたり"+n+"本の毛細血管を確認しました。" : "";
+  const numeric=count ? (fields.size>1?fields.size+"か所の平均で、":"")+"写真で数えた毛細血管は、幅1mmあたり"+n+"本です。" : "";
   const headline=consult ? guide.headline : first ? appearance(first) : numeric || flow ||
     (pending ? "血管の先端が写っています。本数は未確定です。" : "次回の比較に向けた観察記録です。");
   const facts:string[]=[];
@@ -72,7 +72,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
     if(fields.size>1){
       const values=Array.from(fields.values(),m=>m.densityPerMm);
       const min=Math.min(...values),max=Math.max(...values);
-      assessment.push(min===max ? "今回数えた場所では、どこも同じ本数でした。" :
+      assessment.push(min===max ? "今回数えた場所では、幅1mmあたりの本数が同じでした。" :
         "場所によって、幅1mmあたり"+min+"本から"+max+"本まで差がありました。");
     }
     if(previous && previous.densityPerMm!=null)assessment.push("前回と同じ場所・条件で撮影したことを確認できないため、今回は本数の増減を比べていません。");
@@ -82,12 +82,12 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   } else if(!consult)assessment.push(pending ?
     "写真の目盛りと血管の先端を一つずつ確かめると、幅1mmあたりの本数を記録できます。" :
     first ? "今回は血管の形を記録しました。次回は同じ場所で本数も数えると、変化を追いやすくなります。" :
-    "次回は血管の折り返しと目盛りが一緒に見える写真を撮り、形と本数を確かめましょう。");
+    "次回は血管が折り返す部分と目盛りを一緒に写して、形と本数を確かめましょう。");
   const check=readCheck(obs.flowCheck);
   const cv=obs.flowSpeedMethod==="auto" && check?.issue==="ok" && (obs.flowSpeedPxPerSec??0)>0 ? variation(check.parts) : null;
   if(cv!=null)assessment.push("動画を前・中・後に分けると、3区間の速度のばらつきは"+cv+"％でした。");
   if(!consult && focus.length && focus.every(c=>c==="tortuous"||c==="crossing"))
-    assessment.unshift("こうした形は健康な方にも見られます。形だけで血流の速さは分かりません。");
+    assessment.unshift("この形は健康な方にも見られます。血流の速さは血管の形からは分からないので、動画で確認します。");
   if(!assessment.length)assessment.push("写真の中で気になる部分を、受診時に医師と一緒にご確認ください。");
   return {consult,headline,facts,assessment,hints:everyday(codes,consult,!!obs.adviceMemo?.trim())};
 }

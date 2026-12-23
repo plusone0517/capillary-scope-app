@@ -159,9 +159,9 @@
 .patient-reading .patient-lead[role=alert] {border-left:4px solid var(--alert);padding-left:1rem;}
 .patient-reading .patient-lead[role=alert] .r-guide {color:var(--alert);}
 .patient-reading .r-guide {font-weight:bold;line-height:1.48;margin:0 0 .3em;}
-.patient-note {margin-top:.8em;}
+.patient-note {overflow-wrap:anywhere;}
 .patient-hints {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.8rem 1.8rem;margin-top:.55rem;}
-.patient-hints strong,.patient-note strong {display:block;color:var(--heading);margin-bottom:.2em;}
+.patient-hints strong {display:block;color:var(--heading);margin-bottom:.2em;}
 .patient-end {border-top:1px solid var(--border-strong);margin:1.6em 0 1em;}
 @media screen {
   #report-print .patient-reading .r-guide {font-size:clamp(1.24rem,2.2vw,1.65rem);}
@@ -173,5 +173,5 @@
 @media print {
   .patient-hints {display:block;}
   .patient-hints>div {margin-bottom:2mm;}
-  .patient-hints strong,.patient-note strong {break-after:avoid;}
+  .patient-hints strong {break-after:avoid;}
 }

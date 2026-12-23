@@ -120,6 +120,7 @@ describe("レポートの標準の並び", () => {
       "今回の観察画像",
       "見られた形",
       "今回の評価",
+      "所見のまとめ",
       "4項目の測定レベル",
       "計測値と所見",
       "本数の推移",
@@ -389,6 +390,7 @@ describe("レポートの書き方（結論から読める）", () => {
     render(<ReportBody obs={obs({ summaryNote: "スタッフが書いたまとめです。" })} />);
     expect(screen.getByText("所見のまとめ")).toBeTruthy();
     expect(screen.getByText("スタッフが書いたまとめです。")).toBeTruthy();
+    expect(screen.getByTestId("report-guide").textContent).not.toContain("スタッフが書いたまとめです。");
   });
 
   it("形の記録が無い回は、そのとおりに書く", () => {

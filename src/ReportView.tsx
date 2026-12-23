@@ -479,6 +479,10 @@ export function ReportBody({
           </>
         )}
 
+        {obs.summaryNote?.trim() && <div className="patient-note">
+          <h2 className="r-sec">所見のまとめ</h2>
+          <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>
+        </div>}
         <MeasurementLevels obs={obs} prev={prev} />
         <h2 className="r-sec">計測値と所見</h2>
         <div className={`r-keep grid gap-3 ${obs.flowSpeedPxPerSec != null ? "sm:grid-cols-2" : ""}`}>

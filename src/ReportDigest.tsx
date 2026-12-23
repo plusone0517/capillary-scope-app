@@ -38,11 +38,7 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
         {result.facts.map(line=><p className="r-body" key={line}>{line}</p>)}
       </div>
       <h2 className="r-sec">結果の見方</h2>
-      <p className="r-body">{result.assessment.join("")}</p>
-      {obs.summaryNote?.trim() && <div className="patient-note">
-        <strong>所見のまとめ</strong>
-        <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>
-      </div>}
+      {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
       <h2 className="r-sec">{result.consult ? "受診に向けて" : "生活のヒント"}</h2>
       {obs.adviceMemo?.trim() && <p data-testid="staff-advice" className="r-body whitespace-pre-wrap">{obs.adviceMemo}</p>}
       <div className="patient-hints">
