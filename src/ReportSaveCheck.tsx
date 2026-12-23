@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { ObservationRecord } from "./api";
-
+import { patternNumberByCode } from "./patterns";
 import { hasMeasuredSpeed } from "./observationSix";
 
 type RecordParts=Pick<ObservationRecord,"patterns"|"densityPerMm"|"video"|"flowSpeedMmPerSec"|"calibrationUmPerPx"> &
@@ -9,7 +9,7 @@ type RecordParts=Pick<ObservationRecord,"patterns"|"densityPerMm"|"video"|"flowS
 // 撮影と数値の確認は別の操作。お渡し前に録画も確認する。過去の記録と下書きはそのまま残す。
 export function missingItems(record:RecordParts):string[] {
   const result:string[]=[];
-  if(!record.patterns.length)result.push("血管の形");
+  if(!record.patterns.some(p=>Object.hasOwn(patternNumberByCode,p)))result.push("血管の形");
   if(record.densityPerMm==null || !Number.isFinite(record.densityPerMm) || record.densityPerMm<0)result.push("本数");
   const speed=hasMeasuredSpeed({...record,flowSpeedMethod:record.flowSpeedMethod??null});
   if(record.video && !speed)result.push("血流の速さ");

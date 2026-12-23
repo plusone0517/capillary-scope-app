@@ -13,6 +13,7 @@ import { readTips } from "./tipReading";
 import { zoomLabel } from "./zoomLabel";
 import { adviceOptions, resultAdvice } from "./MatchedAdvice";
 import { ReportBody } from "./ReportView";
+import { missingItems } from "./ReportSaveCheck";
 import { ObservationResults } from "./ObservationResults";
 import { summarizeLoopWidths } from "./loopWidth";
 import { sixItems, scoreSix, staffSteps, type ScoringRule } from "./observationSix";
@@ -689,6 +690,17 @@ it("速さだけで受診を勧めず、相談の必要がある所見は消さ�
   expect(screen.getByTestId("report-guide").textContent).toContain("0.12");
   rerender(<ReportBody obs={{...speedOnly,flagGiant:true}}/>);
   expect(screen.getByRole("alert").textContent).toContain("医療機関");
+});
+
+it("新規のお渡しは録画も確認する。確定済みの過去の記録に動画を要求しない",()=>{
+  const video={url:"blob:movie"} as NonNullable<ObservationRecord["video"]>;
+  expect(missingItems(obs({status:"draft"}))).toContain("動画の計測結果");
+  expect(missingItems(obs({status:"finalized"}))).toEqual([]);
+  expect(missingItems(obs({video}))).toContain("血流の速さ");
+  expect(missingItems(obs({video,flowSpeedMethod:"auto",flowSpeedMmPerSec:0.12,
+    calibrationUmPerPx:2,flowCheck:{version:1,parts:[60,null,60],issue:"contrast"}}))).toEqual([]);
+  expect(missingItems(obs({video,flowSpeedMethod:"auto",flowSpeedMmPerSec:0.12,
+    calibrationUmPerPx:2,flowCheck:{version:1,parts:[60,null,null],issue:"contrast"}}))).toContain("血流の速さ");
 });
 
 it("動画の有無、目盛り、揺れでスタッフの案内を切り替える",()=>{
