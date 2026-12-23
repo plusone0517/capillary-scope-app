@@ -577,3 +577,44 @@ it("速度の単位と安定性の測定レベルを独立して表示する",()
   rerender(<ReportBody obs={{...visit,flowCheck:undefined}}/>);
   expect(level(3)).toContain("レベル2");
 });
+
+describe("お渡し用の評価と28型の付録",()=>{
+  it("巻末に14種類ずつ並べ、記録済みの型だけに印を付ける",()=>{
+    render(<ReportBody obs={obs({patterns:["normal","tortuous"]})}/>);
+    const sheets=screen.getAllByTestId("pattern-sheet");
+    expect(sheets.map(s=>s.querySelectorAll(".rp-entry svg").length)).toEqual([14,14]);
+    const cells=sheets.flatMap(s=>Array.from(s.querySelectorAll(".rp-entry")));
+    expect(new Set(cells.map(c=>c.getAttribute("data-code"))).size).toBe(28);
+    expect(cells.filter(c=>c.querySelector("em")).map(c=>c.getAttribute("data-code"))).toEqual(["normal","tortuous"]);
+    expect(screen.getByTestId("shape-focus").querySelectorAll(".rp-empty").length).toBe(1);
+    expect(screen.getByTestId("reading-key").textContent).toContain("3本以下");
+    expect(screen.getByTestId("study-mean").textContent).toContain("約3.7本/mm少ない");
+    expect(screen.getByTestId("study-mean").textContent).toContain("4本");
+  });
+  it("画像の確認割合を優先し、上位にない所見も受診案内と巻末に残す",()=>{
+    const patterns=["hemorrhage","normal","crossing","tortuous","elongated"];
+    render(<ReportBody obs={obs({patterns,patternMatches:patterns.map((code,i)=>({
+      code,reason:"照合記録",confidence:"high" as const,imageKey:i===4?"missing":"img-1",
+      partial:false,totalFrames:5,hitFrames:i+1
+    }))})}/>);
+    const list=screen.getByTestId("shape-focus");
+    expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.15","No.21","No.1"]);
+    expect(list.textContent).not.toContain("5枚中5枚");
+    expect(screen.getByRole("alert").textContent).toContain("医療機関");
+    expect(document.querySelectorAll(".rp-entry em").length).toBe(5);
+  });
+  it("照合枚数がないときは番号順で、研究対象外の指には平均差を出さない",()=>{
+    render(<ReportBody obs={obs({finger:"left_index",patterns:["hemorrhage","normal","elongated","vessel_hardening"],patternMatches:[]})}/>);
+    const list=screen.getByTestId("shape-focus");
+    expect(list.textContent).toContain("頻度の順位は分かりません");
+    expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.1","No.2","No.13"]);
+    expect(screen.getByTestId("study-mean").textContent).toContain("薬指・小指と条件が異なる");
+    expect(screen.getByTestId("study-mean").textContent).not.toContain("本/mm少ない");
+  });
+  it("目盛りと本数がそろわないときは平均差を表示しない",()=>{
+    render(<ReportBody obs={obs({patterns:[],densityFields:[]})}/>);
+    expect(screen.getByTestId("study-mean").textContent).toContain("目盛り");
+    expect(screen.getByTestId("shape-focus").querySelectorAll(".rp-empty").length).toBe(3);
+    expect(document.querySelectorAll(".rp-entry em").length).toBe(0);
+  });
+});

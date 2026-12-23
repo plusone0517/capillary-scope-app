@@ -175,3 +175,93 @@
   .patient-hints>div {margin-bottom:2mm;}
   .patient-hints strong {break-after:avoid;}
 }
+
+/* 本人のデータ、他集団の参考値、型の資料は見出しと罫線で分ける。 */
+.rp-key,.rp-mean,.rp-focus {margin:1em 0;padding:.7em 0;border-block:1px solid #a7bbcd;line-height:1.6;overflow-wrap:anywhere}
+.rp-key strong,.rp-mean strong,.rp-focus strong {display:block;color:var(--heading);font-size:1.13em}
+.rp-letters,.rp-focus ol {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.45em 1em;margin:.3em 0}
+.rp-letters b,.rp-focus b,.rp-mean b {color:#104f83;margin-right:.75em}
+.rp-focus li span{display:block}
+.rp-mean small,.rp-source,.rp-empty,.rp-blank {color:#465e74}
+.rp-mean small {display:block;font-size:.88em}
+.rp-sheet {background:#fff;color:#18334d;line-height:1.5;overflow-wrap:anywhere}
+.rp-sheet .digest-head,.rp-title,.rp-entry>div:first-child{display:flex;align-items:center;gap:8px}
+.rp-sheet .digest-head {border-bottom:2px solid #185486;padding-bottom:.5em}
+.rp-sheet .digest-head b {font-size:1.38em}
+.rp-title {margin:.6em 0 .3em}
+.rp-title b {font-size:1.2em}
+.rp-sheet .digest-head span,.rp-title span {margin-left:auto}
+.rp-atlas {display:grid;grid-template-columns:1fr 1fr;gap:0 1.35em;margin-top:.6em}
+.rp-entry {border-top:1px solid #a9bfd1;padding:.45em 0;break-inside:avoid}
+.rp-entry b span {color:#186098}
+.rp-entry em {margin-left:auto;color:#14538a;border:1px solid currentColor;padding:0 .3em;flex-shrink:0;font-size:.88em;font-weight:700;font-style:normal}
+.rp-entry svg {width:24%;height:2.7em;flex-shrink:0}
+.rp-entry>div:first-child {margin-bottom:.25em;line-height:1.3}
+.rp-check {color:#145488}
+.rp-source {font-size:.82em;padding-top:.5em;border-top:1px solid #abc2d5}
+@media screen{
+  .rp-sheet {padding:1.25rem;margin-top:1em;border-top:2px solid var(--accent)}
+  @media (max-width:840px){
+    .rp-sheet {padding:1rem .8rem}
+    .rp-atlas {grid-template-columns:1fr}
+    .rp-sheet .digest-head,.rp-title{flex-wrap:wrap}
+    .rp-title span,.rp-sheet .digest-head span{margin-left:0;font-size:.9em}
+    .rp-entry {padding:.7em 0}
+  }
+}
+@media print {
+  .rp-key,.rp-mean,.rp-focus {font-size:11pt;line-height:1.48;break-inside:avoid;margin:2.5mm 0;padding:2mm 0}
+  .rp-letters,.rp-focus ol{grid-template-columns:1fr 1fr;margin:1mm 0}
+  .rp-focus ol{grid-template-columns:repeat(3,1fr)}
+  .rp-letters>div:first-child{grid-column:1 / -1}
+  .rp-letters>div:last-child{grid-column:1 / -1}
+  .rp-sheet {width:100%;break-before:page;padding:2mm 3mm;font-size:10.5pt;line-height:1.38}
+  .rp-sheet .digest-head {padding-bottom:2.2mm}
+  .rp-sheet .digest-head b {font-size:17pt}
+  .rp-sheet .rp-title {margin:2mm 0 1mm}
+  .rp-sheet .rp-title b {font-size:14pt}
+  .rp-atlas {grid-template-rows:repeat(7,32.7mm);column-gap:6mm;margin-top:2.5mm}
+  .rp-entry {padding:1.3mm 0;line-height:1.36;font-size:10pt;line-break:strict}
+  .rp-entry svg {width:19mm;height:8.5mm}
+  .rp-entry>div:first-child {margin-bottom:.7mm;gap:2mm;min-height:8.5mm}
+  .rp-entry b {font-size:10.5pt}
+  .rp-sheet .rp-source {font-size:8.6pt;padding-top:1mm;line-height:1.3}
+  .digest-page .digest-id {padding:2mm 0}
+  .digest-page h1{margin:1.4mm 0 2.2mm;font-size:21pt}
+  .digest-page h2{margin-top:2mm;padding-top:2mm}
+  .digest-page .sv-summary{margin:0 0 1.5mm}
+  .digest-page p,.digest-page .sv-summary p{font-size:11.5pt;line-height:1.48}
+  .rp-one .digest-main .r-figure {max-width:min(100%,calc(53mm * var(--fig-ratio,1.33)))}
+  .rp-one .rp-key {font-size:10.7pt;line-height:1.4}
+  .rp-one .rp-letters {gap:0}
+  .rp-one .ml-compact{margin:2.5mm 0}
+  .rp-two .digest-pair .r-figure {max-width:min(100%,calc(43mm * var(--fig-ratio,1.33)))}
+  .rp-two .digest-pair,.rp-two .digest-numbers {margin:2mm 0}
+  .rp-first {display:flex;flex-direction:column;justify-content:center;gap:1.5mm;color:#4f6478;padding:3mm;background:#f4f8fa}
+  .rp-two .digest-field {padding:1.1mm 0}
+  .rp-two .rp-mean{margin:2mm 0;font-size:10.8pt}
+  .rp-three article h2 {display:flex;align-items:baseline;justify-content:space-between;padding-top:1.6mm;font-size:14pt}
+  .rp-three h2 span{font-size:11pt;color:#145995}
+  .rp-three .digest-pattern{grid-template-columns:32mm 54mm 1fr;gap:3mm;min-height:38mm;font-size:10pt}
+  .rp-three .digest-pattern .sv-photo{width:54mm;height:36mm}
+  .rp-three .digest-pattern p{font-size:10.5pt;line-height:1.4;margin:.6mm 0}
+  .rp-three .digest-pattern svg{max-height:26mm}
+  .rp-three .digest-foot{margin-top:2mm;padding-top:2mm}
+  .rp-three .digest-foot img {width:25mm;height:25mm}
+  .rp-blank {display:flex;align-items:center;border-top:1px solid #aabfcc;margin:2mm 0;min-height:42mm}
+}
+
+@media print {
+  .rp-dense .digest-head {padding-bottom:1.5mm}
+  .rp-dense .digest-id {padding:1.5mm 0}
+  .rp-dense .digest-main .r-figure {max-width:min(100%,calc(40mm * var(--fig-ratio,1.33)))}
+  .rp-dense .digest-pair .r-figure {max-width:min(100%,calc(34mm * var(--fig-ratio,1.33)))}
+  .rp-dense .digest-field {padding:.6mm 0}
+  .rp-dense .digest-numbers>div{padding:1.5mm 3mm}
+  .rp-dense .digest-pattern {min-height:34mm}
+  .rp-dense .digest-pattern .sv-photo {height:32mm}
+  .rp-dense p,.rp-dense .sv-summary p {font-size:10.8pt;line-height:1.4}
+  .rp-dense .digest-pattern p {font-size:10.2pt;line-height:1.35}
+  .rp-dense h2 {margin-top:1mm;padding-top:1.4mm}
+  #report-print .r-match figure img {width:auto;max-height:9rem}
+}

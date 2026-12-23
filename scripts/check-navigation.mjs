@@ -362,21 +362,27 @@ try {
         assert.ok(Math.abs((marker.y+marker.height/2-photo.y)/photo.height-.45)<.015);
       }
       await page.evaluate(()=>{window.print=()=>{window.printed=true}});
-      await button("要約版を印刷（A4・3ページ）").click();
+      await button("要約版を印刷（A4・5ページ）").click();
       await page.waitForFunction(()=>window.printed);
       await page.emulateMedia({media:"print"});
       await page.locator("#scope-digest").waitFor();
-      assert.equal(await page.locator("#scope-digest .digest-page").count(),3);
+      assert.equal(await page.locator("#scope-digest .digest-page").count(),5);
+      assert.equal(await page.locator("#scope-digest .rp-three article, #scope-digest .rp-three .rp-blank").count(),3);
+      for(const root of ["#scope-digest","#report-print"]){
+        assert.equal(await page.locator(root+" .rp-sheet").count(),2);
+        assert.equal(await page.locator(root+" .rp-entry svg").count(),28);
+      }
+      assert.ok(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.every(row=>row.scrollHeight<=row.clientHeight+1)),"appendix rows fit");
       assert.equal(await page.locator(".ml-compact strong").count(),4);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);
       const pdf = await page.pdf({preferCSSPageSize:true,printBackground:true});
       const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
-      assert.equal(pages,3,"digest PDF page count");
+      assert.equal(pages,5,"digest PDF page count");
       await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
       await page.locator("#scope-digest").waitFor({state:"detached"});
       await page.emulateMedia({media:"screen"});
-      console.log("comparison drag, zoom, wipe, 28-pattern positions and three-page print passed");
+      console.log("comparison drag, zoom, wipe, 28-pattern positions and five-page print passed");
       await button("編集する").click();
       await page.evaluate(() => {
         const answer = {configured:true,quality:"partial",candidates:[
