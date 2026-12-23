@@ -48,7 +48,7 @@ export function FocusList({obs}:{obs:Visit}) {
 // アイコンは各説明の根拠を表す。観察の採点・重症度・疾患推定には使用しない。
 const categories = {
   medical: { label:"医学的根拠", short:"医学", detail:"体の仕組み・病気との関係" },
-  general: { label:"一般的見解", short:"一般", detail:"見え方の理由・確認の目安" },
+  general: { label:"一般的見解", short:"一般", detail:"気づきやすい症状・相談の目安" },
   research: { label:"研究段階", short:"研究", detail:"調査した集団での傾向" },
 } as const;
 type Category = keyof typeof categories;
@@ -78,166 +78,174 @@ function ReferenceKey({kind,legend=false}:{kind:Category;legend?:boolean}) {
 type Note = [kind:Category,text:string,source?:number];
 const referenceNotes:Record<string,[Note,Note,Note?]>={
   normal: [
-    ["medical","爪の根元では、血液の行きと戻りの道が先端でつながり、逆Ｕ字になります。",1],
-    ["general","よく見られる基本の形です。高血糖や高血圧は健診の数値で確認します。"],
+    ["medical","行きと帰りの血管が先でつながる、よく見られる形です。",1],
+    ["general","この形でも、冷えると指が白くなり、しびれる人がいます。",18],
   ],
   vessel_hardening: [
-    ["medical","高血糖が長く続くと、細い血管が傷つき、血液が流れにくくなります。",16],
-    ["research","２型糖尿病でHbA1cが７％以上の群は、７％未満の群より血管が太めでした。",3],
+    ["medical","曲がりで線が重なります。",2],
+    ["general","強い渇きや頻尿は内科へ。",19],
+    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より太めでした。",3],
   ],
   microcirculation_onset: [
-    ["general","輪の傾きでも先は細く写ります。形だけで冷えが原因とは分かりません。"],
-    ["medical","冷えや緊張で血管が縮み、指が白くなるのがレイノー現象です。",4],
+    ["medical","血管の傾きで細く見えます。寒さや緊張で血管が縮むこともあります。",18],
+    ["general","冷水で指が白や紫になり、しびれたり痛んだりするのがレイノー現象です。",18],
   ],
   allergy_prone: [
-    ["medical","皮膚に対して血管が垂直に近い角度で立つと、先端だけが見えます。",2],
-    ["general","根元が皮膚の奥に隠れているため、血管が途中で切れたように見えます。"],
+    ["medical","血管が皮膚の奥に向かって立つと、手前の先端だけが見えます。",2],
+    ["general","痛みや腫れのない指でも見られます。血管が切れた跡とは限りません。"],
   ],
   liver_decline: [
-    ["medical","血管の傾きで短く見えます。",10],
-    ["general","実際は見える部分より長いことも。"],
-    ["research","20〜39歳の女性では、飲酒の頻度が高い人ほど輪が短い傾向がありました。",5],
+    ["medical","奥に傾くと短く見えます。",10],
+    ["general","症状のない人にも見られます。"],
+    ["research","若い女性で、飲酒の頻度と血管の長さに関連がありました。",5],
   ],
   sugar_excess: [
-    ["general","行きと戻りの線の間隔が広い形です。血管そのものの太さとは別です。"],
-    ["research","20〜39歳の男性で、寝つきの良さと輪の幅との関連が報告されています。",5],
+    ["medical","２本の線の間が広い形です。",2],
+    ["general","寝つきにくい日が続いていますか。"],
+    ["research","若い男性で、寝つきと輪の幅に関連がありました。",5],
   ],
   lipid_excess: [
-    ["general","片側が斜めに伸びると根元が開きます。血液中の脂質の量は分かりません。"],
-    ["research","40歳以上の男性で、喫煙頻度が高いほど輪の幅が広いとの報告があります。",5],
+    ["medical","左右の線が外へ広がっています。",2],
+    ["general","指先に冷えやしびれもありますか。"],
+    ["research","中高年の男性で、喫煙頻度と輪の幅に関連がありました。",5],
   ],
   cardiac_decline: [
-    ["medical","横線は血液を集める静脈の網です。",1],
-    ["general","健康な人でも皮膚を通して見えます。"],
-    ["research","関節リウマチの人で、静脈の網が目立つ例も報告されています。",2],
+    ["medical","奥の静脈が透けて見えます。",1],
+    ["general","朝、指の関節が腫れ、こわばって握りにくい日が続くなら受診を。",20],
+    ["research","関節リウマチでも見られます。",2],
   ],
   hormone_imbalance: [
-    ["medical","皮膚がむくむと輪郭がぼやけます。",1],
-    ["general","爪の周りに腫れがないか確かめます。"],
-    ["research","２型糖尿病や肥満症の人で、体重の変化と、肌と血管の色の差が関連しました。",6],
+    ["medical","皮膚のむくみや光の反射で、血管の境目がぼやけます。",1],
+    ["general","爪の周りの赤みや腫れが強まり、押すと痛むときは早めに受診を。",12],
   ],
   tissue_proliferation: [
-    ["medical","細い血管が新たに伸びると枝のように見えます。皮膚筋炎でも見られます。",1],
-    ["general","指の関節の赤紫の発疹は皮膚科へ。"],
-    ["research","糖尿病の人で枝分かれが多い傾向です。",8],
+    ["medical","細い血管が枝のように伸びる変化は、皮膚筋炎でも見られます。",1],
+    ["general","指の関節の赤い発疹と階段の上りにくさが重なるときは受診を。",21],
   ],
   deformity: [
-    ["medical","輪の中で２本の線が重なる形です。",2],
-    ["general","健康な人にも見られます。"],
-    ["research","２型糖尿病で腹部肥満の人に、輪の中の交差が多いという報告があります。",7],
+    ["medical","行きと戻りの線が重なる形です。",2],
+    ["general","症状のない人にも見られます。"],
+    ["research","２型糖尿病で腹部肥満のある人に、こうした交差が多いとの報告です。",7],
   ],
   giant: [
-    ["medical","全身性強皮症では、細い血管が傷み、輪が大きく広がることがあります。",1],
-    ["general","小さな出血点があり、冷えると指が白や紫になる場合は医師に相談を。"],
+    ["medical","全身性強皮症で、細い血管が傷み、輪が大きく広がることがあります。",1],
+    ["general","寒いと指が白や紫になる、指のむくみやつっぱりが続くときは受診を。",4],
   ],
   hemorrhage: [
-    ["medical","血管から漏れた血液が点に見えます。",1],
-    ["general","爪の周りの小さな傷でも起こります。"],
-    ["research","糖尿病の人で、こうした微小出血が多く見られたとの報告があります。",8],
+    ["medical","漏れた血液が点に見えます。",1],
+    ["general","傷がなくても繰り返すなら受診を。",4],
+    ["research","糖尿病の人のうち、網膜症のある人に出血点が多く見られました。",8],
   ],
   capillary_loss: [
-    ["medical","血管が減ると列に空白ができます。",1],
-    ["general","血流が途切れて写らない場合もあります。"],
-    ["research","糖尿病の人で、毛細血管が見えない部分が多いとの報告があります。",8],
+    ["medical","血管が減ると列が途切れます。",1],
+    ["general","指先の傷が治りにくいなら受診を。",4],
+    ["research","糖尿病で網膜症のある人に、血管の見えない部分が多いとの報告です。",8],
   ],
   tortuous: [
-    ["medical","軽い曲がりは健康な人にもあります。",1],
-    ["research","家族性高コレステロール血症の子どもで曲がった血管が多く見られました。",9],
-    ["general","成人の脂質は血液検査で確認します。"],
+    ["medical","ゆるい曲がりは健康な人にもあります。血管の通り道には個人差があります。",1],
+    ["general","寒さでしびれるときは、指先が白や紫に変わるかも見てください。",18],
   ],
   congestion: [
-    ["general","赤い線が密に並ぶと、帯のように濃く見えます。濃さは血流の速さとは別です。"],
-    ["medical","寒さで白くなった指に血流が戻ると、一時的に赤くなることもあります。",4],
+    ["medical","赤い線が重なって濃く見えます。色の濃さと流れの速さは別です。",10],
+    ["general","寒さで白くなった指に血流が戻ると、赤くなり痛むことがあります。",18],
   ],
   renal_decline: [
-    ["medical","血流が途切れると線が見えません。",10],
-    ["research","高血圧が続く人で、血が流れる毛細血管の本数が少ないとの報告があります。",11],
-    ["general","朝と夜の家庭血圧を記録しましょう。"],
+    ["medical","血流が見えず間が空きます。",10],
+    ["general","症状がなくても家庭血圧を確認。",22],
+    ["research","高血圧の人では、血液が流れる毛細血管が少ない傾向がありました。",11],
   ],
   autoimmune_lupus: [
-    ["medical","免疫の病気の一つ、全身性エリテマトーデスで長く曲がった血管が見られます。",1],
-    ["general","指の色の変化に関節痛や発疹が伴うときは、医師に伝えましょう。"],
+    ["medical","全身性エリテマトーデスという免疫の病気でも強い曲がりが見られます。",1],
+    ["general","指の変色と一緒に関節の痛みや発疹が出るときは医師に相談を。",18],
   ],
   inflammation: [
-    ["medical","爪の周りの小さな傷から細菌が入ると、炎症で赤く腫れることがあります。",12],
-    ["general","ささくれを引いた後などに、痛みや腫れが増すときは早めに受診を。"],
+    ["medical","ささくれなどの傷から細菌が入ると、爪の周りに炎症が起きます。",12],
+    ["general","赤く腫れて熱を持つ、ズキズキした痛みや膿がある場合は早めに受診を。",12],
   ],
   anemia: [
-    ["medical","赤血球が少ししか通らないと、線が見えにくくなります。",10],
-    ["general","肌の色や厚さでも薄く見えます。貧血が気になる場合は血液検査で確認します。"],
+    ["medical","赤血球の流れや皮膚との色の差で薄く写ります。写真で貧血は測れません。",10],
+    ["general","顔色が悪く、だるさや息切れが続く場合は、内科で血液検査を。",23],
   ],
   crossing: [
-    ["general","手前と奥を通る別々の輪が重なると、交差しているように見えます。"],
-    ["medical","血液はそれぞれの輪を通ります。交差が見えても血管が合流したとは限りません。",2],
+    ["medical","奥と手前の血管が重なって見えます。別々の血管が合流したとは限りません。",2],
+    ["general","痛みやしびれのない人にも見られます。交差は血管の詰まりを示しません。"],
   ],
   dilated_loop: [
-    ["medical","組織が酸素不足になると、毛細血管が広がることがあります。",2],
-    ["research","喫煙者と非喫煙者を各30人比べた研究で、喫煙者に拡張が多く見られました。",13],
+    ["medical","輪の両側が広がっています。",1],
+    ["general","冷えで指が白くなり、しびれや痛みを繰り返すときは受診を。",18],
+    ["research","喫煙者に多いとの報告です。",13],
   ],
   corkscrew: [
-    ["general","短い間隔で何度も曲がると、らせんのように巻いて見えます。"],
-    ["research","皮膚の病気、乾癬（かんせん）の人で巻いた血管が多いとの報告があります。",14],
+    ["medical","血管が何度も曲がり巻いています。",2],
+    ["general","赤い発疹に白い皮が重なるときは、皮膚科で相談しましょう。",24],
+    ["research","乾癬の人に多いとの報告です。",14],
   ],
   glomerular: [
-    ["general","細い線が先端で重なると丸く見えます。１本が太くなるNo.12と区別します。"],
-    ["research","乾癬のある人の爪の根元で、糸玉に似た血管を観察した報告があります。",15],
+    ["medical","先端が糸玉のように見えます。",2],
+    ["general","爪に小さなくぼみがいくつもあり、爪が浮くときは皮膚科へ。",25],
+    ["research","乾癬の人での報告があります。",15],
   ],
   comma: [
-    ["general","片方が皮膚の奥に隠れると、曲がった部分だけが読点のように見えます。"],
-    ["medical","写真で見えるのは赤血球が通る部分です。血管の壁自体は写りません。",10],
+    ["medical","皮膚の奥に血管の片側が隠れると、曲がった部分だけが写ります。",2],
+    ["general","痛みがなくても見える形です。途中で血管が切れたとは限りません。"],
   ],
   branching_neo: [
-    ["medical","組織が酸素不足になると、新しい血管が枝のように伸びることがあります。",17],
-    ["general","指の皮膚が硬くなったり、曲げづらくなったりしたら医師に相談を。"],
+    ["medical","周囲に酸素が足りないと、新しい血管が枝のように伸びることがあります。",17],
+    ["general","指の皮膚がつっぱる、指がむくんで曲げにくいときは医師に相談を。",4],
   ],
   disarray: [
-    ["medical","全身性強皮症では、血管が減って新しい枝が伸び、列が乱れることがあります。",1],
-    ["general","指先に治りにくい傷があるときは、早めに医療機関へ相談を。"],
+    ["medical","全身性強皮症では血管が減り、新しい枝が伸びて列が乱れることがあります。",1],
+    ["general","指先の治りにくい傷、皮膚の硬さや色の変化がある場合は早めに受診を。",4],
   ],
   elongated: [
-    ["medical","爪の根元では血管が皮膚に沿います。",2],
-    ["general","奥まで透けると長く写ります。"],
-    ["research","２型糖尿病でHbA1cが７％以上の群は、７％未満の群より血管が長めでした。",3],
+    ["medical","奥まで透けると長く見えます。",2],
+    ["general","強い渇きや尿の増加は内科へ。",19],
+    ["research","２型糖尿病でHbA1cが７％以上の人は、７％未満の人より長めでした。",3],
   ],
 };
 
-// 番号は付録の両ページで共通。外部資料へのリンクに閲覧中のレポートのURLを付けない。
+// 図の番号とは別に、出典番号は両ページで共通にする。
 const pubmed=(pmid:number)=>"https://pubmed.ncbi.nlm.nih.gov/"+pmid+"/";
 const references: Record<number,string> = {
   1:"https://doi.org/10.1186/s42358-018-0046-4",
   2:pubmed(34877857),
   3:pubmed(37424059),
-  4:"https://qa.dermatol.or.jp/qa7/s1_q08.html",
+  4:"https://www.nanbyou.or.jp/entry/4026",
   5:"https://doi.org/10.1371/journal.pone.0269661",
-  6:pubmed(40490186),
   7:pubmed(34150434),
-  8:pubmed(40332561),
-  9:pubmed(37146675),
+  8:pubmed(40534817),
   10:pubmed(11136289),
-  11:"https://pmc.ncbi.nlm.nih.gov/articles/PMC9815820/",
+  11:pubmed(32603698),
   12:"https://www.gloshospitals.nhs.uk/our-services/services-we-offer/trauma-orthopaedics/hand-clinic/infection-in-the-hand-and-wrist/paronychia-infection-of-the-nail-bed/",
   13:pubmed(30877018),
   14:pubmed(22892767),
   15:"https://www.termedia.pl/Original-paper-r-nEvaluation-of-the-nailfold-skin-capillaroscopic-modifications-of-psoriatic-patients-and-levels-of-the-transforming-growth-factor-and-vascular-endothelial-growth-factor-an-initiative-%2C7%2C17969%2C1%2C1.html",
-  16:"https://dmic.jihs.go.jp/general/about-dm/060/020/02.html",
   17:"https://pmc.ncbi.nlm.nih.gov/articles/PMC3828842/",
+  18:"https://www.nhs.uk/conditions/raynauds/",
+  19:"https://dmic.jihs.go.jp/general/about-dm/010/010/01.html",
+  20:"https://www.nhs.uk/conditions/rheumatoid-arthritis/symptoms/",
+  21:"https://www.nanbyou.or.jp/entry/4079",
+  22:"https://www.nhs.uk/conditions/high-blood-pressure/",
+  23:"https://www.nhs.uk/conditions/iron-deficiency-anaemia/",
+  24:"https://www.nhs.uk/conditions/psoriasis/",
+  25:"https://qa.dermatol.or.jp/qa38/q21.html",
 };
 const sources=[
-  ["1 形・強皮症 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 日本皮膚科学会「全身性強皮症」",
-   "5 生活習慣 PMC9200324　6 体重 40490186　7 腹部肥満 34150434　8 糖尿病 40332561",
-   "10 血流 11136289　16 糖尿病情報センター「糖尿病の慢性合併症」　末尾の８桁は医学文献番号（PMID）"],
-  ["1 形・強皮症 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 日本皮膚科学会「全身性強皮症」",
-   "9 脂質 37146675　10 血流 11136289　11 血圧 PMC9815820　12 NHS「Paronychia」",
-   "13 喫煙 30877018　14 乾癬 22892767　15 乾癬 Termedia 17969　17 新生血管 PMC3828842　８桁はPMID"],
+  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
+   "5 生活習慣 PMC9200324　7 腹部肥満 34150434　8 糖尿病網膜症 40534817　10 血流 11136289　12 NHS 爪周囲炎",
+   "18 NHS レイノー現象　19 糖尿病情報センター　20 NHS 関節リウマチ　21 難病情報センター「皮膚筋炎」　８桁はPMID"],
+  ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
+   "10 血流 11136289　11 血圧 32603698　12 NHS 爪周囲炎　13 喫煙 30877018　14 乾癬 22892767　15 乾癬 Termedia 17969",
+   "17 新生血管 PMC3828842　18 NHS レイノー現象　19 糖尿病情報センター　22〜24 NHS 血圧・貧血・乾癬　25 日本皮膚科学会　８桁はPMID"],
 ] as const;
 
 export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
   const marked=new Set(obs.patterns);
   return <>{[0,14].map((offset,side)=><section key={offset} className={"rp-sheet"+(digest?" digest-page":"")}
     aria-label={"毛細血管の28型　"+(offset+1)+"〜"+(offset+14)} data-testid="pattern-sheet">
-    <div className="digest-head"><b>参考資料　毛細血管の28型　なぜこの形に見える？</b><strong>No.{offset+1}〜{offset+14}</strong>
+    <div className="digest-head"><b>参考資料　毛細血管の28型　形の理由と気になる症状</b><strong>No.{offset+1}〜{offset+14}</strong>
       <span>{digest ? (digest-1+side)+" / "+digest : (side+1)+" / 2"}</span></div>
-    <div className="rp-preamble">{marked.size>0 ? "「今回」は記録した形です。" : "図の下の説明を読み比べてください。"}28型は独自の分類です。形だけで個人の原因や病気は特定できません。</div>
+    <div className="rp-preamble">{marked.size>0 ? "「今回」は記録した形です。" : ""}28型は独自の分類です。症状は体調を振り返る目安で、形だけで病気は決まりません。</div>
     <div className="rp-legend" aria-label="説明の根拠">
       {categoryOrder.map(kind=><ReferenceKey key={kind} kind={kind} legend/>)}
     </div>
@@ -254,7 +262,7 @@ export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
           <ul className="rp-detail" data-testid="shape-symptom">
             {notes.map(([kind,text,source])=><li className="rp-point" key={kind}>
               <ReferenceKey kind={kind}/>
-              <span>{text.split(/(高血糖|高血圧|寝つき|飲酒の頻度|喫煙頻度|関節リウマチ|皮膚筋炎|腹部肥満|全身性強皮症|レイノー現象|家族性高コレステロール血症|全身性エリテマトーデス|喫煙者と非喫煙者|乾癬|HbA1c|朝と夜の家庭血圧)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
+              <span>{text.split(/(高血圧|寝つき|飲酒の頻度|喫煙頻度|皮膚筋炎|関節リウマチ|腹部肥満|全身性強皮症|全身性エリテマトーデス|乾癬|HbA1c|網膜症|白や紫|しびれ|発疹|息切れ|膿|傷が治りにくい|強い渇き|むくみ|関節の痛み)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
                 aria-label={"出典"+source+"を開く"} className="rp-cite">[{source}]</a>}</span>
             </li>)}
           </ul>
@@ -262,8 +270,8 @@ export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
       })}
     </div>
     <div className="rp-context">{side===0 ?
-      "HbA1cは過去１〜２か月の血糖の目安です。７％は研究で２つのグループに分けた値です。" :
-      "「研究」は似た特徴を調べた結果です。指の変色や痛みが続くときは医療機関にご相談ください。"}</div>
+      "HbA1cは過去１〜２か月の血糖の目安です。網膜症は、目の奥の細い血管が傷む病気です。" :
+      "「研究」は集団で見られた傾向です。指の変色や痛みが続くときは、医療機関にご相談ください。"}</div>
     <div className="rp-source"><b>出典</b><div>{sources[side].map(line=><div key={line}>{line}</div>)}</div></div>
   </section>)}</>;
 }

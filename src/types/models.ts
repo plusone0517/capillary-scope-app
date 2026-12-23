@@ -108,6 +108,7 @@ export interface MediaRef {
   /** 照合に使った動画の静止画。写真の視野とは分ける。 */
   patternFrame?: number;
   tipReading?: import("../tipReading").TipReading;
+  frame?: import("../scopeField").FrameInfo;
 }
 
 /** 血流速度の参考値（試作計測）。較正がある場合のみ mm/sec を入れる。 */

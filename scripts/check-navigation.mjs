@@ -234,6 +234,7 @@ try {
   const pic = n => page.getByAltText("観察画像 "+n, {exact:true});
   const checkPhoto = async (n,w,h) => {
     await pic(n).waitFor();
+    assert.equal((await page.getByTestId("shot-zoom").nth(n-1).innerText()).trim(), "ズーム "+Math.round(640/w)+"倍");
     assert.deepEqual(await pic(n).evaluate(async img=>{
       await img.decode();
       return [img.naturalWidth, img.naturalHeight];
@@ -319,6 +320,36 @@ try {
   await heading("検査履歴");
   console.log("navigation check passed");
 
+  // 本数を数えないまま保存して編集画面を開いても、撮影した写真ごとの倍率が残る。
+  await button("血管").click();
+  await button("一般").click();
+  await open("検査をはじめる");
+  await heading("検査をはじめる");
+  await page.getByLabel("お客様を探す").fill("鈴木");
+  await page.getByRole("button",{name:/鈴木.*を選ぶ/}).first().click();
+  await button("同意をもらう").click();
+  await button("同意する").click();
+  await page.getByTestId("consent-status").filter({hasText:"同意済み"}).waitFor();
+  await installCamera(false);
+  await choosePhoto("ガイド撮影").click();
+  await button("カメラを開始").click();
+  await prompt.waitFor();
+  const zooms=[1,1,2,3,3];
+  for(const [i,z] of zooms.entries()){
+    await button("撮影する（あと"+(5-i)+"枚）").click();
+    await checkPhoto(i+1,Math.round(640/z),Math.round(480/z));
+  }
+  await button("カメラを止める").click();
+  await button("下書き保存して確認する").click();
+  await page.getByText("下書き保存済み",{exact:true}).waitFor();
+  await button("編集する").click();
+  const savedZoom=page.getByTestId("registered-zoom");
+  await savedZoom.first().waitFor();
+  assert.deepEqual((await savedZoom.allTextContents()).map(x=>x.trim()),zooms.map(x=>"ズーム "+x+"倍"));
+  await open("検査履歴");
+  await heading("検査履歴");
+  console.log("saved photo zoom labels passed: all five, no counts");
+
   // 架空の顧客・解析結果を使い、2回の撮影から保存、照合画像、印刷、前回比較まで確認。
   await page.evaluate(() => sessionStorage.setItem("preview-salon-ai",
     JSON.stringify({"salon-1":{provider:"openai", keys:{openai:true}}})));
@@ -396,6 +427,8 @@ try {
     }
     assert.equal(await report.getByTestId("ingredient-sheet").locator("article").count(),4);
     assert.equal(await report.getByTestId("shape-symptom").count(),28);
+    assert.match(await report.locator('[data-code="tissue_proliferation"].rp-entry').innerText(),/階段/);
+    assert.match(await report.locator('[data-code="capillary_loss"].rp-entry').innerText(),/傷が治りにくい/);
     await button("測り方ガイド").click();
     const guideDialog=page.getByRole("dialog",{name:"測り方ガイド"});
     await guideDialog.waitFor();
@@ -528,11 +561,11 @@ try {
       for(const root of ["#scope-digest","#report-print"]){
         assert.equal(await page.locator(root+" .rp-sheet").count(),2);
         assert.equal(await page.locator(root+" .rp-entry svg.rp-drawing").count(),28);
-        assert.equal(await page.locator(root+" .rp-entry .rp-key-icon svg").count(),66);
+        assert.equal(await page.locator(root+" .rp-entry .rp-key-icon svg").count(),69);
         assert.equal(await page.locator(root+" .rp-sheet .rp-legend .rp-key-icon").count(),6);
         assert.ok(await page.locator(root+" .rp-entry").evaluateAll(entries=>entries.every(entry=>{
           const labels=Array.from(entry.querySelectorAll(".rp-point [data-kind]"),el=>el.dataset.kind);
-          return labels.length>=2 && labels.length<=3 && new Set(labels).size===labels.length;
+          return labels.includes("general") && labels.length>=2 && labels.length<=3 && new Set(labels).size===labels.length;
         })),"each diagram has two or three separate explanations");
         assert.equal(await page.locator(root+" .rp-sheet .digest-head :is(img,svg)").count(),0);
         for(const body of await page.locator(root+" .rp-sheet").allTextContents()){
@@ -540,7 +573,7 @@ try {
           assert.doesNotMatch(body,/メディプロ|MEDIPRO|Ｎ血流スコープ/i);
         }
       }
-      assert.ok(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.every(row=>row.scrollHeight<=row.clientHeight+1)),"appendix rows fit");
+      assert.deepEqual(await page.locator("#scope-digest .rp-entry").evaluateAll(rows=>rows.filter(row=>row.scrollHeight>row.clientHeight+1).map(row=>[row.dataset.code,row.scrollHeight,row.clientHeight])),[],"appendix rows fit");
       assert.equal(await page.locator(".ml-compact strong").count(),4);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);
@@ -564,7 +597,7 @@ try {
       assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
       assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
       assert.equal(await extended.locator(".rp-sheet .rp-entry svg.rp-drawing").count(),28);
-      assert.equal(await extended.locator(".rp-entry .rp-key-icon svg").count(),66);
+      assert.equal(await extended.locator(".rp-entry .rp-key-icon svg").count(),69);
       assert.equal(await extended.locator(".rp-legend .rp-key-icon").count(),6);
       assert.equal(await extended.locator(".rp-sheet .digest-head :is(svg,img)").count(),0);
       for(const body of await extended.locator(".rp-sheet").allTextContents())assert.doesNotMatch(body,/メディプロ|MEDIPRO|Ｎ血流スコープ/i);

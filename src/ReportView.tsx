@@ -354,7 +354,7 @@ export function ReportBody({
         {primary ? (
           <div className="flex flex-col gap-3">
             <CountedImage src={primary.url} alt="代表の観察画像" measurement={measurement} />
-            {(others.length > 0 || zoomLabel(measurement)) && <p className="r-small">画像{obs.images.indexOf(primary) + 1}（代表）　{zoomLabel(measurement)}</p>}
+            {(others.length > 0 || zoomLabel(measurement,primary.frame)) && <p className="r-small">画像{obs.images.indexOf(primary) + 1}（代表）　{zoomLabel(measurement,primary.frame)}</p>}
             {measurement && (
               <p className="r-small">
                 番号の点：白い線（{measurement.lengthMm.toFixed(2)} mm）の範囲で数えた先端
@@ -367,7 +367,7 @@ export function ReportBody({
                   return <div key={img.id}>
                     <CountedImage src={img.url} alt={`観察画像 ${obs.images.indexOf(img) + 1}`}
                       measurement={fieldsValid && field?.status === "counted" ? field.measurement : null} />
-                    <p className="r-small">画像{obs.images.indexOf(img) + 1}　{fieldsValid && field?.status==="counted" && zoomLabel(field.measurement)}</p>
+                    <p className="r-small">画像{obs.images.indexOf(img) + 1}　{zoomLabel(fieldsValid && field?.status==="counted" ? field.measurement : null, img.frame) || "倍率不明"}</p>
                   </div>;
                 })}
               </div>
@@ -437,7 +437,7 @@ export function ReportBody({
                           {(trialMode || !shapeNotes[code]) && <p className="r-body">{shape.seen}</p>}
                           {shapeNotes[code] && <>
                             <p className="r-small"><b>{code==="tortuous"?"ゆるやかな曲がり　":code==="crossing"?"交差して見える理由　":"なぜこう見える？　"}</b>{shapeNotes[code][1]}</p>
-                            {(trialMode || shape.level==="consult") && <p className="r-small rp-check"><b>相談の目安　</b>{shapeNotes[code][2]}</p>}
+                            <p className="r-small rp-check"><b>症状の目安　</b>{shapeNotes[code][2]}</p>
                           </>}
                           {shape.level === "consult" && <p className="r-small font-bold" data-testid="shape-tip">
                             この形は医療機関での確認をおすすめします。
