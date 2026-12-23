@@ -1,3 +1,4 @@
+import { hasMeasuredSpeed } from "./observationSix";
 import type { ObservationRecord as Visit } from "./api";
 import { capillaryClinicalFlagLabels, capillaryPatternByCode } from "./patterns";
 import { comparison, measurements } from "./fieldReview";
@@ -31,7 +32,7 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
   const count=n!=null && Number.isFinite(n) && n>=0;
   const fields=measurements(obs);
   const speed=obs.flowSpeedMmPerSec;
-  const flow=speed!=null && speed>0 && obs.calibrationUmPerPx!=null && obs.calibrationUmPerPx>0 ?
+  const flow=speed!=null && hasMeasuredSpeed(obs) ?
     "動画で追った部分の血流速度は、推定で毎秒"+speed.toFixed(2)+"mmです。" : "";
   const numeric=count ? (fields.size>1?fields.size+"か所の平均で、":"")+"写真で数えた毛細血管は、幅1mmあたり"+n+"本です。" : "";
   const pair=focus.length===2 && focus.includes("elongated") && focus.includes("tortuous");
@@ -85,11 +86,13 @@ export function patientSummary(obs:Visit,prev:Visit|null,guide:ReportGuide) {
       "写真に写った範囲では、本数が少なめです。場所によって本数は変わります。" :
       "今回の本数が、今後の変化を見るための基準になります。");
   }
-  if(!assessment.length)assessment.push("医師にこの写真を見せて、今後の対応を相談しましょう。");
+  if(!assessment.length)assessment.push(consult ? "医師にこの写真を見せて、今後の対応を相談しましょう。" :
+    "血流の速さは、血液が1秒間に進む距離で表します。");
   const action=consult ? "指先の色の変化や痛みがあれば、いつから、どんな時に起きるかを医師に伝えてください。" :
     limited ? "次回はスタッフと一緒に、血管の折り返しを確認しましょう。" :
     focus.includes("elongated") ? ELONGATED_CHECK + "次回は同じ指の同じ場所で、血管の形を比べましょう。" :
     !count && first ? "次回は同じ指の同じ場所を撮り、今回と同じ形が写るか見比べましょう。" :
+    !first && !count && flow ? "次回は同じ指の同じ場所で、血流の速さを比べましょう。" :
     !first ? "スタッフと写真を見ながら、どんな形の血管が写っているか確認しましょう。" :
     "次回は同じ指の同じ場所を撮り、血管の形や本数を今回の写真と見比べましょう。";
   return {consult,headline,facts,assessment,action,limited};

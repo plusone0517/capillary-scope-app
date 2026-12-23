@@ -3,6 +3,7 @@ import { MeasurementGuide } from "./MeasurementGuide";
 // 主な入口は「検査履歴」「顧客カルテ」「検査をはじめる」。
 // 対応環境は Windows PC（Chrome/Edge）と iPad（Safari）。
 
+import { sixItems, staffSteps } from "./observationSix";
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { useEffect, useRef, useState } from "react";
 import { zoomLabel } from "./zoomLabel";
@@ -1114,6 +1115,10 @@ export function ReportScreen({
   });
   const check=useReportSaveCheck();
   const missing=obs ? missingItems(obs) : [];
+  const results=obs ? sixItems(obs) : [];
+  const hints=obs ? staffSteps(obs,results) : [];
+  const recorded=results.filter(item=>item.result).map(item=>item.label);
+  const needsFlow=!!obs?.video && results.some(row=>(row.id==="speed" || row.id==="stability") && !row.result);
   const requestIssue=(channel:"qr"|"email"="qr")=>{
     if(!obs || finalize.isPending)return;
     const draft=obs.status!=="finalized";
@@ -1212,7 +1217,9 @@ export function ReportScreen({
           <button
             type="button"
             onClick={() => go({ kind: "measure", id })}
-            className="min-h-12 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
+            className={"min-h-12 rounded-[var(--radius)] border px-4 text-base "+(needsFlow ?
+              "border-[var(--accent)] bg-[var(--accent)] font-bold text-white" :
+              "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]")}
           >
             血流速度を測る
           </button>
@@ -1229,12 +1236,14 @@ export function ReportScreen({
 
       {!obs.patientId && qr.videoControl}
       {check.dialog}
-      {(obs.status!=="finalized" || missing.length>0) && <div className="no-print patient-next" role="status">
-        <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し前に確認してください"}</strong>
+      {(obs.status!=="finalized" || hints.length>0) && <div className="no-print patient-next" data-testid="staff-report-check">
+        <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し内容の確認"}</strong>
         {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お渡しの方法は下の「レポートのお渡し」から選べます。</p>}
-        {missing.length>0 && <p>{missing.join("・")} の記録がありません。
-          {(!obs.patterns.length || obs.densityPerMm==null) && "「編集する」で写真を見直し、確認できた内容を記録してください。"}
-          {missing.includes("血流の速さ") && "「血流速度を測る」で保存した動画を確認できます。"}</p>}
+        <p>{recorded.length ? "今回の掲載項目　"+recorded.join("・") : "今回は撮影記録を保存しています。下の手順で観察結果を追加できます。"}</p>
+        {hints.length>0 && <details open={missing.length>0 || needsFlow || !obs.video || undefined} className="mt-2">
+          <summary className="cursor-pointer font-bold">結果を追加するには（スタッフ用）</summary>
+          <ul className="list-disc pl-5">{hints.map(step=><li key={step}>{step}</li>)}</ul>
+        </details>}
       </div>}
         {obs.patientId ? (
           <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} setPrintHost={setPrintHost} />

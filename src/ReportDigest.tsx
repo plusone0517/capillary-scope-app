@@ -6,7 +6,7 @@ import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel, formatDensity, formatSpeed, primaryImageOf } from "./compare";
 import { CountedImage } from "./CountedImage";
 import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
-import { MeasurementLevels } from "./MeasurementLevels";
+import { ObservationResults } from "./ObservationResults";
 import { PatternAppendix, ReadingKey, ResearchMean } from "./ReportGuidePages";
 import { focusExplanation, followLabel, recordedShapes, shapeNotes } from "./shapeReading";
 import { patternNumberByCode } from "./patterns";
@@ -27,7 +27,7 @@ export function ThreeVisits({steps}: {steps:Steps}) {
   return <section aria-label="初回・前回・今回の本数" data-testid="three-visits">
     <div className="sv-steps">
       {steps.map(s=><div key={s.title}><b>{s.title}</b><time>{date(s.time)}</time>
-        <strong>{s.value == null ? "未計測" : s.value+" 本/mm"}</strong></div>)}
+        <strong>{s.value == null ? "―" : s.value+" 本/mm"}</strong></div>)}
     </div>
     <p className="sv-note">各回で見えた範囲の記録です。撮影場所や条件は回ごとに異なることがあります。</p>
   </section>;
@@ -54,6 +54,7 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
         {result.facts.map(line=><p className="r-body" key={line}>{line}</p>)}
         <PatternNumbers shapes={recordedShapes(obs)}/>
       </div>
+      <ObservationResults obs={obs} prev={prev}/>
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
       <div className="patient-next r-keep"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p className="r-body">{result.action}</p></div>
@@ -87,7 +88,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   const selected=recordedShapes(obs);
   const second=source.find(p=>p.id!==primary?.id);
   const counted=source.some(p=>p.measurement);
-  const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm);
+  const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm) && obs.densityPerMm>=0;
   const mast=(page:number,title?:string)=><>
     <div className="digest-head"><IssuerMark issuer={obs.issuer} size={34}/><b>毛細血管観察レポート</b><IssuerText issuer={obs.issuer} compact/><span>{page} / {total}</span></div>
     <div className="digest-id"><span>{obs.subjectName} 様</span><span>{date(obs.observedAt)}　{fingerLabel(obs.finger)}</span></div>
@@ -110,8 +111,8 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
       <h2>結果の見方</h2>
       <p>{result.assessment.join("")}</p>
       <div className="patient-next"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p>{result.action}</p></div>
-      <div className="digest-main">{image(primary,"観察写真")}</div>
-      {total===5 && <MeasurementLevels compact obs={obs}/>}
+      {primary && <div className="digest-main">{image(primary,"観察写真")}</div>}
+      {total===5 && <ObservationResults compact obs={obs} prev={prev}/>}
       {obs.summaryNote?.trim() && <p><b>所見のまとめ　</b>{obs.summaryNote.length<=60 ? obs.summaryNote : "所見の全文は詳細版をご覧ください。"}</p>}
     </section>
     <section className={"digest-page rp-two"+((source.length>=3 || steps.length>0) ? " rp-dense":"")}>
@@ -126,7 +127,6 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
         <div>今回の本数<b>{formatDensity(obs.densityPerMm)}</b></div></div>}
       {steps.length>0 && <ThreeVisits steps={steps}/>}
       {counted && <h2>写真ごとに数えた本数</h2>}
-      {source.length===0 && <p>今回は写真の記録がありません。</p>}
       {source.slice(0,5).map((p,i)=>{
         const m=p.measurement;
         if(!m)return null;
@@ -181,8 +181,8 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     </section>
     {total===7 && <>
       <section className="digest-page rp-measurements">
-        {mast(4,"写真と動画で分かること")}
-        <MeasurementLevels obs={obs} prev={prev}/>
+        {mast(4,"今日の記録の読み方")}
+        <ObservationResults obs={obs} prev={prev} explain/>
         <Advice obs={obs} guide={guide}/>
       </section>
       <section className="digest-page rp-food">
@@ -267,7 +267,7 @@ export function PrintDigest({host,...props}:PrintProps) {
     className={"rp-print-trigger"+(host && props.obs.status==="finalized"?" is-primary":"")}
     onClick={()=>{setError("");check.run({
       missing:host?missingItems(props.obs):[],label:"この内容で印刷・PDF保存に進む",
-      note:"記録のない項目は未記録のまま印刷されます。印刷やPDF保存だけではQRは発行されません。",
+      note:"印刷やPDF保存だけではQRは発行されません。",
       proceed:()=>dialog.current?.showModal()
     });}}>
     {total ? "印刷を準備中…" : "印刷・PDF保存"}
@@ -287,7 +287,7 @@ export function PrintDigest({host,...props}:PrintProps) {
             <b>5ページ　要約版</b><span>今回の結果、前回との比較、主な形と食品の紹介</span>
           </button>
           <button type="button" onClick={()=>choose(7)} aria-label="解説版を印刷（A4・7ページ）">
-            <b>7ページ　解説版</b><span>4項目の測定結果と、食品・料理例を各1ページで詳しく紹介</span>
+            <b>7ページ　解説版</b><span>写真・動画の観察結果と、食品・料理例を各1ページで紹介</span>
           </button>
           <button type="button" onClick={()=>choose("full")} aria-label="全文を印刷">
             <b>全文を印刷</b><span>すべての写真や所見を掲載。ページ数は記録の量で変わります。</span>

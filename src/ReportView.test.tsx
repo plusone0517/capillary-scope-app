@@ -13,6 +13,9 @@ import { readTips } from "./tipReading";
 import { zoomLabel } from "./zoomLabel";
 import { adviceOptions, resultAdvice } from "./MatchedAdvice";
 import { ReportBody } from "./ReportView";
+import { ObservationResults } from "./ObservationResults";
+import { summarizeLoopWidths } from "./loopWidth";
+import { sixItems, scoreSix, staffSteps, type ScoringRule } from "./observationSix";
 
 afterEach(cleanup);
 
@@ -125,7 +128,6 @@ describe("レポートの標準の並び", () => {
       "本数の推移",
       "前回との比較（ビフォアアフター）",
       "撮影の条件",
-      "4項目の測定レベル",
       "今回の評価",
       "毛細血管について",
     ]);
@@ -140,7 +142,6 @@ describe("レポートの標準の並び", () => {
       "見られた形",
       "計測値と所見",
       "撮影の条件",
-      "4項目の測定レベル",
       "今回の評価",
       "毛細血管について",
     ]);
@@ -169,7 +170,7 @@ describe("レポートの標準の並び", () => {
     const lines = screen.getAllByTestId("grade-basis-line").map((el) => el.textContent ?? "");
     expect(lines).toHaveLength(2);
     const basis=screen.getByTestId("grade-basis");
-    for(const t of ["今回の観察画像","見られた形","今回の評価","4項目の測定レベル","撮影の条件"]){
+    for(const t of ["今回の観察画像","見られた形","今回の評価","撮影の条件"]){
       expect(screen.getByRole("heading",{name:t}).compareDocumentPosition(basis)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     expect(lines[0]).toContain("ヘアピン型");
@@ -255,9 +256,12 @@ describe("レポートの標準の並び", () => {
     expect(card.textContent).toContain("数えた本数 3本／範囲 1.00 mm");
   });
 
-  it("本数の記録が無い回は「記録なし」と出し、数えた位置の説明は出さない", () => {
+  it("本数の記録が無い回は形を載せ、空の本数欄や数えた位置を出さない", () => {
     render(<ReportBody obs={obs({ densityPerMm: null, densityMeasurement: null })} />);
-    expect(screen.getByTestId("measurement-levels").textContent).toContain("本数の記録なし");
+    const visible=screen.getByTestId("six-results");
+    expect(visible.querySelector('[data-item="shape"]')).toBeTruthy();
+    expect(visible.querySelector('[data-item="count"]')).toBeNull();
+    expect(visible.textContent).not.toMatch(/総合評価|記録なし|0点/);
     expect(screen.queryByText(/番号の点/)).toBeNull();
   });
 
@@ -421,9 +425,11 @@ describe("レポートの書き方（結論から読める）", () => {
     expect(screen.getByTestId("report-guide").textContent).not.toContain("スタッフが書いたまとめです。");
   });
 
-  it("形の記録が無い回は、そのとおりに書く", () => {
+  it("形の記録が無い回は本数を載せ、形の評価を空欄で出さない", () => {
     render(<ReportBody obs={obs({ patterns: [] })} />);
-    expect(screen.getByText("今回は、形の記録がありません。")).toBeTruthy();
+    expect(screen.queryByText("今回は、形の記録がありません。")).toBeNull();
+    expect(screen.getByTestId("six-results").querySelector('[data-item="shape"]')).toBeNull();
+    expect(screen.getAllByTestId("site-grade-row")).toHaveLength(1);
     expect(screen.getByTestId("report-guide").getAttribute("data-level")).toBe("watch");
   });
 });
@@ -639,32 +645,82 @@ it("形だけの記録では読み取れた範囲と次の行動を案内し、�
   expect(screen.getByTestId("report-guide").textContent).not.toContain("血糖");
 });
 
-it("写真・動画の計測が無い場合も4項目の確認方法を案内し、偽の数値を出さない",()=>{
-  render(<ReportBody obs={obs({images:[],patterns:[],densityPerMm:null,densityFields:[],densityMeasurement:null})}/>);
-  const rows=screen.getAllByTestId("measurement-row");
-  expect(rows).toHaveLength(4);
-  expect(rows.map(r=>r.textContent).join("")).not.toContain("レベル1");
+it("数値がないとき、低評価や受診の理由を作らない。研究用の計測情報はスタッフだけに残す",()=>{
+  const visit=obs({images:[],patterns:[],densityPerMm:null,densityFields:[],densityMeasurement:null});
+  const {rerender}=render(<ReportBody obs={visit}/>);
+  expect(screen.queryByTestId("six-results")).toBeNull();
+  expect(screen.queryByTestId("measurement-levels")).toBeNull();
+  expect(screen.getByTestId("report-guide").textContent).not.toMatch(/測定不能|評価でき|医師|未測定|0点|総合評価/);
+  rerender(<ReportBody obs={visit} trialMode/>);
+  expect(screen.getAllByTestId("measurement-row")).toHaveLength(4);
   expect(screen.getByTestId("measurement-levels").textContent).not.toMatch(/測定不能|0 mm|0％/);
 });
-it("速度の単位と安定性の測定レベルを独立して表示する",()=>{
+
+it("動画の速さと安定性は別々に扱い、未校正の単位やスタッフの手順を載せない",()=>{
   const visit=obs({flowCheck:{version:1,parts:[30,60,90],issue:"ok"},segmentsPx:[30,60,90],
     flowSpeedMethod:"auto",flowSpeedPxPerSec:60,flowSpeedMmPerSec:null,calibrationUmPerPx:null});
-  const {rerender}=render(<ReportBody obs={visit}/>);
-  const level=(i:number)=>screen.getAllByTestId("measurement-row")[i].textContent;
-  expect(level(2)).toContain("レベル2");
-  expect(level(2)).toContain("未測定");
-  expect(document.body.textContent).not.toMatch(/μm\/px|ピクセル|校正値/);
-  rerender(<ReportBody obs={visit} prev={prior(7)}/>);
-  expect(document.body.textContent).not.toMatch(/μm\/px|ピクセル|校正値/);
-  expect(level(3)).toContain("ばらつき 40.8％");
-  expect(level(3)).toContain("レベル3");
-  rerender(<ReportBody obs={{...visit,calibrationUmPerPx:2,flowSpeedMmPerSec:0.12}}/>);
-  expect(level(2)).toContain("レベル3");
-  expect(level(2)).toContain("全3区間で速さを計測");
-  expect(level(3)).toContain("動画の前・中・後を比較");
-  expect(screen.getByTestId("measurement-levels").textContent).toContain("健康状態を表す点数ではありません");
-  rerender(<ReportBody obs={{...visit,flowCheck:undefined}}/>);
-  expect(level(3)).toContain("レベル2");
+  const {rerender}=render(<ReportBody obs={visit} prev={prior(7)}/>);
+  const row=(id:string)=>screen.getByTestId("six-results").querySelector('[data-item="'+id+'"]');
+  expect(row("speed")).toBeNull();
+  expect(row("stability")?.textContent).toContain("ばらつき 40.8％");
+  expect(document.body.textContent).not.toMatch(/μm\/px|ピクセル|校正値|スタッフ用|未測定/);
+  const measured={...visit,calibrationUmPerPx:2,flowSpeedMmPerSec:0.12};
+  rerender(<ReportBody obs={measured}/>);
+  expect(row("speed")?.textContent).toContain("0.12 mm/秒");
+  expect(row("stability")).toBeTruthy();
+  rerender(<ReportBody obs={{...measured,flowSpeedMethod:"manual",flowCheck:undefined}}/>);
+  expect(row("stability")).toBeNull();
+  expect(row("speed")).toBeTruthy();
+  rerender(<ReportBody obs={{...measured,flowCheck:{version:1,parts:[60,null,60],issue:"motion"}}}/>);
+  expect(row("stability")).toBeNull();
+  expect(row("speed")).toBeTruthy();
+  expect(screen.getByTestId("six-results").textContent).toContain("2区間の平均");
+  expect(document.body.textContent).not.toContain("撮り直して");
+  rerender(<ReportBody obs={{...measured,flowCheck:{version:1,parts:[null,null,60],issue:"motion"}}}/>);
+  expect(row("stability")).toBeNull();
+  expect(row("speed")).toBeNull();
+});
+
+it("速さだけで受診を勧めず、相談の必要がある所見は消さない",()=>{
+  const speedOnly=obs({patterns:[],densityPerMm:null,densityMeasurement:null,
+    flowSpeedMethod:"auto",flowSpeedPxPerSec:60,calibrationUmPerPx:2,flowSpeedMmPerSec:0.12});
+  const {rerender}=render(<ReportBody obs={speedOnly}/>);
+  expect(screen.getByTestId("report-guide").textContent).not.toMatch(/医師|受診/);
+  expect(screen.getByTestId("report-guide").textContent).toContain("0.12");
+  rerender(<ReportBody obs={{...speedOnly,flagGiant:true}}/>);
+  expect(screen.getByRole("alert").textContent).toContain("医療機関");
+});
+
+it("動画の有無、目盛り、揺れでスタッフの案内を切り替える",()=>{
+  const video={url:"blob:movie"} as NonNullable<ObservationRecord["video"]>;
+  expect(staffSteps(obs()).join("")).toContain("録画");
+  expect(staffSteps(obs({video})).join("")).toContain("2点");
+  expect(staffSteps(obs({video,flowSpeedPxPerSec:20})).join("")).toContain("動画の目盛り");
+  expect(staffSteps(obs({video,flowCheck:{version:1,parts:[null,30,null],issue:"motion"}})).join("")).toContain("指とカメラを固定");
+});
+
+it("6項目のどれが無くても総合点を出さず、実測のばらつき0％は記録する",()=>{
+  const visit=obs({densityMeasurement:{...measurement,loopWidth:summarizeLoopWidths([30,40,50])},
+    flowCheck:{version:1,parts:[60,60,60],issue:"ok"},flowSpeedMethod:"auto",
+    flowSpeedPxPerSec:60,flowSpeedMmPerSec:0.12,calibrationUmPerPx:2});
+  const rows=sixItems(visit);
+  expect(rows.filter(r=>r.result)).toHaveLength(6);
+  expect(rows[2].result?.value).toBe(40);
+  expect(rows[3].result?.value).toBeGreaterThan(390);
+  expect(rows[5].result?.value).toBe(0);
+  expect(scoreSix(rows)).toBeNull();
+  const rule:ScoringRule={version:"synthetic",points:id=>({count:8,shape:17,width:15,spacing:14,speed:14,stability:14})[id]};
+  for(const row of rows)expect(scoreSix(rows.map(r=>r===row ? {...r,result:null} : r),rule)).toBeNull();
+  expect(scoreSix(rows,{...rule,points:()=>Number.NaN})).toBeNull();
+  expect(scoreSix(rows,{...rule,points:()=>21})).toBeNull();
+  expect(scoreSix(rows,rule)).toMatchObject({total:82,grade:"B"});
+  const {rerender}=render(<ObservationResults obs={visit} prev={null}/>);
+  expect(screen.getByTestId("six-results").textContent).not.toContain("総合評価");
+  expect(screen.getByTestId("six-results").textContent).toContain("ばらつき 0％");
+  rerender(<ObservationResults obs={visit} prev={null} rule={rule}/>);
+  expect(screen.getByTestId("six-results").textContent).toContain("82");
+  rerender(<ObservationResults obs={{...visit,flowSpeedMmPerSec:null}} prev={null} rule={rule}/>);
+  expect(screen.getByTestId("six-results").textContent).not.toContain("総合評価");
 });
 
 it("撮影時の切り出し倍率と画面の表示倍率を区別し、元に戻しても撮影記録を保つ",()=>{

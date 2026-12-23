@@ -459,3 +459,48 @@
   .rp-numbered-diagram figcaption {font-size:10pt;line-height:1.35}
   .rp-three .digest-pattern .rp-numbered-diagram svg {height:25mm}
 }
+
+/* 観察結果。掲載項目だけで幅を分け、空の値や採点欄は作らない。 */
+.six-results {margin:1rem 0;color:#112e49;line-height:1.55;overflow-wrap:anywhere}
+.six-title {display:block;font-weight:700;margin-bottom:.5rem}
+.six-results dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.65rem 1.15rem}
+.six-results dl>div {border-top:2px solid #9abcc5;padding:.55rem 0 .2rem;min-width:0;break-inside:avoid}
+.six-results dt {font-size:1rem;font-weight:600}
+.six-results dd {margin:0}
+.six-results dd:first-of-type {display:flex;flex-wrap:wrap;gap:0 .55em;align-items:baseline;font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+.six-results dd b {font-size:.89em;color:#005f58}
+.six-results .six-prev {color:#285e69;font-weight:600}
+.six-results .six-note, .six-scope {font-size:1rem;color:#405a6b;margin-top:.22em}
+.six-scope {margin-top:.8em}
+.six-guide {margin-top:.9em}
+.six-score {display:flex;justify-content:space-evenly;align-items:center;flex-wrap:wrap;margin-block:.4em;font-variant-numeric:tabular-nums}
+.six-score strong {font-size:2em}
+.six-score svg {width:min(100%,280px)}
+@media screen and (min-width:1050px) {
+  .six-results dl {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .six-results dl:has(>div:nth-child(4):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media print {
+  .six-results {margin:3mm 0;line-height:1.38;break-inside:avoid}
+  .six-results dl {grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm 4mm}
+  .six-results dl>div {padding:1.6mm 0;border-top:1pt solid #9abcc5}
+  .six-results .six-title {font-size:12pt;margin-bottom:1mm}
+  .six-results dt,.six-results .six-note,.six-results .six-prev,.six-scope {font-size:10.6pt}
+  .six-results dd:first-of-type {font-size:12.5pt}
+  .rp-measurements .six-results dl {grid-template-columns:repeat(2,minmax(0,1fr));gap:3mm 6mm}
+  .rp-measurements .six-results .six-note {font-size:11.5pt}
+  .six-results.six-compact {margin:2mm 0 0;line-height:1.25}
+  .six-compact .six-title {display:none}
+  .six-compact dl {gap:1mm 4mm}
+  .six-compact dl>div {padding:1mm 0}
+  .six-compact dt,.six-compact .six-scope {font-size:10pt}
+  .six-compact dd:first-of-type {font-size:11pt}
+  .six-compact .six-scope {margin-top:1mm}
+}
+
+@media print {
+  .rp-measurements .six-results dl.six-segments {grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:3mm}
+  .rp-measurements .six-results .six-flow {margin-top:7mm}
+  .rp-measurements .six-results .six-title {font-size:13pt}
+  .rp-measurements .six-results dd:first-of-type {font-size:14pt}
+}
