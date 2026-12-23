@@ -61,7 +61,9 @@ export function Advice({obs,guide}:Pick<Props,"obs"|"guide">) {
   </section>;
 }
 
-function Sheets({obs,prev,steps,qr,guide}:Props) {
+type PageCount = 5 | 7;
+
+function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   const result=patientSummary(obs,prev,guide);
   const source=photosFor(obs);
   const primary=source.find(p=>p.id===primaryImageOf(obs)?.id) ?? source[0];
@@ -70,10 +72,10 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
   const left=prev ? photosFor(prev)[best?.i ?? Math.max(0,prev.images.findIndex(i=>i.isPrimary))] : null;
   const right=best ? source[best.j] : primary;
   const selected=recordedShapes(obs);
-  const mast=(page:number,title:string)=><>
-    <div className="digest-head"><LogoMark size={36}/><b>毛細血管観察レポート</b><span>メディプロ医薬　{page} / 5</span></div>
+  const mast=(page:number,title?:string)=><>
+    <div className="digest-head"><LogoMark size={36}/><b>毛細血管観察レポート</b><span>メディプロ医薬　{page} / {total}</span></div>
     <div className="digest-id"><span>{obs.subjectName} 様</span><span>{date(obs.observedAt)}　{fingerLabel(obs.finger)}</span></div>
-    <h1>{title}</h1>
+    {title && <h1>{title}</h1>}
     {obs.subjectName.includes("（ダミー）") && <b>表示確認用の架空の記録です。</b>}
   </>;
   const image=(p:typeof primary | null,caption:string)=><div>
@@ -144,46 +146,114 @@ function Sheets({obs,prev,steps,qr,guide}:Props) {
       })}
       {selected.length>3 && <p>ほかの{selected.length-3}種類も、巻末の図に「今回」と記しています。</p>}
       <div className="advice-bottom">
-        <Advice obs={obs} guide={guide}/>
+        {total===5 && <Advice obs={obs} guide={guide}/>}
         {qr && <div className="digest-foot"><img src={qr} alt="詳細版のQRコード"/><p>詳細版を開く</p></div>}
       </div>
-      <IngredientSheet compact/>
+      {total===5 && <IngredientSheet compact/>}
     </section>
-    <PatternAppendix obs={obs} digest/>
+    {total===7 && <>
+      <section className="digest-page rp-measurements">
+        {mast(4,"測定結果の読み方")}
+        <MeasurementLevels obs={obs} prev={prev}/>
+        <Advice obs={obs} guide={guide}/>
+      </section>
+      <section className="digest-page rp-food">
+        {mast(5)}
+        <IngredientSheet/>
+      </section>
+    </>}
+    <PatternAppendix obs={obs} digest={total}/>
   </>;
 }
 
-export function PrintDigest(props:Props) {
-  const [open,setOpen]=useState(false);
+type PrintProps = Props & { host?:HTMLElement|null };
+type PrintMode = PageCount | "full";
+
+export function PrintDigest({host,...props}:PrintProps) {
+  const [total,setTotal]=useState<PrintMode|null>(null);
+  const [error,setError]=useState("");
+  const dialog=useRef<HTMLDialogElement>(null);
   const root=useRef<HTMLDivElement>(null);
   useEffect(()=>{
-    if (!open || !root.current) return;
+    if (!total) return;
+    const content=total==="full" ? document.getElementById("report-print") : root.current;
+    if (!content) {setTotal(null);return;}
+    const layout=total==="full"?"large":"digest";
     let stopped=false;
-    const images=Array.from(root.current.querySelectorAll("img"));
-    const done=()=>{
-      if (document.documentElement.dataset.print==="digest") delete document.documentElement.dataset.print;
-      if (!stopped) setOpen(false);
+    const images=Array.from(content.querySelectorAll("img"));
+    const html=document.documentElement;
+    const previous=html.dataset.print;
+    let timer:number;
+    const cleanup=()=>{
+      stopped=true;
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint",done);
+      if (html.dataset.print===layout) {
+        if(previous && previous!=="digest") html.dataset.print=previous;
+        else delete html.dataset.print;
+      }
     };
-    let timer=window.setTimeout(done,20000);
-    void Promise.all([document.fonts.ready,...images.map(img=>img.decode().catch(()=>{}))]).then(()=>{
+    const done=()=>{
+      if(stopped)return;
+      cleanup();
+      setTotal(null);
+    };
+    const fail=(message:string)=>{
+      if (stopped)return;
+      done();
+      setError(message);
+      if(dialog.current && !dialog.current.open)dialog.current.showModal();
+    };
+    timer=window.setTimeout(()=>fail("印刷の準備に時間がかかっています。通信を確認してもう一度お試しください。"),20000);
+    // 読み込みに失敗した写真やQRを、空白のまま印刷しない。
+    const ready=images.map(async img=>{
+      try { await img.decode(); } catch {
+        if (!img.complete || !img.naturalWidth) throw new Error("image");
+      }
+    });
+    void Promise.all([document.fonts?.ready,...ready]).then(()=>{
       if (stopped) return;
-      clearTimeout(timer);
-      document.documentElement.dataset.print="digest";
+      window.clearTimeout(timer);
+      html.dataset.print=layout;
       window.addEventListener("afterprint",done,{once:true});
       timer=window.setTimeout(done,120000);
       try { window.print(); }
-      catch { done(); }
-    });
-    return ()=>{
-      stopped=true;
-      clearTimeout(timer);
-      window.removeEventListener("afterprint",done);
-      done();
-    };
-  },[open]);
-  return <div className="no-print mb-3 flex justify-end">
-    <button type="button" className="min-h-12 rounded border border-[var(--accent)] px-4 text-base font-bold text-[var(--accent)]"
-      disabled={open} onClick={()=>setOpen(true)}>{open?"印刷を準備中…":"要約版を印刷（A4・5ページ）"}</button>
-    {open && createPortal(<div ref={root} id="scope-digest"><Sheets {...props}/></div>, document.body)}
-  </div>;
+      catch { fail("印刷画面を開けませんでした。ブラウザーの設定をご確認ください。"); }
+    },()=>fail("写真またはQRコードを読み込めませんでした。レポートを開き直してから印刷してください。"));
+    return cleanup;
+  },[total]);
+
+  const choose=(pages:PrintMode)=>{
+    dialog.current?.close();
+    setError("");
+    setTotal(pages);
+  };
+  const trigger=<button type="button" aria-haspopup="dialog" disabled={total!==null}
+    className={"rp-print-trigger"+(host && props.obs.status==="finalized"?" is-primary":"")}
+    onClick={()=>{setError("");dialog.current?.showModal();}}>
+    {total ? "印刷を準備中…" : "印刷する"}
+  </button>;
+  return <>
+    {host ? createPortal(trigger,host) : <div className="no-print mb-3 flex justify-end">{trigger}</div>}
+    {typeof document!=="undefined" && createPortal(
+      <dialog ref={dialog} className="rp-print-dialog no-print" aria-label="印刷するレポートを選択"
+        onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
+        <div>
+          <h2>印刷するレポートを選択</h2>
+          <p>5ページ版と7ページ版は、最後の2ページに28型の解説が付きます。</p>
+          {error && <p role="alert">{error}</p>}
+          <button type="button" onClick={()=>choose(5)} aria-label="要約版を印刷（A4・5ページ）">
+            <b>5ページ　要約版</b><span>今回の結果、前回との比較、主な形と食品の紹介</span>
+          </button>
+          <button type="button" onClick={()=>choose(7)} aria-label="解説版を印刷（A4・7ページ）">
+            <b>7ページ　解説版</b><span>4項目の測定結果と、食品・料理例を各1ページで詳しく紹介</span>
+          </button>
+          <button type="button" onClick={()=>choose("full")} aria-label="全文を印刷">
+            <b>全文を印刷</b><span>すべての写真や所見を掲載。ページ数は記録の量で変わります。</span>
+          </button>
+          <button type="button" onClick={()=>dialog.current?.close()}>閉じる</button>
+        </div>
+      </dialog>,document.body)}
+    {total && total!=="full" && createPortal(<div ref={root} id="scope-digest"><Sheets {...props} total={total}/></div>,document.body)}
+  </>;
 }

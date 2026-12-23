@@ -384,6 +384,35 @@ try {
         assert.ok(Math.abs((marker.y+marker.height/2-photo.y)/photo.height-.45)<.015);
       }
       await page.evaluate(()=>{window.print=()=>{window.printed=true}});
+      const choosePrint=async()=>{
+        await page.evaluate(()=>{window.printed=false});
+        await button("印刷する").click();
+        const box=page.getByRole("dialog",{name:"印刷するレポートを選択"});
+        await box.waitFor();
+        assert.equal(await box.locator("button").count(),4);
+        assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        return box;
+      };
+      const chooser=await choosePrint();
+      await chooser.getByRole("button",{name:"閉じる"}).click();
+      assert.equal(await page.evaluate(()=>window.printed),false);
+      await choosePrint();
+      // 写真が1枚だけ読み込めない場合、白紙で印刷せず、選び直せる。
+      await page.evaluate(()=>{
+        const decode=HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode=function(){
+          if(this.closest("#scope-digest")){
+            HTMLImageElement.prototype.decode=decode;
+            Object.defineProperty(this,"naturalWidth",{value:0});
+            return Promise.reject(new Error("test image"));
+          }
+          return decode.call(this);
+        };
+      });
+      await button("要約版を印刷（A4・5ページ）").click();
+      await chooser.getByRole("alert").waitFor();
+      assert.equal(await page.evaluate(()=>window.printed),false);
+      await page.locator("#scope-digest").waitFor({state:"detached"});
       await button("要約版を印刷（A4・5ページ）").click();
       await page.waitForFunction(()=>window.printed);
       await page.emulateMedia({media:"print"});
@@ -417,7 +446,37 @@ try {
       await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
       await page.locator("#scope-digest").waitFor({state:"detached"});
       await page.emulateMedia({media:"screen"});
-      console.log("comparison drag, zoom, wipe, 28-pattern positions and five-page print passed");
+      await choosePrint();
+      await button("解説版を印刷（A4・7ページ）").click();
+      await page.waitForFunction(()=>window.printed);
+      await page.emulateMedia({media:"print"});
+      const extended=page.locator("#scope-digest");
+      await extended.waitFor();
+      assert.equal(await extended.locator(".digest-page").count(),7);
+      const heads=await extended.locator(".digest-head span").allTextContents();
+      assert.deepEqual(heads.map(x=>x.trim().slice(-5)),["1 / 7","2 / 7","3 / 7","4 / 7","5 / 7","6 / 7","7 / 7"]);
+      assert.equal(await extended.locator(".rp-measurements .ml-row").count(),4);
+      assert.equal(await extended.locator(".rp-food .ingredient-sheet article").count(),4);
+      assert.equal(await extended.locator(".ingredient-note,.measure-sheet").count(),0);
+      assert.equal(await extended.locator(".rp-sheet .rp-entry svg").count(),28);
+      assert.equal(await extended.locator(".advice-end").count(),await report.locator(".advice-end").count());
+      assert.equal(await report.isVisible(),false);
+      const pdf7=await page.pdf({preferCSSPageSize:true,printBackground:true});
+      assert.equal((pdf7.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length,7,"seven-page print");
+      await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
+      await extended.waitFor({state:"detached"});
+      await page.emulateMedia({media:"screen"});
+      await choosePrint();
+      await button("全文を印刷").click();
+      await page.waitForFunction(()=>window.printed);
+      await page.emulateMedia({media:"print"});
+      assert.equal(await page.locator("html").getAttribute("data-print"),"large");
+      assert.equal(await report.isVisible(),true);
+      assert.equal(await extended.count(),0);
+      assert.equal(await report.locator(".rp-entry").count(),28);
+      await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
+      await page.emulateMedia({media:"screen"});
+      console.log("comparison drag, zoom, wipe, cancel, 28-pattern positions and 5 / 7 / full print passed");
       await button("編集する").click();
       await page.evaluate(() => {
         const answer = {configured:true,quality:"partial",candidates:[

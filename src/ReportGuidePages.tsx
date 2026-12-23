@@ -40,12 +40,12 @@ export function FocusList({obs}:{obs:Visit}) {
 }
 
 // 同じ見開きを、画面・QR・通常印刷・A4要約に共用。選択された形だけに印を付ける。
-export function PatternAppendix({obs,digest=false}:{obs:Visit;digest?:boolean}) {
+export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
   const marked=new Set(obs.patterns);
   return <>{[0,14].map((offset,side)=><section key={offset} className={"rp-sheet"+(digest?" digest-page":"")}
     aria-label={"毛細血管の28型　"+(offset+1)+"〜"+(offset+14)} data-testid="pattern-sheet">
     <div className="digest-head"><LogoMark size={32}/><b>付録　毛細血管の28型</b>
-      <span>メディプロ医薬　{digest ? (side+4)+" / 5" : "資料 "+(side+1)+" / 2"}</span></div>
+      <span>メディプロ医薬　{digest ? (digest-1+side)+" / "+digest : "資料 "+(side+1)+" / 2"}</span></div>
     <div className="rp-title"><b>形の理由と症状　No.{offset+1}〜{offset+14}</b>
       <span>「今回」はこの観察で記録した形です。</span></div>
     <div className="rp-preamble">28型はこのアプリ独自の分類です。「症状」はご本人に確認する例で、写真から症状を判断したものではありません。形と症状が一対一で対応するわけではありません。</div>

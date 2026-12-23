@@ -72,7 +72,7 @@ const DISCLAIMER =
 
 /** 種データのダミーレポートかどうか（対象者名に「（ダミー）」を含む）。 */
 /**
- * レポートを印刷する。画面のボタンは large（お渡し用。文字を大きくして読みやすくする）だけ。
+ * 全文の印刷。5・7ページ版は ReportDigest の専用レイアウトで出力する。
  * compact（控え用。文字を小さくして枚数を少なくする）は、2026-11-29 にユーザーの判断「枚数を少なくはいらない」で
  * ボタンを外した。印刷の指定（theme.css）は残してある。
  * 切り替えは html の data-print 属性で行い、大きさそのものは theme.css の @media print にある。
@@ -156,11 +156,13 @@ export function useQrDataUrl(id: string, token: string | null) {
 export function ReportBody({
   obs,
   prev: supplied,
+  printHost,
   qrDataUrl,
   trialMode = false,
   history,
 }: {
   obs: Observation;
+  printHost?: HTMLElement | null;
   /** 同じ顧客の、この回までの本数の記録（推移グラフ用）。2回分以上あるときだけグラフを出す。 */
   history?: TrendInput[];
   /** 同じ対象者の直前の観察（ビフォアアフター比較欄用）。なければ欄ごと出さない。 */
@@ -346,7 +348,7 @@ export function ReportBody({
       </div>
 
       <div className="px-5 py-4 sm:px-7">
-        <PrintDigest key={obs.id} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
+        <PrintDigest key={obs.id} host={printHost} obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide} />
         <Overview obs={obs} prev={prev} guide={guide}/>
         {flags.length>0 && <p className="r-small mt-2">
           {flags.map(f=>capillaryClinicalFlagLabels[f]).join("、")}。{obs.referralGiven && "受診のご案内をしました。"}
