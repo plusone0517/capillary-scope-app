@@ -214,11 +214,15 @@
 .rp-entry {border-top:1px solid #a9bfd1;padding:.65em 0;break-inside:avoid}
 .rp-entry b span {color:#186098}
 .rp-shape {line-height:1.28;margin-bottom:.26em}
-.rp-shape .rp-key-icon{margin-left:auto;font-size:.9em;gap:.23em}
+.rp-point .rp-key-icon{font-size:.88em;gap:.22em;margin-top:.12em}
 .rp-entry em {color:#14538a;border:1px solid currentColor;padding:0 .25em;flex-shrink:0;font-size:.86em;font-weight:700;font-style:normal}
 .rp-entry .rp-drawing {width:19%;height:2.28em;flex-shrink:0}
-.rp-point {display:block;font-size:1.03em;color:#112f4c}
-.rp-detail {color:#304b62}
+.rp-point {display:flex;align-items:flex-start;gap:.52em;color:#17354c}
+.rp-point + .rp-point {margin-top:.38em}
+.rp-point strong {color:#102f4b;font-weight:700}
+.rp-cite {font-size:.77em;vertical-align:super;line-height:0;white-space:nowrap;color:#165591;font-weight:700;text-decoration:underline}
+
+.rp-entry .rp-detail {list-style:none;padding:0;margin:0}
 .rp-check {color:#145488}
 .rp-context {border-top:1.5px solid #57788e;padding:.45em 0;font-weight:600}
 .rp-source {font-size:.84em;padding-top:.4em;border-top:1px solid #abc2d5;display:flex;align-items:baseline;gap:1em}
@@ -239,7 +243,7 @@
     .rp-sheet .digest-head b{width:100%;font-size:1.14em}
     .rp-sheet .digest-head{gap:.25em}
     .rp-shape b{font-size:.95em}
-    .rp-shape .rp-key-icon{margin-left:0}
+    .rp-point{gap:.33em}
     .rp-source{display:block}
   }
 }
@@ -251,20 +255,23 @@
   .rp-letters>div:last-child{grid-column:1 / -1}
   .rp-sheet {width:100%;break-before:page;padding:1.3mm 3mm;font-size:10.4pt;line-height:1.33;print-color-adjust:exact}
   .rp-sheet .digest-head {padding-bottom:1.3mm;gap:3.5mm}
-  .rp-sheet .digest-head b {font-size:16.5pt}
+  .rp-sheet .digest-head b {font-size:14.8pt}
   .rp-sheet .digest-head strong {font-size:12pt}
   .rp-sheet .rp-preamble {font-size:10.2pt;line-height:1.3;margin:1.45mm 0}
   .rp-legend {padding:1.55mm 0 1.8mm;column-gap:4mm;font-size:11.2pt}
   .rp-legend small {font-size:9.4pt}
   .rp-atlas {grid-template-rows:repeat(7,31.5mm);column-gap:6mm}
-  .rp-entry {padding:1.25mm 0;line-height:1.3;font-size:10.2pt;line-break:strict}
-  .rp-entry .rp-drawing {width:16mm;height:7.6mm}
-  .rp-shape {margin-bottom:.45mm;gap:1.25mm;min-height:7.6mm}
+  .rp-entry {padding:1mm 0 .6mm;line-height:1.28;font-size:9.9pt;line-break:strict}
+  .rp-entry .rp-drawing {width:16mm;height:6.75mm}
+  .rp-shape {margin-bottom:.65mm;gap:1.25mm;min-height:6.75mm}
   .rp-shape b {font-size:10.4pt}
-  .rp-shape .rp-key-icon {font-size:9.6pt}
-  .rp-point {font-size:11.2pt;line-height:1.34;margin-bottom:.4mm}
+  .rp-point .rp-key-icon {font-size:9pt;gap:.18em;margin-top:0;line-height:1.4}
+  .rp-point .rp-key-icon svg {width:1.28em;height:1.28em}
+  .rp-point{gap:1.15mm}
+  .rp-point + .rp-point{margin-top:.68mm}
+  .rp-cite{font-size:7pt;text-decoration:none}
   .rp-context {font-size:10pt;padding:1.1mm 0}
-  .rp-sheet .rp-source {font-size:8.5pt;padding-top:1.1mm;line-height:1.32}
+  .rp-sheet .rp-source {font-size:8.25pt;padding-top:1mm;line-height:1.26;gap:.65em}
   .digest-page .digest-id {padding:2mm 0}
   .digest-page h1{margin:1.4mm 0 2.2mm;font-size:21pt}
   .digest-page h2{margin-top:2mm;padding-top:2mm}
