@@ -25,7 +25,7 @@ export function PatternEvidence({ obs, code, name, research }: {
         <PatternDiagram code={code} title={name + "の模式図"} className="h-36 w-full rounded border border-[var(--border)]" />
       </figure>
       <figure className="min-w-0">
-        <figcaption className="r-small font-bold">{source}{match.partial && "（一部のみ）"}{!frame && <span className="rp-capture">{zoomLabel(measurements(obs).get(match.imageKey))}</span>}</figcaption>
+        <figcaption className="r-small font-bold">{source}{match.partial && "（一部のみ）"}{!frame && <span className="rp-capture">{zoomLabel(measurements(obs).get(match.imageKey), obs.images[index]?.frame)}</span>}</figcaption>
         <div className="flex h-36 items-center justify-center rounded bg-[var(--paper)]">
           {image.url ? (
             <div className="relative max-w-full">

@@ -520,6 +520,19 @@ describe("数えた位置の重ね表示", () => {
 });
 
 describe("実画像と28型の照合", () => {
+  it("本数未記録の照合写真は同じ画像の倍率のみを表示する",()=>{
+    const base={frameWidth:640,frameHeight:480,cameraZoom:null};
+    render(<ReportBody obs={obs({
+      images:[{id:"first",url:"blob:one",isPrimary:true,frame:{...base,digitalZoom:1,fraction:1}},
+        {id:"next",url:"blob:two",isPrimary:false,frame:{...base,digitalZoom:3,fraction:1/3}}],
+      densityPerMm:null, densityFields:[], densityMeasurement:null,patterns:["tissue_proliferation"],
+      patternMatches:[{code:"tissue_proliferation",reason:"観察",confidence:"high",imageKey:"next",partial:false,totalFrames:2,hitFrames:1}]
+    })}/>);
+    const match=screen.getByTestId("pattern-evidence");
+    expect(match.textContent).toContain("ズーム 3倍");
+    expect(match.textContent).not.toContain("ズーム 1倍");
+    expect(match.closest("article")?.textContent).toContain("階段");
+  });
   const matches = selectedMatches(aggregateCandidates([
     { previewUrl:"blob:photo", candidates:[
       {code:"normal", confidence:"medium", reason:"最初の候補", location:{x:40,y:20}},

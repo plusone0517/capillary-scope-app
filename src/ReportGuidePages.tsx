@@ -88,7 +88,7 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
   ],
   microcirculation_onset: [
     ["medical","血管の傾きで細く見えます。寒さや緊張で血管が縮むこともあります。",18],
-    ["general","冷水で指が白や紫になり、しびれや痛みが出ることがあります。",18],
+    ["general","冷水で指が白や紫になり、しびれたり痛んだりするのがレイノー現象です。",18],
   ],
   allergy_prone: [
     ["medical","血管が皮膚の奥に向かって立つと、手前の先端だけが見えます。",2],
@@ -110,8 +110,9 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
     ["research","中高年の男性で、喫煙頻度と輪の幅に関連がありました。",5],
   ],
   cardiac_decline: [
-    ["medical","奥の静脈が網のように透けたもの。症状のない人にも見えます。",1],
-    ["general","朝に指の関節が腫れ、こわばって手を握りにくい日が続くなら受診を。",20],
+    ["medical","奥の静脈が透けて見えます。",1],
+    ["general","朝、指の関節が腫れ、こわばって握りにくい日が続くなら受診を。",20],
+    ["research","関節リウマチでも見られます。",2],
   ],
   hormone_imbalance: [
     ["medical","皮膚のむくみや光の反射で、血管の境目がぼやけます。",1],
@@ -149,8 +150,8 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
     ["general","寒さで白くなった指に血流が戻ると、赤くなり痛むことがあります。",18],
   ],
   renal_decline: [
-    ["medical","血流の見えない所が空きます。",10],
-    ["general","無症状でも家庭血圧を確認。",22],
+    ["medical","血流が見えず間が空きます。",10],
+    ["general","症状がなくても家庭血圧を確認。",22],
     ["research","高血圧の人では、血液が流れる毛細血管が少ない傾向がありました。",11],
   ],
   autoimmune_lupus: [
@@ -159,7 +160,7 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
   ],
   inflammation: [
     ["medical","ささくれなどの傷から細菌が入ると、爪の周りに炎症が起きます。",12],
-    ["general","熱を持って腫れる、ズキズキした痛みがある、膿が出る場合は受診を。",12],
+    ["general","赤く腫れて熱を持つ、ズキズキした痛みや膿がある場合は早めに受診を。",12],
   ],
   anemia: [
     ["medical","赤血球の流れや皮膚との色の差で薄く写ります。写真で貧血は測れません。",10],
@@ -180,8 +181,9 @@ const referenceNotes:Record<string,[Note,Note,Note?]>={
     ["research","乾癬の人に多いとの報告です。",14],
   ],
   glomerular: [
-    ["medical","先端の線が重なり丸く見えます。一本の血管が太くなる形と区別します。",2],
+    ["medical","先端が糸玉のように見えます。",2],
     ["general","爪に小さなくぼみがいくつもあり、爪が浮くときは皮膚科へ。",25],
+    ["research","乾癬の人での報告があります。",15],
   ],
   comma: [
     ["medical","皮膚の奥に血管の片側が隠れると、曲がった部分だけが写ります。",2],
@@ -217,6 +219,7 @@ const references: Record<number,string> = {
   12:"https://www.gloshospitals.nhs.uk/our-services/services-we-offer/trauma-orthopaedics/hand-clinic/infection-in-the-hand-and-wrist/paronychia-infection-of-the-nail-bed/",
   13:pubmed(30877018),
   14:pubmed(22892767),
+  15:"https://www.termedia.pl/Original-paper-r-nEvaluation-of-the-nailfold-skin-capillaroscopic-modifications-of-psoriatic-patients-and-levels-of-the-transforming-growth-factor-and-vascular-endothelial-growth-factor-an-initiative-%2C7%2C17969%2C1%2C1.html",
   17:"https://pmc.ncbi.nlm.nih.gov/articles/PMC3828842/",
   18:"https://www.nhs.uk/conditions/raynauds/",
   19:"https://dmic.jihs.go.jp/general/about-dm/010/010/01.html",
@@ -232,8 +235,8 @@ const sources=[
    "5 生活習慣 PMC9200324　7 腹部肥満 34150434　8 糖尿病網膜症 40534817　10 血流 11136289　12 NHS 爪周囲炎",
    "18 NHS レイノー現象　19 糖尿病情報センター　20 NHS 関節リウマチ　21 難病情報センター「皮膚筋炎」　８桁はPMID"],
   ["1 形 DOI 10.1186/s42358-018-0046-4　2 観察 34877857　3 血糖 37424059　4 難病情報センター「全身性強皮症」",
-   "10 血流 11136289　11 血圧 32603698　12 爪周囲炎　13 喫煙 30877018　14 乾癬 22892767　17 新生血管 PMC3828842　18 NHS レイノー現象",
-   "19 糖尿病情報センター　22 NHS 高血圧　23 NHS 貧血　24 NHS 乾癬　25 日本皮膚科学会「爪の病気」　８桁はPMID"],
+   "10 血流 11136289　11 血圧 32603698　12 NHS 爪周囲炎　13 喫煙 30877018　14 乾癬 22892767　15 乾癬 Termedia 17969",
+   "17 新生血管 PMC3828842　18 NHS レイノー現象　19 糖尿病情報センター　22〜24 NHS 血圧・貧血・乾癬　25 日本皮膚科学会　８桁はPMID"],
 ] as const;
 
 export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
@@ -259,7 +262,7 @@ export function PatternAppendix({obs,digest}:{obs:Visit;digest?:5|7}) {
           <ul className="rp-detail" data-testid="shape-symptom">
             {notes.map(([kind,text,source])=><li className="rp-point" key={kind}>
               <ReferenceKey kind={kind}/>
-              <span>{text.split(/(高血圧|寝つき|飲酒の頻度|喫煙頻度|皮膚筋炎|腹部肥満|全身性強皮症|全身性エリテマトーデス|乾癬|HbA1c|網膜症|白や紫|しびれ|発疹|息切れ|膿|傷が治りにくい|強い渇き|むくみ|関節の痛み)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
+              <span>{text.split(/(高血圧|寝つき|飲酒の頻度|喫煙頻度|皮膚筋炎|関節リウマチ|腹部肥満|全身性強皮症|全身性エリテマトーデス|乾癬|HbA1c|網膜症|白や紫|しびれ|発疹|息切れ|膿|傷が治りにくい|強い渇き|むくみ|関節の痛み)/).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}{source&&<a href={references[source]} target="_blank" rel="noopener noreferrer"
                 aria-label={"出典"+source+"を開く"} className="rp-cite">[{source}]</a>}</span>
             </li>)}
           </ul>
