@@ -521,6 +521,7 @@ export function SimpleNewScreen({
   });
 
   const handleSave = () => {
+    if (create.isPending || create.isSuccess) return;
     if (!customer) {
       setError("お客様を選んでください。");
       return;
@@ -923,11 +924,11 @@ export function SimpleNewScreen({
           </div>}
             <button
               type="button"
-              disabled={create.isPending || aiPhase === "working" || writing}
+              disabled={create.isPending || create.isSuccess || aiPhase === "working" || writing}
               onClick={handleSave}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
-              {create.isPending ? "保存しています…" : "保存してレポートを作成"}
+              {create.isPending ? "下書きを保存しています…" : "下書き保存して確認する"}
             </button>
           </div>
         </div>

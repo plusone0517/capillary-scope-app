@@ -35,6 +35,13 @@ it("下書きの確定→実際のQR描画→手動で記録→スマホの受�
   expect(issue).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(box.getByText("レポートを確定してQRを表示"));
+  const review=screen.getByRole("dialog",{name:"未記録の項目を確認"});
+  expect(review.textContent).toContain("本数");
+  expect(issue).not.toHaveBeenCalled();
+  fireEvent.click(within(review).getByText("戻って確認する"));
+  expect(issue).not.toHaveBeenCalled();
+  fireEvent.click(box.getByText("レポートを確定してQRを表示"));
+  fireEvent.click(screen.getByText("この内容で確定してQRを発行する"));
   const qr = await box.findByTestId("report-qr", {}, {timeout:3000});
   expect(decodeURIComponent(qr.getAttribute("src")!)).toContain("<svg");
   expect(screen.getByAltText("受け取りQRコード").getAttribute("src")).toBe(qr.getAttribute("src"));
@@ -116,10 +123,14 @@ it("今回の動画のみ発行時に選択し、再発行時にはオフへ戻�
   fireEvent.click(choice);
   expect(issue).not.toHaveBeenCalled();
   fireEvent.click(box.getByText("QRコードを発行する"));
+  expect(screen.getByRole("dialog",{name:"未記録の項目を確認"}).textContent).toContain("血流の速さ");
+  expect(issue).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("この内容でQRを発行する"));
   await box.findByTestId("report-qr");
   expect(issue).toHaveBeenCalledWith({reportId:"rep-5",includeVideoPath:storagePath});
   expect(screen.getByText(/発行済みのQR.*今回の動画あり/)).toBeTruthy();
   expect(choice.checked).toBe(false);
   fireEvent.click(screen.getByText("動画なしでQRを再発行"));
+  fireEvent.click(screen.getByText("この内容でQRを発行する"));
   await waitFor(()=>expect(issue).toHaveBeenLastCalledWith({reportId:"rep-5"}));
 });

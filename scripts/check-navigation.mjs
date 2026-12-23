@@ -303,10 +303,21 @@ try {
     }
     await page.getByRole("button",{name:mode === "一般" ? /^AI解析をする/ : /^AIに判定させる/}).click();
     await page.getByText(/まっすぐなヘアピン型がそろって並んでいます/).first().waitFor();
-    await button("保存してレポートを作成").click();
+    await button("下書き保存して確認する").click();
     const report = page.locator("#report-print");
     const matches = report.getByTestId("pattern-evidence");
     await report.getByTestId("measurement-levels").waitFor();
+    await page.getByText("下書き保存済み",{exact:true}).waitFor();
+    if(mode==="一般"){
+      const review=page.getByRole("dialog",{name:"未記録の項目を確認"});
+      await button("レポートを確定してQRを発行").click();
+      await review.getByText("本数",{exact:true}).waitFor();
+      await review.getByRole("button",{name:"戻って確認する"}).click();
+      await button("印刷・PDF保存").click();
+      await review.getByRole("button",{name:"この内容で印刷・PDF保存に進む"}).click();
+      await page.getByRole("dialog",{name:"印刷するレポートを選択"}).getByRole("button",{name:"閉じる"}).click();
+      await page.getByText("下書き保存済み",{exact:true}).waitFor();
+    }
     assert.equal(await report.getByTestId("ingredient-sheet").locator("article").count(),4);
     assert.equal(await report.getByTestId("shape-symptom").count(),28);
     await button("測り方ガイド").click();
@@ -389,7 +400,9 @@ try {
       await page.evaluate(()=>{window.print=()=>{window.printed=true}});
       const choosePrint=async()=>{
         await page.evaluate(()=>{window.printed=false});
-        await button("印刷する").click();
+        await button("印刷・PDF保存").click();
+      const pending=page.getByRole("dialog",{name:"未記録の項目を確認"});
+      if(await pending.isVisible())await pending.getByRole("button",{name:"この内容で印刷・PDF保存に進む"}).click();
         const box=page.getByRole("dialog",{name:"印刷するレポートを選択"});
         await box.waitFor();
         assert.equal(await box.locator("button").count(),4);
@@ -455,8 +468,9 @@ try {
       assert.equal(await page.locator(".ml-compact strong").count(),4);
       console.log("digest layout",await page.locator(".digest-page").evaluateAll(pages=>pages.map(s=>s.clientHeight)));
       assert.equal(await report.isVisible(),false);
-      const pdf = await page.pdf({preferCSSPageSize:true,printBackground:true});
-      const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
+            assert.match(await page.title(),/^毛細血管観察レポート_\d{8}_\d{4}_5P$/);
+    const pdf = await page.pdf({preferCSSPageSize:true,printBackground:true});
+    const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
       assert.equal(pages,5,"digest PDF page count");
       await page.evaluate(()=>{window.dispatchEvent(new Event("afterprint"));});
       await page.locator("#scope-digest").waitFor({state:"detached"});

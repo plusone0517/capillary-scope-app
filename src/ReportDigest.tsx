@@ -1,3 +1,4 @@
+import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { IngredientSheet } from "./IngredientSheet";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -184,6 +185,7 @@ type PrintProps = Props & { host?:HTMLElement|null };
 type PrintMode = PageCount | "full";
 
 export function PrintDigest({host,...props}:PrintProps) {
+  const check=useReportSaveCheck();
   const [total,setTotal]=useState<PrintMode|null>(null);
   const [error,setError]=useState("");
   const dialog=useRef<HTMLDialogElement>(null);
@@ -197,9 +199,14 @@ export function PrintDigest({host,...props}:PrintProps) {
     const images=Array.from(content.querySelectorAll("img"));
     const html=document.documentElement;
     const previous=html.dataset.print;
+    const priorTitle=document.title;
+    const date=new Date(props.obs.observedAt);
+    const stamp=Number.isFinite(date.getTime()) ? new Date(date.getTime()+9*3600000).toISOString().slice(0,16).replace("T","_").replace(/[-:]/g,"") : "";
+    const title=["毛細血管観察レポート",stamp,total==="full"?"全文":total+"P"].filter(Boolean).join("_");
     let timer:number;
     const cleanup=()=>{
       stopped=true;
+      if(document.title===title)document.title=priorTitle;
       window.clearTimeout(timer);
       window.removeEventListener("afterprint",done);
       if (html.dataset.print===layout) {
@@ -231,11 +238,12 @@ export function PrintDigest({host,...props}:PrintProps) {
       html.dataset.print=layout;
       window.addEventListener("afterprint",done,{once:true});
       timer=window.setTimeout(done,120000);
+      document.title=title;
       try { window.print(); }
       catch { fail("印刷画面を開けませんでした。ブラウザーの設定をご確認ください。"); }
     },()=>fail("写真またはQRコードを読み込めませんでした。レポートを開き直してから印刷してください。"));
     return cleanup;
-  },[total]);
+  },[total,props.obs.observedAt]);
 
   const choose=(pages:PrintMode)=>{
     dialog.current?.close();
@@ -244,16 +252,22 @@ export function PrintDigest({host,...props}:PrintProps) {
   };
   const trigger=<button type="button" aria-haspopup="dialog" disabled={total!==null}
     className={"rp-print-trigger"+(host && props.obs.status==="finalized"?" is-primary":"")}
-    onClick={()=>{setError("");dialog.current?.showModal();}}>
-    {total ? "印刷を準備中…" : "印刷する"}
+    onClick={()=>{setError("");check.run({
+      missing:host?missingItems(props.obs):[],label:"この内容で印刷・PDF保存に進む",
+      note:"記録のない項目は未記録のまま印刷されます。印刷やPDF保存だけではQRは発行されません。",
+      proceed:()=>dialog.current?.showModal()
+    });}}>
+    {total ? "印刷を準備中…" : "印刷・PDF保存"}
   </button>;
   return <>
+    {check.dialog}
     {host ? createPortal(trigger,host) : <div className="no-print mb-3 flex justify-end">{trigger}</div>}
     {typeof document!=="undefined" && createPortal(
       <dialog ref={dialog} className="rp-print-dialog no-print" aria-label="印刷するレポートを選択"
         onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
         <div>
-          <h2>印刷するレポートを選択</h2>
+          <h2>印刷・PDF保存するレポートを選択</h2>
+          <p>PDFにする場合は、次の印刷画面で送信先に「PDFに保存」を選んでください。</p>
           <p>5ページ版と7ページ版は、最後の2ページに28型の解説が付きます。</p>
           {error && <p role="alert">{error}</p>}
           <button type="button" onClick={()=>choose(5)} aria-label="要約版を印刷（A4・5ページ）">
