@@ -771,7 +771,14 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
     expect(text[3]).toMatch(/^隣の血管との間隔は、狭いほど良いわけではありません。/);
     expect(text[3]).toContain("同じ幅に多く");
     expect(next[3]).toContain("本数");
-    for(const note of next)expect(note).toMatch(/^これから.+/);
+    const why=Array.from(screen.getByTestId("six-results").querySelectorAll(".six-why"),n=>n.textContent);
+    expect(new Set(why).size).toBe(6);
+    for(const note of why)expect(note).toMatch(/^背景.+/);
+    for(const note of next)expect(note).toMatch(/^今日から.+/);
+    expect(why[2]).toContain("行きと戻り");
+    expect(why[4]).toContain("冷える");
+    expect(next[4]).toContain("手袋");
+    expect(next[5]).toContain("深呼吸");
     if(!compact){
       expect(text[2]).toContain("太さが同じでも");
       expect(text[2]).toContain("0.03 mm〜0.05 mm");
@@ -792,6 +799,33 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
   expect(screen.getByTestId("field-geometry").textContent).not.toContain("平均外幅");
 });
 
+it("本数や形の背景から確認する行動を選ぶ。血圧・血糖を推定せず受診の案内を優先する",()=>{
+  const record=obs({densityMeasurement:null,densityPerMm:6,patterns:["normal","elongated"]});
+  const {rerender}=render(<ObservationResults obs={record} prev={null}/>);
+  const row=(id:string)=>screen.getByTestId("six-results").querySelector('[data-item="'+id+'"] .six-note')?.textContent;
+  for(const compact of [false,true]){
+    rerender(<ObservationResults obs={record} prev={null} compact={compact}/>);
+    expect(row("count")).toContain("家庭で血圧を測");
+    expect(row("shape")).toContain("健診の血糖値");
+    expect(row("shape")).toContain("No.28");
+    expect(row("count")).not.toMatch(/血圧が高いです|前回|減りました/);
+    if(!compact)expect(row("shape")).toContain("2型糖尿病の方では");
+    rerender(<ObservationResults obs={{...record,densityPerMm:8,patterns:["crossing"]}} prev={null} compact={compact}/>);
+    expect(row("count")).not.toContain("血圧");
+    expect(row("shape")).toContain("奥と手前");
+    expect(row("shape")).not.toContain("血糖");
+    rerender(<ObservationResults obs={{...record,flagHemorrhage:true}} prev={null} compact={compact}/>);
+    for(const id of ["count","shape"]){
+      expect(row(id)).toContain("医師");
+      expect(row(id)).not.toMatch(/血圧|血糖|安定です/);
+    }
+    rerender(<ObservationResults obs={{...record,densityPerMm:0,patterns:[]}} prev={null} compact={compact}/>);
+    expect(row("count")).toContain("別の指");
+    expect(row("count")).not.toMatch(/血圧|酸素|安定/);
+    expect(row("shape")).toBeUndefined();
+  }
+});
+
 it("動画の変化は実際の順序で説明し、同じ値や欠けた区間に速さの変化を作らない",()=>{
   const video=(parts:Array<number|null>)=>obs({densityPerMm:null,densityMeasurement:null,patterns:[],
     flowCheck:{version:1,parts:parts as [number|null,number|null,number|null],issue:"ok"},flowSpeedMethod:"auto",
@@ -802,6 +836,7 @@ it("動画の変化は実際の順序で説明し、同じ値や欠けた区間�
   for(const [parts,expected] of [[[60,60,60],"ほぼ同じ"],[[70,40,70],"いったん遅く"],[[40,90,50],"中盤が一番速く"]] as const){
     rerender(<ObservationResults obs={video([...parts])} prev={null}/>);
     expect(line()).toContain(expected);
+    if(expected==="ほぼ同じ")expect(screen.getByTestId("six-results").textContent).not.toContain("深呼吸");
   }
   rerender(<ObservationResults obs={video([60,null,60])} prev={null}/>);
   expect(line()).toBeUndefined();
