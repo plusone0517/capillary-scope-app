@@ -3,6 +3,7 @@ import { MeasurementGuide } from "./MeasurementGuide";
 // 主な入口は「検査履歴」「顧客カルテ」「検査をはじめる」。
 // 対応環境は Windows PC（Chrome/Edge）と iPad（Safari）。
 
+import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { useEffect, useRef, useState } from "react";
 import type { TipReading } from "./tipReading";
 import { useAccessLog } from "./useAccessLog";
@@ -925,6 +926,7 @@ function NewScreen({
   });
 
   const handleSave = () => {
+    if (create.isPending || create.isSuccess) return;
     if (!form.customer) {
       setError("お客様を選んでください。");
       return;
@@ -1013,11 +1015,11 @@ function NewScreen({
           <div className="sticky bottom-0 z-20 order-6 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
             <button
               type="button"
-              disabled={create.isPending || analyzing}
+              disabled={create.isPending || create.isSuccess || analyzing}
               onClick={handleSave}
               className="min-h-16 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
-              {create.isPending ? "保存しています…" : "保存してレポートを作成"}
+              {create.isPending ? "下書きを保存しています…" : "下書き保存して確認する"}
             </button>
           </div>
         </div>
@@ -1106,6 +1108,18 @@ export function ReportScreen({
     },
     onError: (e) => setActionError(describeFirebaseError(e)),
   });
+  const check=useReportSaveCheck();
+  const missing=obs ? missingItems(obs) : [];
+  const requestIssue=()=>{
+    if(!obs || finalize.isPending)return;
+    const draft=obs.status!=="finalized";
+    const message=includeVideoPath ? "今回の動画もQRで再生できます。" : "";
+    check.run({missing,
+      label:draft ? "この内容で確定してQRを発行する" : "この内容でQRを発行する",
+      note:(draft ? "今の内容で確定すると、記録した範囲でお客様用のレポートを作成し、QRを発行します。" :
+        "今の内容で発行すると、以前の未使用のQRは無効になります。")+message,
+      proceed:()=>finalize.mutate()});
+  };
   const reportId = obs?.status === "finalized" ? obs.reportId ?? "" : "";
   const token = reportId && finalize.data?.reportId === reportId ? finalize.data.receiveToken : obs?.receiveToken;
   const issuedWithVideo = !!token && (finalize.data?.reportId === reportId ?
@@ -1114,7 +1128,7 @@ export function ReportScreen({
     ...useReportQr(reportId, finalize.isPending ? null : token ?? null),
     draft: obs?.status !== "finalized",
     busy: finalize.isPending,
-    issue: () => finalize.mutate(),
+    issue: requestIssue,
     error: finalize.data?.claimError ? "確定済みです。QRを発行できませんでした。" + finalize.data.claimError : null,
   };
 
@@ -1187,10 +1201,10 @@ export function ReportScreen({
           <button
             type="button"
             disabled={finalize.isPending}
-            onClick={() => finalize.mutate()}
+            onClick={requestIssue}
             className="ml-auto min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-6 text-lg font-bold text-white disabled:opacity-40"
           >
-            {finalize.isPending ? "確定しています…" : "レポートを確定する"}
+            {finalize.isPending ? "確定しています…" : "レポートを確定してQRを発行"}
           </button>
         ) : (
           <span className="ml-auto flex flex-wrap items-center gap-3">
@@ -1218,16 +1232,18 @@ export function ReportScreen({
         {includeVideoPath && <p>有効期間中、QRを持つ人はログインせずに今回の動画を再生できます。音声や映り込みもご確認ください。</p>}
         {token && <div className="flex flex-wrap items-center gap-3">
           <button type="button" className="min-h-12 rounded border border-[var(--accent)] px-4 font-bold text-[var(--accent)]"
-            disabled={finalize.isPending} onClick={()=>finalize.mutate()}>動画{includeVideoPath?"あり":"なし"}でQRを再発行</button>
+            disabled={finalize.isPending} onClick={requestIssue}>動画{includeVideoPath?"あり":"なし"}でQRを再発行</button>
           <span>再発行すると以前の未使用のQRは無効になります。</span>
         </div>}
       </div>}
-      {(obs.patterns.length===0 || obs.densityPerMm==null || (obs.video && !obs.flowSpeedMmPerSec)) && <div className="no-print patient-next" role="status">
-          <strong>お渡し前に確認してください</strong>
-          <p>{[!obs.patterns.length && "血管の形",obs.densityPerMm==null && "本数",obs.video && !obs.flowSpeedMmPerSec && "血流の速さ"].filter(Boolean).join("・")}の記録がありません。
-          {(!obs.patterns.length || obs.densityPerMm==null) && "写真を見直し、確認できた内容だけを所見に記録してください。"}
-          {obs.video && !obs.flowSpeedMmPerSec && "動画は「血流速度を測る」から確認できます。"}</p>
-        </div>}
+      {check.dialog}
+      {(obs.status!=="finalized" || missing.length>0) && <div className="no-print patient-next" role="status">
+        <strong>{obs.status!=="finalized" ? "下書き保存済み" : "お渡し前に確認してください"}</strong>
+        {obs.status!=="finalized" && <p>検査履歴からいつでも続きを入力できます。お客様用のQRはまだ発行されていません。</p>}
+        {missing.length>0 && <p>{missing.join("・")} の記録がありません。
+          {(!obs.patterns.length || obs.densityPerMm==null) && "「編集する」で写真を見直し、確認できた内容を記録してください。"}
+          {missing.includes("血流の速さ") && "「血流速度を測る」で保存した動画を確認できます。"}</p>}
+      </div>}
         {obs.patientId ? (
           <ReportDeliveryBox customerId={obs.patientId} reportKind="capillary" reportId={id} observedAt={obs.observedAt} qr={qr} />
       ) : !qr.draft && <DeliveryQrPanel qr={qr} />}
@@ -1305,6 +1321,7 @@ function EditScreen({
   const [form, setForm] = useState<FindingsState | null>(null);
   const aiExam = useAiExam("capillary");
   const [error, setError] = useState<string | null>(null);
+  const editCheck=useReportSaveCheck();
   const initializedFor = useRef<string | null>(null);
   const addFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -1481,12 +1498,16 @@ function EditScreen({
       return;
     }
     setError(null);
-    update.mutate(form);
+    if(update.isPending)return;
+    const value=form.densityPerMm.trim();
+    const missing=obs.status==="finalized" ? missingItems({...obs,patterns:form.patterns,densityPerMm:value ? Number(value) : null}) : [];
+    editCheck.run({missing,label:"変更を保存する",note:"保存すると、発行済みの有効なQRで開くレポートにも変更が反映されます。",proceed:()=>update.mutate(form)});
   };
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
+        {editCheck.dialog}
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">レポートを編集</h1>
         <MeasurementGuide/>
         <button
