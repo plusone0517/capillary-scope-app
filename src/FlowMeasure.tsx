@@ -42,57 +42,7 @@ type Props = {
 const MAX_ANALYSIS_WIDTH = 960;
 const MAX_SAMPLES = 600;
 
-function seekTo(video: HTMLVideoElement, time: number): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      video.removeEventListener("seeked", finish);
-      resolve();
-    };
-    video.addEventListener("seeked", finish);
-    video.currentTime = time;
-    window.setTimeout(()=>{
-      if(done)return;
-      video.removeEventListener("seeked",finish);
-      reject(new Error("動画の読み込みに時間がかかっています。もう一度お試しください。"));
-    },3000);
-  });
-}
-
-async function loadVideoElement(src: string): Promise<HTMLVideoElement> {
-  const video = document.createElement("video");
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = "auto";
-  video.src = src;
-  await new Promise<void>((resolve, reject) => {
-    video.onloadedmetadata = () => resolve();
-    video.onerror = () => reject(new Error("動画を読み込めませんでした"));
-  });
-  // A locally recorded WebM may only expose its duration after seeking.
-  if(video.duration===Infinity) await seekTo(video,1e7);
-  return video;
-}
-
-/**
- * 動画URLを同一オリジンの Blob URL に変換する（canvas解析のため）。
- * 保存済み動画の本命は videoStoragePath 経由の SDK 取得で、これは
- * Storage パスが無い場合の予備経路。失敗時は元のURLを返す。
- */
-async function toLocalUrl(url: string): Promise<string> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return url;
-    const blob = await res.blob();
-    return URL.createObjectURL(blob);
-  } catch {
-    return url;
-  }
-}
-
-
+import { bounded, FlowLoadError, loadMessage, prepareFrame, readFlowBlob, seekTo } from "./flowVideo";
 
 export function FlowMeasure({
   observationId,
@@ -107,7 +57,8 @@ export function FlowMeasure({
   const frameCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const kymoCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const localUrlRef = useRef<string | null>(null);
+  const [attempt, retry] = useState(0);
+  const [loadingText, setLoadingText] = useState("保存した動画を読み込んでいます…");
   const analysisSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const [phase, setPhase] = useState<"frame" | "building" | "kymo">("frame");
@@ -126,75 +77,76 @@ export function FlowMeasure({
   );
   const [savedNote, setSavedNote] = useState<string | null>(null);
 
-  // 動画を読み込み、代表フレーム（長さの25%地点）を表示する。
+  // 同じ保存先の表示用URLが更新されても解析をやり直さない。
+  const directUrl = videoStoragePath ? "" : videoUrl;
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const {signal}=controller;
+    const video=document.createElement("video");
+    let ownedUrl="";
+    function release() {
+      if(videoRef.current===video)videoRef.current=null;
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      if(ownedUrl)URL.revokeObjectURL(ownedUrl);
+      ownedUrl="";
+    }
+    setPhase("frame");
+    setFrameReady(false);
+    setCheck(undefined);
+    setLinePoints([]);
+    setKymo(null);
+    setManualMode(false);
+    setManualSpeed(null);
+    setSavedNote(null);
+    setError(null);
+    setLoadingText("保存した動画を読み込んでいます…");
     void (async () => {
       try {
-        // 保存済み動画は Storage から Blob で取得して同一オリジン化する。
-        // 新規ドラフト中の動画（blob: URL）はそのまま使う。
-        let local: string;
-        if (videoStoragePath) {
-          const blob = await api.fetchStoredBlob(videoStoragePath);
-          local = URL.createObjectURL(blob);
-        } else if (videoUrl.startsWith("blob:")) {
-          local = videoUrl;
-        } else {
-          local = await toLocalUrl(videoUrl);
+        let local=directUrl;
+        if (videoStoragePath || !directUrl.startsWith("blob:")) {
+          const blob=videoStoragePath ?
+            await readFlowBlob(api,observationId,videoStoragePath,signal,setLoadingText) :
+            await bounded(fetch(directUrl,{signal}).then(r=>{
+              if(!r.ok)throw new Error();
+              return r.blob();
+            }),signal,20000,"通信を確認して、動画をもう一度読み込んでください。");
+          if(signal.aborted)return;
+          ownedUrl=URL.createObjectURL(blob);
+          local=ownedUrl;
         }
-        if (cancelled) {
-          if (local.startsWith("blob:") && local !== videoUrl) {
-            URL.revokeObjectURL(local);
-          }
-          return;
-        }
-        localUrlRef.current = local;
-        const video = await loadVideoElement(local);
-        if (cancelled) return;
-        videoRef.current = video;
-        const duration = Number.isFinite(video.duration) ? video.duration : 0;
-        const scale = Math.min(1, MAX_ANALYSIS_WIDTH / (video.videoWidth || 1));
-        const w = Math.max(2, Math.round(video.videoWidth * scale));
-        const h = Math.max(2, Math.round(video.videoHeight * scale));
-        analysisSizeRef.current = { w, h };
-        const canvas = frameCanvasRef.current;
-        if (!canvas) return;
-        canvas.width = w;
-        canvas.height = h;
-        await seekTo(video, Math.min(duration * 0.25, Math.max(0, duration - 0.05)));
-        if (cancelled) return;
-        const ctx2d = canvas.getContext("2d");
-        if (!ctx2d) throw new Error("フレームを表示できませんでした");
-        ctx2d.drawImage(video, 0, 0, w, h);
-        // canvas が解析可能か（同一オリジンか）を早期に確認する。
+        signal.throwIfAborted();
+        setLoadingText("計測する場面を開いています…");
+        await prepareFrame(video,local,signal);
+        if(signal.aborted)return;
+        const scale=Math.min(1, MAX_ANALYSIS_WIDTH/Math.max(video.videoWidth,video.videoHeight));
+        const w=Math.max(2,Math.round(video.videoWidth*scale));
+        const h=Math.max(2,Math.round(video.videoHeight*scale));
+        analysisSizeRef.current={w,h};
+        const canvas=frameCanvasRef.current;
+        if(!canvas)return;
+        canvas.width=w;
+        canvas.height=h;
         try {
-          ctx2d.getImageData(0, 0, 1, 1);
+          const ctx=canvas.getContext("2d");
+          if(!ctx)throw new Error();
+          ctx.drawImage(video,0,0,w,h);
+          ctx.getImageData(0,0,1,1);
         } catch {
-          throw new Error(
-            "動画の解析に失敗しました。もう一度開くか、動画を取り込み直してください。",
-          );
+          throw new FlowLoadError("動画から画像を取り出せません。別のブラウザでもう一度お試しください。");
         }
+        videoRef.current=video;
         setFrameReady(true);
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : "動画の読み込みに失敗しました");
-        }
+      } catch(e) {
+        if(signal.aborted)return;
+        controller.abort();
+        release();
+        setError(loadMessage(e));
       }
     })();
-    return () => {
-      cancelled = true;
-      videoRef.current=null;
-      // Blob URL に変換していた場合は解放する（ドラフトの blob: URL そのものは
-      // 呼び出し側のものなので解放しない）。
-      if (
-        localUrlRef.current?.startsWith("blob:") &&
-        localUrlRef.current !== videoUrl
-      ) {
-        URL.revokeObjectURL(localUrlRef.current);
-      }
-      localUrlRef.current = null;
-    };
-  }, [videoUrl, videoStoragePath]);
+    return ()=>{controller.abort();release()};
+  }, [attempt,observationId,directUrl,videoStoragePath]);
 
   // 線が変わるたびに代表フレームへ線を描き直す。
   useEffect(() => {
@@ -408,10 +360,9 @@ export function FlowMeasure({
       }
       await seekTo(video,anchor);
       if(videoRef.current!==video)return;
-    } catch {
-      setError(
-        "動画の解析に失敗しました。もう一度開くか、動画を取り込み直してください。",
-      );
+    } catch (e) {
+      if(videoRef.current!==video)return;
+      setError(e instanceof FlowLoadError ? e.message : "動画の解析に失敗しました。もう一度読み込んでください。");
       setPhase("frame");
       return;
     }
@@ -538,15 +489,20 @@ export function FlowMeasure({
           手順1：測りたい毛細血管に沿って、始点と終点の2点をタップ
         </h2>
         {!frameReady && !error && (
-          <LoadingState compact label="動画を読み込んでいます…" />
+          <LoadingState compact label={loadingText} />
         )}
+        {error && phase==="frame" && <button type="button"
+          className="min-h-14 self-start rounded-[var(--radius)] border border-[var(--accent)] px-5 text-lg font-bold text-[var(--accent)]"
+          onClick={()=>retry(n=>n+1)}>動画をもう一度読み込む</button>}
         <canvas
+          hidden={!frameReady}
+          style={{display:frameReady ? "block" : "none"}}
           ref={frameCanvasRef}
           aria-label="動画の1フレーム。タップして線の始点と終点を指定"
           className="w-full cursor-crosshair rounded-[var(--radius)] border border-[var(--border)] bg-[var(--video-bg)]"
           onPointerDown={handleFrameTap}
         />
-        <p className="text-base text-[var(--dim)]" aria-live="polite">
+        {frameReady && <><p className="text-base text-[var(--dim)]" aria-live="polite">
           {linePoints.length === 0 &&
             "血管の流れの始まり側をタップしてください（1点目）。"}
           {linePoints.length === 1 &&
@@ -563,7 +519,7 @@ export function FlowMeasure({
           {phase === "building"
             ? `時空間画像を作っています… ${buildProgress}%`
             : "血流速度と安定性を解析する"}
-        </button>
+        </button></>}
       </section>
 
       {phase === "kymo" && kymo && (

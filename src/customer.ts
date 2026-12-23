@@ -150,6 +150,19 @@ export function isValidMemberNumber(normalized: string): boolean {
   return /^[A-Z0-9-]{3,32}$/.test(normalized);
 }
 
+/** 入力中は元の文字を保ち、表示確認・登録にだけ変換する。日付の繰り上げや切り捨てはしない。 */
+export function birthDateFromText(text: string): string {
+  const raw = text.normalize("NFKC").trim();
+  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(raw)
+    ?? /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(raw)
+    ?? /^(\d{4})年(\d{1,2})月(\d{1,2})日$/.exec(raw);
+  return m ? m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0") : raw;
+}
+
+export function hiraganaReading(text: string): string {
+  return text.normalize("NFKC").trim().replace(/[ァ-ヶ]/g, ch=>String.fromCharCode(ch.charCodeAt(0)-96));
+}
+
 /** 生年月日（YYYY-MM-DD）として正しく、未来でなく、古すぎないか。 */
 export function isValidBirthDate(value: string, today: Date = new Date()): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

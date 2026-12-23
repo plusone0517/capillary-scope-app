@@ -1,3 +1,4 @@
+import { birthDateFromText, hiraganaReading, isValidBirthDate as validBirthday } from "./customer";
 import { describe, expect, it } from "vitest";
 import {
   ageOn,
@@ -106,4 +107,10 @@ describe("表示", () => {
     expect(customerSubLabel(customer({}), today)).toBe("会員番号 RM-12345678／51歳／女性");
     expect(customerSubLabel(customer({ memberNumber: null, birthDate: null, sex: null }), today)).toBe("");
   });
+});
+
+it("生年月日は数字8桁や区切り文字付きで受け取り、不正な日付を繰り上げない",()=>{
+  for (const raw of ["１９８４０２０９","1984/2/9","1984年2月9日","1984-02-09"]) expect(birthDateFromText(raw)).toBe("1984-02-09");
+  for (const raw of ["198402","198402099","19840230","29991231","1984-00-00"]) expect(validBirthday(birthDateFromText(raw))).toBe(false);
+  expect(hiraganaReading("タナカ ケン")).toBe("たなか けん");
 });

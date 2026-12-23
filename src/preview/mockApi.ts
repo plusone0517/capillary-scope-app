@@ -1228,7 +1228,17 @@ export const api: typeof RealApi = {
       model: "確認用",
     };
   },
+  async fetchFlowPart({path,offset}) {
+    if (sessionStorage.getItem("preview-flow-failure")==="both") throw {code:"functions/unavailable"};
+    const file=previewClips.get(path);
+    if(!file) throw new Error("確認用の動画が見つかりません。");
+    const part=new Uint8Array(await file.slice(offset,offset+2*1024*1024).arrayBuffer());
+    let raw="";
+    for(let i=0;i<part.length;i+=8192) raw+=String.fromCharCode(...part.subarray(i,i+8192));
+    return {offset,total:file.size,mime:file.type,generation:"1",data:btoa(raw)};
+  },
   async fetchStoredBlob(path) {
+    if(previewClips.has(path) && sessionStorage.getItem("preview-flow-failure"))throw {code:"storage/retry-limit-exceeded"};
     return previewClips.get(path)??new Blob();
   },
 };
