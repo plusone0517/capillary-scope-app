@@ -1129,6 +1129,23 @@ describe("形を見比べるレポート",()=>{
     expect(screen.getByTestId("shape-summary").textContent).toContain("2種類はよく見られる形");
     expect(container.querySelector('[data-item="shape"] dd')?.textContent).toBe("3種類C");
   });
+  it("同じ写真に2種類あっても、優先順に並べた各形の印が入れ替わらない",()=>{
+    const record=withShapes();
+    record.patterns=["normal","tortuous"];
+    record.patternMatches=record.patternMatches!.slice(0,2);
+    record.patternMatches[0]!.location={x:35,y:45};
+    record.patternMatches[1]!.location={x:62,y:50};
+    const {container}=render(<SavedReport obs={record}/>);
+    const coords=(selector:string)=>Array.from(container.querySelectorAll<HTMLElement>(selector),
+      el=>[el.style.left,el.style.top]);
+    const expected=[["62%","50%"],["35%","45%"]];
+    expect(coords(".sh-shape .sv-ring")).toEqual(expected);
+    expect(screen.getByTestId("shape-summary").textContent).toContain("今回の2種類");
+    fireEvent.click(screen.getByRole("button",{name:"全文を見る"}));
+    expect(coords('[data-testid="pattern-location"]')).toEqual(expected);
+    expect(screen.getAllByTestId("pattern-evidence").map(el=>el.querySelector(".rp-pattern-caption b")?.textContent))
+      .toEqual(["No.15","No.1"]);
+  });
   it("4種類以上なら3種類に絞り、照合のない記録には別の写真や率を付けず、全文には全種類を残す",()=>{
     const record=withShapes();
     record.patterns.push("crossing","hemorrhage");
