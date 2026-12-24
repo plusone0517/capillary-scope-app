@@ -123,6 +123,7 @@ export function SimpleNewScreen({
 
   const cap = useCapturePanel({
     capillaryGuide: true,
+    defaultAutoPhotos: true,
     images,
     primaryIndex,
     onChange: (next, nextPrimary) => {
@@ -190,7 +191,12 @@ export function SimpleNewScreen({
   const readingFor = (key: string): TipReading | undefined =>
     poorImages.has(key) ? { kind: "unclear" } : tipReadings[key];
 
+  const [manual, setManual] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const busy = aiPhase === "working" || writing;
   const togglePattern = (code: string) => {
+    if (busy) return;
+    if (!manual) setManual(true);
     setSelectedPatterns((current) =>
       current.includes(code)
         ? current.filter((c) => c !== code)
@@ -198,11 +204,22 @@ export function SimpleNewScreen({
     );
   };
 
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const pendingDraft = useRef<{ codes: string[]; tier: string } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; pendingDraft.current = null; };
+  }, []);
+
   const handleAnalyze = async () => {
     // 同意の記録が無いときは、画像を外へ送らない（ボタンも押せないが、ここでも止める）。
-    if (!canUseAi(consent)) return;
-    if (aiPhase === "working") return;
-    const stillCurrent = () => currentInput.current.source === source &&
+    if (manual || !customer || !canUseAi(consent) || !aiExam.available || busy) return;
+    if ((selectedPatterns.length || summaryText.trim()) &&
+        !window.confirm("形と所見のまとめを作り直しますか？ 解析に成功すると、今の選択と文章を置き換えます。")) return;
+    setWriteError(null);
+
+    const stillCurrent = () => mounted.current && currentInput.current.source === source &&
       currentInput.current.customerId === customer?.id && canUseAi(currentInput.current.consent);
     const cancelChanged = () => {
       setAiProgress(null);
@@ -235,8 +252,11 @@ export function SimpleNewScreen({
         // フレーム切り出しに失敗したら、静止画だけで続ける。
       }
     }
+    if (!stillCurrent()) {
+      for (const frame of frames) URL.revokeObjectURL(frame.previewUrl);
+      return cancelChanged();
+    }
     setSourceFrames(frames);
-    if (!stillCurrent()) return cancelChanged();
     const targets = analysisTargets(images, primaryIndex, frames);
     if (targets.length === 0) {
       setAiPhase("error");
@@ -308,6 +328,10 @@ export function SimpleNewScreen({
         setAiProgress({ done: i + 1, total: targets.length });
       }
     }
+    if (!stillCurrent()) {
+      await aiExam.release(proExamId, perImage.length > 0);
+      return cancelChanged();
+    }
     setImageNotes(readings);
     setPoorImages(poor);
     setAiProgress(null);
@@ -356,13 +380,20 @@ export function SimpleNewScreen({
     }
 
     const result = aggregateCandidates(perImage);
+    const aiCodes = selectDraftCodes(result);
+    if (!aiCodes.length) {
+      setAiPhase("error");
+      setAiNote("形を特定できませんでした。撮り直すか、手動モードで記録してください。");
+      return;
+    }
     setAnalyzedSource(source);
     setAnalyzedCustomer(customer?.id ?? null);
     setAggregated(result);
     setPartialImages(partial);
     // 集約結果の上位を、AIの判定として初めの選択に入れる。スタッフは違うところだけ直す。
-    const aiCodes = selectDraftCodes(result);
     setSelectedPatterns(aiCodes);
+    setSummaryText("");
+    pendingDraft.current = { codes: aiCodes, tier: aiExam.effectiveTier };
     setAiPatterns(aiCodes);
     setAiMeta(meta);
     const notes: string[] = [];
@@ -376,10 +407,6 @@ export function SimpleNewScreen({
 
   /* ================= レポートの文章（AIの下書き） ================= */
 
-  const [writing, setWriting] = useState(false);
-  // 文章の欄は、AIが書いたあとか「自分で書く」を押したあとにだけ出す。
-  const [manualText, setManualText] = useState(false);
-  const [writeError, setWriteError] = useState<string | null>(null);
   const writeReport = async () => {
     if (writing || !canUseAi(consent)) return;
     setWriting(true);
@@ -393,7 +420,7 @@ export function SimpleNewScreen({
       return;
     }
     try {
-      if (draftContext !== latestContext.current) {
+      if (!mounted.current || draftContext !== latestContext.current) {
         await aiExam.release(proExamId, false);
         setWriteError("撮影内容が変わりました。確認してから文章を作成してください。");
         return;
@@ -439,7 +466,7 @@ export function SimpleNewScreen({
         proExamId,
       });
       await aiExam.release(proExamId, res.configured);
-      if (draftContext !== latestContext.current) {
+      if (!mounted.current || draftContext !== latestContext.current) {
         setWriteError("撮影内容が変わったため、文章を反映しませんでした。");
       } else if (!res.configured) {
         setWriteError("AIはまだ設定されていません。");
@@ -454,6 +481,20 @@ export function SimpleNewScreen({
       setWriting(false);
     }
   };
+
+  // 最新の形・前回比較が反映された後に、同じ検査について一度だけ続行する。
+  useEffect(() => {
+    const job = pendingDraft.current;
+    if (!job || aiPhase !== "done") return;
+    pendingDraft.current = null;
+    if (manual || !customer || changedSinceAnalysis || !canUseAi(consent) ||
+        !aiExam.available || aiExam.effectiveTier !== job.tier ||
+        selectedPatterns !== job.codes || summaryText) {
+      setWriteError("内容が変わったため文章の作成を止めました。記録を確認してください。");
+      return;
+    }
+    void writeReport();
+  }, [aiPhase, selectedPatterns]);
 
   /* ================= 保存 ================= */
 
@@ -524,6 +565,10 @@ export function SimpleNewScreen({
 
   const handleSave = () => {
     if (cap.recording || cap.busy || create.isPending || create.isSuccess) return;
+    if (changedSinceAnalysis && !manual) {
+      setError("前の解析結果が残っています。再解析するか、手動モードで内容を確認してください。");
+      return;
+    }
     if (!customer) {
       setError("お客様を選んでください。");
       return;
@@ -580,6 +625,10 @@ export function SimpleNewScreen({
     ];
   });
 
+  const mediaReady = images.length > 0 || !!video;
+  const locked = busy || create.isPending || create.isSuccess || cap.guide.running || cap.recording || cap.busy;
+  const price = (["analysis", "report"] as const).reduce((total, step) =>
+    total + (aiExam.paidFor(step) ? 0 : aiExam.priceOf(step)), 0);
   const missingCount=summarizeFields(images.map(i=>i.previewUrl),fieldCounts).meanDensity==null;
   const hasClinicalSelected = selectedPatterns.some(
     (code) => capillaryPatternByCode[code]?.clinical,
@@ -626,33 +675,41 @@ export function SimpleNewScreen({
             {alignment.panel}
           </div>
           <CaptureControls cap={cap} className="order-4" />
-          <section id="exam-shapes" aria-label="AI解析" className="order-5 flex flex-col gap-2">
-            <h2 className="text-xl font-bold text-[var(--text)]">2. AI解析</h2>
-            <AiTierSelector exam={aiExam} disabled={aiPhase === "working"} />
-            <button
-              type="button"
-              disabled={
-                cap.guide.running || cap.busy || aiPhase === "working" || writing || create.isPending || (images.length === 0 && !video) || !canUseAi(consent) || !aiExam.available
-              }
-              onClick={() => void handleAnalyze()}
-              className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white shadow-[var(--shadow-card)] disabled:opacity-40"
-            >
-              {aiPhase === "working"
-                ? aiProgress
-                  ? `AIが解析しています…（${aiProgress.done}/${aiProgress.total}枚）`
-                  : "AIが解析しています…"
-                : aiButtonLabel(aiExam, "AI解析をする", "analysis")}
-            </button>
-            {aiExam.available && aiPhase !== "working" && (images.length === 0 && !video ? (
-              <p className="text-base text-[var(--dim)]">先に、画像か動画を入れてください。</p>
-            ) : !canUseAi(consent) ? (
-              <p role="status" className="text-base text-[var(--text)]">
-                AI解析にはお客様の同意が必要です。
-              </p>
-            ) : null)}
+          <section id="exam-shapes" aria-label="記録方法" className="order-5 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-[var(--text)]">2. 記録方法</h2>
+            <div role="group" aria-label="記録モード" className="grid grid-cols-2 gap-2">
+              {[false, true].map(value => (
+                <button key={String(value)} type="button" aria-pressed={manual === value}
+                  disabled={locked} onClick={() => setManual(value)}
+                  className={`min-h-14 rounded-[var(--radius)] border text-lg font-bold disabled:opacity-60 ${manual === value
+                    ? "border-[var(--heading)] bg-[var(--heading)] text-white"
+                    : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)]"}`}>
+                  {value ? "手動モード" : "全自動モード"}
+                </button>
+              ))}
+            </div>
+            {manual ? <p>形を選び、写真に印を付けて本数を記録します。所見も入力できます。</p> : <>
+              <p>写真から本数の候補を表示します。AIで形の判定と所見の下書きをまとめて作成します。</p>
+              {mediaReady && <>
+                <AiTierSelector exam={aiExam} disabled={locked} />
+                {!customer ? <p>お客様を選んでください。</p> :
+                  !canUseAi(consent) ? <p role="status">{AI_CONSENT_NEEDED} 手動でも記録できます。</p> :
+                  !aiExam.available ? <p>AIを利用できないときは手動モードで記録できます。</p> : <>
+                    {aiExam.live && !aiExam.ownAi && <p>今回の追加料金は最大{price.toLocaleString("ja-JP")}円です（解析と文章作成の合計）。</p>}
+                    <button type="button" disabled={locked} onClick={() => void handleAnalyze()}
+                      className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-50">
+                      {writing ? "所見を作成中…" : aiPhase === "working"
+                        ? aiProgress ? `解析中…（${aiProgress.done}／${aiProgress.total}枚）` : "解析を準備中…"
+                        : aiPhase === "done" ? "全自動で作り直す" : "全自動で下書きを作る"}
+                    </button>
+                  </>}
+              </>}
+            </>}
+            {manual && changedSinceAnalysis && <p role="alert">画像またはお客様が変わりました。形と所見が今回の記録に合っているか確認してください。</p>}
+            {!manual && <>
             {aiPhase === "not-configured" && (
               <p className="text-base text-[var(--text)]">
-                AI解析はまだ設定されていません。
+                AI解析はまだ設定されていません。手動モードで記録できます。
               </p>
             )}
             {aiPhase === "error" && aiNote && (
@@ -676,16 +733,10 @@ export function SimpleNewScreen({
                 </ul>
               </details>
             )}
-            {aiPhase === "done" && aggregated.length === 0 && (
-              <p className="text-lg text-[var(--text)]">
-                AIは形を判定できませんでした。下の「28種から選ぶ」で選んでください。
-              </p>
-            )}
-
             {aiPhase === "done" && aggregated.length > 0 && (
               <div className="flex flex-col gap-4">
                 <p className="text-base text-[var(--text)]">
-                  AIが挙げた候補です。画像と照らし合わせて、残す形を選んでください。
+                  画像と形を確認してください。修正は手動モードでできます。
                 </p>
                 {representativeUrl && (
                   <AnnotatedImage
@@ -755,6 +806,7 @@ export function SimpleNewScreen({
             )}
             {compareError && <p className="text-base text-[var(--alert)]">{compareError}</p>}
 
+            </>}
             {/* 選択中のパターンと、手で直すための入口 */}
             <div className="flex flex-col gap-3">
               {selectedPatterns.length > 0 && (
@@ -779,6 +831,7 @@ export function SimpleNewScreen({
                         <PatternSourceMark code={code} aiCodes={aiPatterns} />
                         <button
                           type="button"
+                          disabled={busy}
                           aria-label={`${p.name}の選択を外す`}
                           onClick={() => togglePattern(code)}
                           className="flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-[var(--accent-strong)]"
@@ -795,15 +848,15 @@ export function SimpleNewScreen({
                   受診をすすめる形が入っています。レポートが受診の案内になるので、画像でよく確かめてください。
                 </p>
               )}
-              <button
+              {manual && <button
                 type="button"
                 aria-expanded={gridOpen}
                 onClick={() => setGridOpen((v) => !v)}
                 className="min-h-14 self-start rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 text-lg font-bold text-[var(--accent-strong)]"
               >
                 {gridOpen ? "一覧を閉じる" : "28種から選ぶ"}
-              </button>
-              {gridOpen && (
+              </button>}
+              {manual && gridOpen && (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
                   {capillaryPatterns.map((pattern) => {
                     const selected = selectedPatterns.includes(pattern.code);
@@ -851,9 +904,9 @@ export function SimpleNewScreen({
               )}
             </div>
           </section>
-          <section id="exam-counts" aria-label="本数" className="order-5 flex flex-col gap-3">
-            <h2 className="text-xl font-bold text-[var(--text)]">3. 本数を数える</h2>
-            <p className="text-base">折り返しの先端を数えると、輪郭がはっきりした部分は幅や間隔も表示できます。</p>
+          {(manual || images.length > 0) && <section id="exam-counts" aria-label="本数" className="order-5 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-[var(--text)]">3. {manual ? "本数を記録する" : "本数の候補を確認"}</h2>
+            <p className="text-base">「数える」で先端の印を確認し、必要に応じて追加・削除します。確認した本数だけを評価に使います。</p>
             <DensityFieldsPanel
               images={images.map((img, i) => ({
                 key: img.previewUrl,
@@ -869,30 +922,27 @@ export function SimpleNewScreen({
             <p className="text-base">{video
               ? "録画済みです。保存後に「血流速度を測る」で血管に沿って2点を選びます。"
               : "写真の次は動画です。指を固定し、1倍で10秒間録画してください。"}</p>
-          </section>
+          </section>}
+          {(manual || summaryText || writeError || writing || aiPhase === "done") &&
           <section aria-label="レポートの文章" data-testid="report-text" className="order-5 flex flex-col gap-3">
-            <h2 className="text-xl font-bold text-[var(--text)]">4. レポートの文章（任意）</h2>
-            <button
-              type="button"
-              data-testid="draft-run"
-              disabled={cap.guide.running || !canUseAi(consent) || !aiExam.available || writing || aiPhase === "working" || selectedPatterns.length === 0}
-              onClick={() => void writeReport()}
-              className="min-h-14 self-start rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-40"
-            >
-              {writing
-                ? "AIが書いています…"
-                : aiButtonLabel(aiExam, summaryText ? "AIで書き直す" : "AIでレポートの文章を書く", "report")}
-            </button>
+            <h2 className="text-xl font-bold text-[var(--text)]">所見と生活のヒント</h2>
+            {summaryText && !manual && <p>下書きの内容をご確認ください。手動モードで修正できます。</p>}
+            {!manual && writeError && selectedPatterns.length > 0 && canUseAi(consent) && aiExam.available && !changedSinceAnalysis &&
+              <button type="button" disabled={locked} onClick={() => void writeReport()}
+                className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white">
+                {aiButtonLabel(aiExam, "文章作成を再試行", "report")}
+              </button>}
             {writeError && (
               <p role="alert" className="text-lg font-medium text-[var(--alert)]">
                 {writeError}
               </p>
             )}
-            {summaryText || manualText ? (
+            {(summaryText || manual) && (
               <>
             <label className="flex flex-col gap-1 text-base font-medium text-[var(--text)]">
               所見のまとめ
               <textarea
+                readOnly={!manual}
                 aria-label="所見のまとめ"
                 value={summaryText}
                 onChange={(e) => setSummaryText(e.target.value)}
@@ -902,21 +952,13 @@ export function SimpleNewScreen({
             </label>
             <WordingCheck texts={[summaryText]} kind="capillary" />
               </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setManualText(true)}
-                className="min-h-11 self-start rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-base text-[var(--text)]"
-              >
-                自分で書く
-              </button>
             )}
             <AdvicePicker evidence={{
               keys:images.map(i=>i.previewUrl),counts:fieldCounts,
               density:summarizeFields(images.map(i=>i.previewUrl),fieldCounts).meanDensity,
               patterns:selectedPatterns,flagged:hasClinicalSelected
             }} value={adviceText} onChange={setAdviceText}/>
-          </section>
+          </section>}
           {error && (
             <p role="alert" className="order-6 text-lg font-medium text-[var(--alert)]">
               {error}
@@ -925,10 +967,10 @@ export function SimpleNewScreen({
           <div className="sticky bottom-0 z-20 order-7 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
           {images.length>0 && !video && !cap.guide.running && !cap.recording && !cap.busy &&
             <p role="status" className="mb-1 text-base font-bold">次は1倍で10秒間、指を固定して録画してください。</p>}
-          {images.length>0 && (missingCount || !selectedPatterns.length) && <div className="mb-2 flex flex-wrap items-baseline gap-x-3 text-base">
+          {!busy && images.length>0 && (missingCount || !selectedPatterns.length) && <div className="mb-2 flex flex-wrap items-baseline gap-x-3 text-base">
             <strong>写真の確認</strong>
-            {!selectedPatterns.length && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-shapes")?.scrollIntoView({block:"start"})}>形を確認する</button>}
-            {missingCount && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-counts")?.scrollIntoView({block:"start"})}>本数を数える</button>}
+            {!selectedPatterns.length && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-shapes")?.scrollIntoView({block:"start"})}>{manual ? "形を選ぶ" : "記録方法を開く"}</button>}
+            {missingCount && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-counts")?.scrollIntoView({block:"start"})}>本数を確認する</button>}
           </div>}
             <button
               type="button"
@@ -936,7 +978,7 @@ export function SimpleNewScreen({
               onClick={handleSave}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
-              {cap.recording ? "録画中です…" : create.isPending ? "下書きを保存しています…" : "下書き保存して確認する"}
+              {busy ? (writing ? "所見を作成中…" : "形を解析中…") : cap.recording ? "録画中です…" : create.isPending ? "下書きを保存しています…" : "下書き保存して確認する"}
             </button>
           </div>
         </div>

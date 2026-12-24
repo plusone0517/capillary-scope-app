@@ -207,6 +207,7 @@ function describeCameraError(err: unknown): string {
 
 type Props = {
   capillaryGuide?: boolean;
+  defaultAutoPhotos?: boolean;
   images: CapturedImage[];
   primaryIndex: number;
   onChange: (images: CapturedImage[], primaryIndex: number) => void;
@@ -217,6 +218,7 @@ type Props = {
 /** 撮影まわりの状態と操作をまとめたフック。表示部品はこれを受け取って描く。 */
 export function useCapturePanel({
   capillaryGuide = false,
+  defaultAutoPhotos = false,
   images,
   primaryIndex,
   onChange,
@@ -269,7 +271,7 @@ export function useCapturePanel({
   const [hwZoom, setHwZoom] = useState<number | null>(null);
   /** デジタルズーム倍率（1〜3）。ハードウェアズームが無い場合に使う。 */
   const [manualZoom, setDigitalZoom] = useState(1);
-  const guide = useCaptureSequence(capillaryGuide, images, cameraOn, recording, busy, takePhoto);
+  const guide = useCaptureSequence(capillaryGuide, images, cameraOn, recording, busy, takePhoto, defaultAutoPhotos);
   const { stop: stopSequence } = guide;
   // ガイドではカメラの機種ごとに異なる目盛りを使わず、常に元映像から切り出す。
   const digitalZoom = guide.guided ? (recording ? 1 : guide.shot?.zoom ?? 1) : manualZoom;

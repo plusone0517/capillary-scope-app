@@ -16,8 +16,8 @@ type Session = { first: number };
 type TakePhoto = (valid: () => boolean) => Promise<boolean>;
 
 export function useCaptureSequence(enabled: boolean, images: CapturedImage[], cameraOn: boolean,
-  recording: boolean, busy: boolean, take: TakePhoto) {
-  const [mode, setMode] = useState<Mode>(enabled ? "guide" : "manual");
+  recording: boolean, busy: boolean, take: TakePhoto, autoStartMode = false) {
+  const [mode, setMode] = useState<Mode>(enabled ? (autoStartMode ? "auto" : "guide") : "manual");
   const [session, setSession] = useState<Session | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
   const current = useRef<Session | null>(null);
