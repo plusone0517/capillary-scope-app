@@ -1567,16 +1567,16 @@ function EditScreen({
             {recheck==="photos" ? <>
               <h2>保存した写真を再確認</h2>
               <p role="status">{!obs.images.length ? "写真を追加するか、動画から静止画を選んでください。" :
-                reload.busy ? "写真を再読み込み中…　"+reload.values.size+" / "+obs.images.length+"枚" :
-                "再読み込み完了　"+(reload.values.size-reload.failed.length)+" / "+obs.images.length+"枚"}</p>
-              {!!reload.failed.length && <p role="alert">画像{reload.failed.join("・")}を読み込めませんでした。通信を確認してもう一度お試しください。</p>}
+                (reload.busy ? "読み込み中" : "確認終了")+"　成功 "+reload.values.size+" / "+obs.images.length+"枚"+(reload.failed.length?"　失敗 "+reload.failed.length+"枚":"")}</p>
+              {!!reload.retrying.length && <p role="status">写真{reload.retrying.join("・")}を自動で再読み込みしています。</p>}
+              {!!reload.failed.length && <div role="alert">{reload.failed.map(f=><p key={f.number}>写真{f.number}　{f.message}</p>)}</div>}
               {!!obs.images.length && <>
-                <p>本数は写真に印を付けて確認します。幅や間隔も同じ画面で測ります。</p>
+              <p>本数は写真に印を付けて確認します。幅や間隔も同じ画面で測ります。</p>
                 <p>形は図から選べます。AIを使うときだけ「AIに判定させる」を押してください。</p>
                 <div className="rv-actions">
                   <button type="button" disabled={reload.busy} onClick={()=>jump('[data-testid="field-row"]')}>本数・幅・間隔を確認</button>
                   <button type="button" onClick={()=>jump('section[aria-label="形のパターン"] h2')}>形を確認</button>
-                  <button type="button" disabled={reload.busy} onClick={reload.again}>もう一度読み込む</button>
+                  {!!reload.failed.length && <button type="button" disabled={reload.busy} onClick={reload.again}>失敗した写真だけ再読み込み</button>}
                 </div>
               </>}
             </> : <>

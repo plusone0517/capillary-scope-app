@@ -3070,6 +3070,11 @@ export const api = {
     };
   },
 
+  async readStoredPhoto(id:string,path:string) {
+    const call=httpsCallable<{id:string;path:string},{mimeType:string;dataBase64:string}>(functions,"readStoredPhoto",{timeout:12000});
+    return (await call({id,path})).data;
+  },
+
   /**
    * 保存済み画像（Storage）を AI 送信用の base64 に読み出す。
    * 編集画面で「保存済みの主画像」を対象にするために使う。

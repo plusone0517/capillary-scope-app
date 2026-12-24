@@ -1211,6 +1211,7 @@ export const api: typeof RealApi = {
         .sort((a, b) => b.observedAt.localeCompare(a.observedAt)),
     };
   },
+  async readStoredPhoto(_id: string,path: string) { return api.fetchStoredImageInput(path); },
   async fetchStoredImageInput(path: string): Promise<ImageInput> {
     // 確認用：保存先のパスが data URL ならそのまま、観察の画像のIDなら、その画像の data URL を読む。
     const url = path.startsWith("data:") ? path : (store.flatMap((o) => o.images).find((i) => i.id === path)?.url ?? "");
