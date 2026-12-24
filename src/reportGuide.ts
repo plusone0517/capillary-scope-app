@@ -29,7 +29,7 @@ export const REPORT_GUIDE_VERSION = "guide-2026-12-23d";
 // PMID 37424059（横断研究）。比較対象は2型糖尿病の方のHbA1c別の平均長。
 // アプリの分類番号そのものや、個人の血糖値・原因の推定には使わない。
 export const ELONGATED_STUDY = "2型糖尿病の方では、血糖値が高めのグループで毛細血管が長い傾向があります。";
-export const ELONGATED_CHECK = "健診の血糖値やHbA1cを確認しましょう。";
+export const ELONGATED_CHECK = "健診の血糖値やHbA1cも参考になります。";
 
 /** 対応の目安。keep＝今の状態を保つ、watch＝継続して観察、consult＝医療機関へ相談。 */
 export type FollowLevel = "keep" | "watch" | "consult";

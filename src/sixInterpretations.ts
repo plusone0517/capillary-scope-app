@@ -45,12 +45,12 @@ function shapeText(result:Value,obs:Visit,short:boolean):Reading{
   if(grade==="A")return {meaning:result.note,
     why:short?"血管が皮膚の表面近くで折り返します。":"皮膚の表面近くで血管が折り返すので、Ｕ字に見えます。",
     impact:short?"皮膚に酸素を届ける基本の形です。":"皮膚の細胞の近くまで血液を運び、酸素を届ける形です。",
-    next:short?"爪の根元を傷つけないようにしましょう。":"爪の根元を守るため、甘皮は切らずに残しましょう。"};
+    next:short?"甘皮は爪の根元を守ります。":"甘皮を切らずに残すと、爪の根元を保護できます。"};
   if(grade==="B")return {meaning:result.note,
     why:obs.patterns.includes("crossing")?"奥と手前を走る血管が重なると、交差して見えます。":
       "皮膚に沿って伸びた血管が、左右に少し曲がって見えます。",
     impact:"軽い曲がりや交差は、健康な方にもよく見られます。",
-    next:short?"しびれたら指の色も記録しましょう。":"指がしびれたら、白や紫に変わっていないかも記録しましょう。"};
+    next:short?"しびれたときの指の色も手がかりです。":"しびれたときに指が白や紫に変わるかも、相談の際の手がかりです。"};
   const watch=shapes.filter(s=>shapeGuideByCode[s.code]?.level==="watch" &&
     !(COMMON_HEALTHY_SHAPES as readonly string[]).includes(s.code));
   const first=watch[0]?.code;
@@ -61,7 +61,7 @@ function shapeText(result:Value,obs:Visit,short:boolean):Reading{
   if(first==="elongated")return {meaning,
     why:"根元まで写ると、同じ血管でも長く見えます。",
     impact:short?"２型糖尿病の方で血糖値が高いと長い傾向があります。":ELONGATED_STUDY,
-    next:short?"健診の血糖値を確認しましょう。":ELONGATED_CHECK+"次回は長い形が増えたかを比べましょう。"};
+    next:short?"健診の血糖値も参考になります。":ELONGATED_CHECK+"次回は長い形の数も比べられます。"};
   const why=first && shapeNotes[first] ? shapeNotes[first][1].split("。")[0]+"。" :
     "血管の向きや重なり方で形が変わって見えます。";
   if(first==="inflammation" || first==="hormone_imbalance")return {meaning,why,
@@ -72,7 +72,7 @@ function shapeText(result:Value,obs:Visit,short:boolean):Reading{
     next:"指のむくみが続くときは内科に相談しましょう。"};
   return {meaning,why,
     impact:short?"血流が減ると指が冷えることがあります。":"指先に届く血液が減ると、指が冷えたり白くなったりします。",
-    next:"指の色が変わったら、元に戻るまでの時間を記録しましょう。"};
+    next:"指の色が変わったときは、元に戻るまでの時間も手がかりです。"};
 }
 
 // 見えるのは赤血球の列（PMC2015012）。本数と血圧は集団での関連（PMID 1312555）。
@@ -83,17 +83,17 @@ function countText(d:NonNullable<ReturnType<typeof countOutlook>>,short:boolean)
   const why="血液が流れている部分が、赤い線として写ります。";
   if(consult || n===0)return {meaning,why,
     impact:"指先の血の巡りは、皮膚の色や温かさにも表れます。",
-    next:consult?(short?"写真を医師に見せましょう。":d.outlook):"別の指でも血液が流れる様子を確認してもらいましょう。"};
+    next:consult?(short?"写真を医師に見せましょう。":d.outlook):"別の指でも血液の流れを確認できます。"};
   if(less)return {meaning,
     why:short?"血流が減ると写りにくくなります。":"指先の血流が減ると、一部の血管が写りにくくなります。",
     impact:short?"血液の通う血管が細胞に酸素を届けます。":countFunction.reduced,
-    next:short?"家庭で血圧を測り、記録しましょう。":
+    next:short?"ご家庭で測った血圧も参考になります。":
       (direction==="single"?"同じ場所で"+n+"本前後が続けば安定です。":"")+
-      "家庭で血圧を測りましょう。本数が減り続けるときは記録を持って相談しましょう。"};
+      "ご家庭で測った血圧も参考になります。本数が減り続けるときは記録を持って相談しましょう。"};
   return {meaning,why:short?"血液の通う部分が写ります。":why,
     impact:short?"血管が多いと細胞の近くまで酸素を運べます。":countFunction.maintained,
-    next:short?"寒い日は手を温めましょう。":
-      d.outlook.split("。")[0]+"。寒い日は手を冷やさないようにしましょう。"};
+    next:short?"寒い日は手袋が役立ちます。":
+      d.outlook.split("。")[0]+"。寒い日は手袋が冷え対策になります。"};
 }
 
 // １本のＵ字の幅と、隣のＵ字までの距離を区別する。幅に良否の閾値は設けない。
@@ -118,7 +118,7 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
     before.text===result.text ? 0 : Math.sign(result.value-before.value);
   switch(id){
     case "count":{
-      if(!density)return {meaning:result.note,why:"血液の通う血管が赤い線に写ります。",impact:countFunction.maintained,next:"同じ場所の本数を比べましょう。"};
+      if(!density)return {meaning:result.note,why:"血液の通う血管が赤い線に写ります。",impact:countFunction.maintained,next:"同じ場所なら本数の変化を比べられます。"};
       return countText(density,short);
     }
     case "shape":return shapeText(result,obs,short);
@@ -129,7 +129,7 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
       next:obs.flagGiant || obs.patterns.includes("giant")?"特に太い部分の写真を医師に見せましょう。":
         short?"幅を狭めるケアは不要です。":
         hasMeasuredSpeed(obs)?
-          "幅を縮めるケアは不要です。血流の速さも比べましょう。":"幅を狭める必要はありません。次回も同じ所を見ましょう。"};
+          "幅を狭める必要はありません。血流の速さも参考になります。":"幅を狭める必要はありません。次回も同じ所で比べられます。"};
     case "spacing":{
       const r=result.range;
       const varied=r && r.n>1 && loopMm(r.min)!==loopMm(r.max);
@@ -141,8 +141,8 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
         impact:varied?"血管がまばらな所では、酸素が届きにくいことがあります。":
           "毛細血管は近くの細胞に酸素を届けます。",
         next:follow?"本数とすき間の写真を医師に見せましょう。":
-          short || !varied?"同じ場所のすき間と本数を比べましょう。":
-          "水仕事はゴム手袋で冷えを防ぎ、次回は本数も比べましょう。"};
+          short || !varied?"すき間と本数を一緒に見ると、偏りを比べやすくなります。":
+          "水仕事の冷え対策にはゴム手袋が便利です。次回は本数も比べられます。"};
     }
     // PMID 1950141、888975。NHS Raynaud’s の防寒・緊張時の対処を参照。
     case "speed":{
@@ -151,7 +151,7 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
         why:short?"指先が冷えると血管が縮みます。":"指先が冷えると血管が縮み、流れが遅くなることがあります。",
         impact:short?"血流が減ると、指先に届く熱も減ります。":"皮膚の血流が減ると、体の熱を外に逃しにくくなります。",
         next:change!=null && change<0?"手を温めても指先の色が戻りにくいときは相談しましょう。":
-          "寒い日は外出前に手袋を着けましょう。"};
+          "寒い日は、外出前に手袋を着けると指先が冷えにくくなります。"};
     }
     case "stability":{
       const trend=change==null?"":change===0?"前回と同じばらつきです。":change>0?"前回より速さの波が大きくなりました。":"前回より一定の速さで流れました。";
@@ -159,8 +159,8 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
       return {meaning:(short?"":trend)+withinVideo(obs,result.value),
         why:short?"脈や緊張でも速さは変わります。":"安静時も、心臓の拍動に合わせて速さは変わります。",
         impact:short?"緊張で手が冷たくなることがあります。":"緊張で指先の血管が縮み、手が冷えることがあります。",
-        next:steady?"手が冷える日は、指先だけでなく体も温めましょう。":
-          short?"緊張したら深呼吸しましょう。":"緊張したら肩の力を抜き、ゆっくり深呼吸しましょう。"};
+        next:steady?"手が冷える日は、体全体を温めるのも一つの方法です。":
+          short?"緊張したときは、ゆっくり深呼吸するのも一案です。":"緊張を感じたときは、肩の力を抜いて深呼吸するのも一つの方法です。"};
     }
   }
 }

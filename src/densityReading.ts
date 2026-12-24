@@ -40,10 +40,10 @@ export function countOutlook(obs:Visit,prev:Visit|null) {
   // 受診に関わる所見を「本数が同じだから安心」で打ち消さない。
   const consult=obs.patterns.some(code=>shapeGuideByCode[code]?.level==="consult") || obs.referralGiven || obs.flagGiant || obs.flagLoss || obs.flagRamified || obs.flagHemorrhage;
   const outlook=consult ? "今回の本数と写真を医師に見せて相談しましょう。" :
-    n===0 ? "この写真では0本でした。ほかの場所での血流も確認しましょう。" :
-    direction==="down" ? "この先も減り続けるときは、指先の冷えや色の変化にも注意しましょう。" :
+    n===0 ? "この写真では0本でした。ほかの場所での血流も参考になります。" :
+    direction==="down" ? "この先も減り続けるときは、指先の冷えや色の変化も手がかりです。" :
     direction==="up" ? "この先も"+n+"本前後なら、前回より多い状態を保てています。" :
     direction==="same" ? "次回も"+n+"本前後なら、見える本数は安定しています。" :
-    "同じ場所で"+n+"本前後が続けば、本数は安定しています。減り続けるときは、血流の変化も確認しましょう。";
+    "同じ場所で"+n+"本前後が続けば、本数は安定しています。減り続けるときは、血流の変化も確認します。";
   return {...current,direction,change,outlook,consult};
 }

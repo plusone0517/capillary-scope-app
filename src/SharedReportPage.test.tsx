@@ -24,6 +24,7 @@ describe("QRで開くレポートの画面", () => {
     expect(results.querySelectorAll("[data-item]").length).toBeGreaterThan(0);
     expect(results.querySelectorAll("[data-item]").length).toBeLessThanOrEqual(6);
     for(const row of results.querySelectorAll("[data-item]")){
+      expect(row.querySelector(".six-next b")?.textContent).toBe("コメント");
       for(const section of [".six-meaning",".six-why",".six-impact",".six-next"]){
         expect(row.querySelector(section)?.textContent?.trim()).toBeTruthy();
       }

@@ -155,11 +155,11 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     "血管どうしの間隔も狭くなり、同じ範囲に前回より多く並んでいます。":
     count?.direction==="down" && gap?.includes("広い") ?
     "血管どうしの間隔も広がり、同じ範囲に写った本数も減っています。":"";
-  const conclusion=!prev ? firstVisit?"今回が初回です。次回はこの記録と比べます。":"今回の記録を次回の比較に使いましょう。":
+  const conclusion=!prev ? firstVisit?"今回が初回です。次回はこの記録と比べます。":"次回は今回の記録と比べられます。":
     !hasValue?"今回は撮影記録です。今回の欄に判定や数値はありません。":
     !comparable?"撮影した場所や条件を確認できないため、２回の記録を並べました。":
     changeText?changeText+"。":same.length?same.map(r=>r.id==="spacing"?"間隔の平均と範囲":r.label).join("・")+"は前回と同じです。":
-    "２回の記録を並べました。両方に値がある項目から比べましょう。";
+    "２回の記録を並べました。両方に値がある項目を比べられます。";
   const pair=match?.pairs.find(p=>p.diff!=null)??match?.pairs[0];
   const left=prev?(pair?photosFor(prev)[pair.i]:refPhoto(prev)):primary;
   const right=pair?photosFor(obs)[pair.j]:primary;
@@ -192,7 +192,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         {r.id==="speed" && <small>１秒間に血液が進む距離です。</small>}
       </div>)}</div>}
       <div className="tp-action">{qr && <img src={qr} alt={screen?"受け取りQRコード":"詳細版のQRコード"}/>}
-        <div><b>{consult?"医師に伝えること":hasValue?"今日から、まず一つ":"記録の使い方"}</b>
+        <div><b>{consult?"医師に伝えること":hasValue?"コメント":"記録の使い方"}</b>
           <p>{next}</p>{why&&<p>{why}</p>}
         </div>
       </div>
@@ -212,7 +212,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       </div>}
     </section>
     <section className="digest-page tp-sheet tp-detail rp-measurements">
-      {mast(2,hasValue?"結果の意味と、今日からできること":"次の観察で見る６項目")}
+      {mast(2,hasValue?"結果の見方とコメント":"次の観察で見る６項目")}
       {hasValue ? <ObservationResults obs={obs} prev={prev} explain/> : <div className="tp-guide">
         <p>以下は見方の例です。今回の判定はありません。</p>
         {["血液が通うと、赤い線が写真に写ります。同じ場所で本数が減り続けていないかを見ます。",
@@ -264,7 +264,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         <b>{consult?"優先してほしいこと":prev?"次に確かめたいこと":"次回の見どころ"}</b>
         <p>{focus}</p>
         {!consult && available.some(r=>r.id==="spacing") && count && <p>{available.length!==4 && together || "すき間が広がり、本数も減り続けたら写真を医師に見せましょう。"}</p>}
-        {!consult && shapes.length>0 && count && <p>「{shapeName(shapes[0]!.code)}」が同じ場所にあるかも見ましょう。</p>}
+        {!consult && shapes.length>0 && count && <p>「{shapeName(shapes[0]!.code)}」が同じ場所に写るかも見どころです。</p>}
       </div>
       {rows.some(r=>(r.id==="width"||r.id==="spacing")&&r.result)&&<p className="tp-ref">
         参考　健康な方の調査で真ん中にあたる値は、{rows.filter(r=>(r.id==="width" || r.id==="spacing")&&r.result)

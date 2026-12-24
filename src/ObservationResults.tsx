@@ -75,7 +75,7 @@ export function ObservationResults({obs,prev,compact=false,explain=false,rule}:{
           <span className="six-meaning">{reading.meaning}</span>
           <span className="six-why"><b>なぜ？</b>{reading.why}</span>
           <span className="six-impact"><b>体との関係</b>{reading.impact}</span>
-          <span className="six-next"><b>今日から</b>{reading.next}</span>
+          <span className="six-next"><b>コメント</b>{reading.next}</span>
         </dd>
       </div>;
     })}</dl>

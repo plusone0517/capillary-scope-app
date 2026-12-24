@@ -782,7 +782,11 @@ it("6項目の意味を結果に添え、1本の折り返し幅と隣の先端�
     const why=Array.from(screen.getByTestId("six-results").querySelectorAll(".six-why"),n=>n.textContent);
     expect(new Set(why).size).toBe(6);
     for(const note of why)expect(note).toMatch(/^なぜ？.+/);
-    for(const note of next)expect(note).toMatch(/^今日から.+/);
+    for(const note of next)expect(note).toMatch(/^コメント.+/);
+    expect(next.join("")).not.toMatch(/今日から|今週から/);
+    // 受診の勧めは明確に残し、日常の工夫は選択肢として書く。
+    expect(next.slice(1).join("")).not.toContain("ましょう");
+    if(!compact)expect(next[0]).toContain("相談しましょう");
     expect(why[2]).toContain("行きと戻り");
     expect(why[4]).toContain("冷える");
     expect(next[4]).toContain("手袋");
@@ -813,7 +817,7 @@ it("本数や形の背景から確認する行動を選ぶ。血圧・血糖を�
   const row=(id:string)=>screen.getByTestId("six-results").querySelector('[data-item="'+id+'"] .six-note')?.textContent;
   for(const compact of [false,true]){
     rerender(<ObservationResults obs={record} prev={null} compact={compact}/>);
-    expect(row("count")).toContain("家庭で血圧を測");
+    expect(row("count")).toContain("ご家庭で測った血圧");
     expect(row("shape")).toContain("健診の血糖値");
     expect(row("shape")).toContain("No.28");
     expect(row("count")).not.toMatch(/血圧が高いです|前回|減りました/);
@@ -1109,7 +1113,10 @@ describe("お渡し前の読み直し",()=>{
     expect(top.textContent).not.toMatch(/12 点|100点/);
     expect(top.textContent).toContain("6〜6.9本がC");
     expect(top.textContent).toContain("Bは7本");
-    expect(top.querySelector(".tp-action")?.textContent).toContain("家庭で血圧を測り");
+    expect(top.querySelector(".tp-action b")?.textContent).toBe("コメント");
+    expect(top.querySelector(".tp-action")?.textContent).toContain("ご家庭で血圧を測るとき");
+    expect(container.querySelector(".tp-detail h1")?.textContent).toBe("結果の見方とコメント");
+    expect(container.textContent).not.toContain("今日から");
     expect(top.querySelector(".tp-key")?.textContent).toContain("No.28");
     expect(container.querySelector(".tp-before .tp-change")?.textContent).toContain("長く伸びた形");
   });
