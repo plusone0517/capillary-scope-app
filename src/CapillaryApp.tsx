@@ -236,6 +236,7 @@ function Segment<T extends string>({
  * ボタンは1つずつ独立した形（styles.css の .nav-btn）。
  */
 export function AppNav({
+  onHome,
   view,
   go,
   mode,
@@ -247,6 +248,7 @@ export function AppNav({
   userName,
   userEmail,
 }: {
+  onHome?: () => void;
   /** ログイン中のスタッフ（右端に出す）。 */
   userName: string;
   userEmail: string;
@@ -280,10 +282,17 @@ export function AppNav({
         className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-6"
       >
         <div className="order-1 flex items-center gap-3">
-          <span className="nav-brand" title="毛細血管 観察・記録システム">
+          {onHome ? (
+            <button type="button" className="nav-btn scope-top" onClick={onHome} aria-label="トップに戻る" title="トップに戻る">
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                <path d="M3 10 12 2l9 8v11h-6v-7H9v7H3Z" />
+              </svg>
+              <span>トップ</span>
+            </button>
+          ) : <span className="nav-brand" title="毛細血管 観察・記録システム">
             <LogoMark size={30} tone="onDark" />
             <span className="nav-brand-name">観察・記録</span>
-          </span>
+          </span>}
           <Segment label="観察の対象" value={target} options={TARGET_OPTIONS} onChange={onTargetChange} tone="accent" />
         </div>
         <nav
@@ -1864,8 +1873,8 @@ function MeasureScreen({ id, go }: { id: string; go: (v: View) => void }) {
 
 /* ================= 本体 ================= */
 
-export function CapillaryApp() {
-  const [view, setView] = useState<View>({ kind: "list" });
+export function CapillaryApp({ initialView, onHome }: { initialView: "list" | "new"; onHome: () => void }) {
+  const [view, setView] = useState<View>({ kind: initialView });
   const [mode, setMode] = useState<AppMode>(() => loadMode());
   // 肌・頭皮：保存のあと「次の検査をはじめる」で、画面を作り直す。
   const [examSeq, setExamSeq] = useState(0);
@@ -1909,6 +1918,10 @@ export function CapillaryApp() {
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       <AppNav
+        onHome={() => {
+          if (view.kind !== "list" && !window.confirm("トップに戻りますか？ 未保存の入力や撮影内容は失われます。")) return;
+          onHome();
+        }}
         view={view}
         go={go}
         mode={mode}
