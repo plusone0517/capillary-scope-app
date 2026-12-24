@@ -1,4 +1,5 @@
-functions:saveReportIssuer,functions:openSharedReport
+functions:baselineSurvey,functions:cleanBaselineSurvey,functions:cleanPatientSurveys
+2026-12-24 測定後の任意アンケートと研究同意の撤回処理
 2026-12-23 自店の発行元設定と、QR閲覧時の公開欄の表示
 2026-12-23 計測用の保存動画をログインしたスタッフが同じ検査から分割取得する。
 2026-12-22 発行時にスタッフが選んだ今回の動画だけを、検査・所属・ファイル版・期限を確認してQRレポートで再生。
