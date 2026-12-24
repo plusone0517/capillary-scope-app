@@ -1,3 +1,4 @@
+import {resolveMedia} from "../functions/src/reportMedia";
 import {officeFor,type ConsentOffice} from "./consentText";
 // データ層（本番）：試用版（Space）の server actions と同じ呼び出し形を、
 // Firestore + Storage + Cloud Functions で実装する互換レイヤー。
@@ -254,6 +255,7 @@ export type ObservationListItem = {
   /** 一覧カードの要約表示用（パターンコードの配列）。 */
   patternCodes: string[];
   primaryImageUrl: string | null;
+  loadPhoto?:()=>Promise<string|null>;
   hasVideo: boolean;
   flowSpeedMmPerSec: number | null;
   trialName: string | null;
@@ -1045,21 +1047,35 @@ async function toRecord(
   id: string,
   obs: Observation,
 ): Promise<ObservationRecord> {
-  const patient = await loadPatient(obs.patientId);
-  const reportInfo = await findReportForObservation(id);
+  const [patient,reportInfo,issuer,media]=await Promise.all([
+    loadPatient(obs.patientId),findReportForObservation(id),issuerFor(obs.salonIds),
+    recordMedia(obs,downloadUrl,true),
+  ]);
   const record=await buildRecord(id, obs, {
     patient,
     customer: patient ? toCustomer(obs.patientId, patient) : null,
     reportInfo,
     receiveToken: cachedClaimToken(reportInfo?.id ?? null),
     urlFor: downloadUrl,
+    media,
     withVideo: true,
   });
-  record.issuer=await issuerFor(obs.salonIds);
+  record.issuer=issuer;
   return record;
 }
 
+function recordMedia(obs:Observation,read:(path:string)=>Promise<string>,withVideo:boolean){
+  const all=obs.images??[];
+  const matches=cleanMatches(obs.patternMatches,obs.patterns??[],all.map(m=>m.storagePath));
+  const photos=all.filter(m=>!m.patternFrame||matches.some(hit=>hit.imageKey===m.storagePath));
+  const paths=photos.map(m=>m.storagePath);
+  if(withVideo&&obs.videos?.[0])paths.push(obs.videos[0].storagePath);
+  return resolveMedia(paths,async path=>{try{return await read(path)}catch{return ""}})
+    .then(urls=>({photos,matches,urls}));
+}
+
 type RecordContext = {
+  media?:Awaited<ReturnType<typeof recordMedia>>;
   patient: Patient | null;
   customer: CustomerRecord | null;
   reportInfo: { id: string; report: Report } | null;
@@ -1075,25 +1091,15 @@ async function buildRecord(
   ctx: RecordContext,
 ): Promise<ObservationRecord> {
   const { patient, reportInfo } = ctx;
-  const downloadUrl = ctx.urlFor;
+  const {photos,urls, matches:patternMatches}=ctx.media??await recordMedia(obs,ctx.urlFor,ctx.withVideo);
   const flow = flowToCompat(obs);
   const study = studyToCompat(obs.study ?? null);
 
   const images: ObservationImageRecord[] = [];
   const patternFrames: NonNullable<ObservationRecord["patternFrames"]> = [];
-  const patternMatches = cleanMatches(obs.patternMatches, obs.patterns ?? [],
-    (obs.images ?? []).map(img => img.storagePath));
-  for (const media of obs.images ?? []) {
-    if (media.patternFrame && !patternMatches.some(m => m.imageKey === media.storagePath)) continue;
-    if (!media.patternFrame) imageOwnerCache.set(media.storagePath, id);
-    // 1ファイルだけ URL が取れなくても、レポート全体を開けるようにする
-    // （URL が空の画像は表示側で「画像なし」と同じ扱いになる）。
-    let url = "";
-    try {
-      url = await downloadUrl(media.storagePath);
-    } catch {
-      url = "";
-    }
+  for(const media of photos){
+    if(!media.patternFrame)imageOwnerCache.set(media.storagePath,id);
+    const url=urls.get(media.storagePath)??"";
     if (media.patternFrame) {
       patternFrames.push({ id: media.storagePath, url, number: media.patternFrame });
       continue;
@@ -1109,12 +1115,7 @@ async function buildRecord(
   const firstVideo = ctx.withVideo ? (obs.videos ?? [])[0] : undefined;
   let video: ObservationVideoRecord | null = null;
   if (firstVideo) {
-    let url = "";
-    try {
-      url = await downloadUrl(firstVideo.storagePath);
-    } catch {
-      url = "";
-    }
+    const url=urls.get(firstVideo.storagePath)??"";
     video = {
       url,
       mimeType: firstVideo.contentType,
@@ -1466,6 +1467,19 @@ async function deleteStorageQuietly(path: string): Promise<void> {
   }
 }
 
+// The report and its comparison query start together. Share only concurrent reads.
+const pendingVisits=new Map<string,ReturnType<typeof fetchVisit>>();
+function fetchVisit(id:string){return getDoc(doc(db,"observations",id))}
+function readVisit(id:string){
+  const {role,salonId}=getAccess();
+  const key=JSON.stringify([currentUid(),role,salonId,id]);
+  const active=pendingVisits.get(key);
+  if(active)return active;
+  const read=fetchVisit(id).finally(()=>pendingVisits.delete(key));
+  pendingVisits.set(key,read);
+  return read;
+}
+
 async function getObservationDoc(
   id: string,
 ): Promise<{ ref: ReturnType<typeof doc>; data: Observation }> {
@@ -1478,22 +1492,24 @@ async function getObservationDoc(
 /* ================= api 本体 ================= */
 
 /** 一覧用の1件を組み立てる（観察一覧と顧客ごとの履歴で共用）。 */
-async function toListItem(
+function toListItem(
   id: string,
   obs: Observation,
   patient: Patient | null,
-): Promise<ObservationListItem> {
+): ObservationListItem {
   const primary =
     (obs.images ?? []).find((m) => m.isPrimary) ?? (obs.images ?? []).find(m => !m.patternFrame);
-  let primaryImageUrl: string | null = null;
-  if (primary) {
-    imageOwnerCache.set(primary.storagePath, id);
-    try {
-      primaryImageUrl = await downloadUrl(primary.storagePath);
-    } catch {
-      primaryImageUrl = null;
-    }
-  }
+  // Only share an in-flight read between the timeline and history on this screen.
+  const owner=currentUid();
+  let pending:Promise<string|null>|undefined;
+  const loadPhoto=primary?()=>{
+    if(auth.currentUser?.uid!==owner)return Promise.resolve(null);
+    return pending??=downloadUrl(primary.storagePath).then(url=>{
+      if(auth.currentUser?.uid!==owner)return null;
+      imageOwnerCache.set(primary.storagePath,id);
+      return url;
+    }).catch(()=>null).finally(()=>{pending=undefined});
+  }:undefined;
   const flow = flowToCompat(obs);
   return {
     id,
@@ -1515,7 +1531,7 @@ async function toListItem(
     patternCount: (obs.patterns ?? []).length,
     densityPerMm: obs.densityPerMm ?? null,
     patternCodes: obs.patterns ?? [],
-    primaryImageUrl,
+    primaryImageUrl:null,loadPhoto,
     hasVideo: (obs.videos ?? []).length > 0,
     flowSpeedMmPerSec: flow.flowSpeedMmPerSec,
     trialName: obs.study?.studyName ? obs.study.studyName : null,
@@ -1606,8 +1622,7 @@ export const api = {
     search?: string;
     limit?: number;
   }): Promise<{ observations: ObservationListItem[] }> {
-    const patients = await loadAllPatients();
-    const snap = await recentObservations(200);
+    const [patients,snap]=await Promise.all([loadAllPatients(),recentObservations(200)]);
     const search = args.search?.trim() ?? "";
     const items: ObservationListItem[] = [];
     for (const d of snap.docs) {
@@ -1620,7 +1635,8 @@ export const api = {
       ) {
         continue;
       }
-      items.push(await toListItem(d.id, obs, patient ?? null));
+      items.push(toListItem(d.id, obs, patient ?? null));
+      if(items.length>=(args.limit??100))break;
     }
     return { observations: items.slice(0, args.limit ?? 100) };
   },
@@ -1781,7 +1797,7 @@ export const api = {
     );
     const observations: ObservationListItem[] = [];
     for (const d of rows.docs) {
-      observations.push(await toListItem(d.id, d.data() as Observation, patient));
+      observations.push(toListItem(d.id, d.data() as Observation, patient));
     }
     observations.sort((x, y) => y.observedAt.localeCompare(x.observedAt));
     return { customer: toCustomer(args.id, patient), observations };
@@ -2181,7 +2197,7 @@ export const api = {
   async getObservation(args: {
     id: string;
   }): Promise<{ observation: ObservationRecord | null }> {
-    const snap = await getDoc(doc(db, "observations", args.id));
+    const snap = await readVisit(args.id);
     if (!snap.exists()) return { observation: null };
     return { observation: await toRecord(snap.id, snap.data() as Observation) };
   },
@@ -2191,7 +2207,7 @@ export const api = {
   }): Promise<{
     observations: { id: string; observedAt: string; status: string; densityPerMm: number | null }[];
   }> {
-    const snap = await getDoc(doc(db, "observations", args.id));
+    const snap = await readVisit(args.id);
     if (!snap.exists()) return { observations: [] };
     const me = snap.data() as Observation;
     const rows = await getDocs(

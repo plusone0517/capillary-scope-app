@@ -1,3 +1,4 @@
+import {VisitPhoto} from "./VisitPhoto";
 // 顧客の一覧と、顧客1人の画面（基本情報＋血管の検査履歴）。
 import { SiteExamHistory } from "./SiteExamHistory";
 import { useState } from "react";
@@ -242,13 +243,7 @@ function HistoryRow({
         aria-label={`${formatDateTime(obs.observedAt)} のレポートを開く`}
         className="flex min-w-0 flex-1 items-center gap-4 p-3 text-left hover:bg-[var(--paper)]"
       >
-        {obs.primaryImageUrl ? (
-          <img src={obs.primaryImageUrl} alt="" className="h-16 w-20 shrink-0 rounded object-cover" />
-        ) : (
-          <span className="flex h-16 w-20 shrink-0 items-center justify-center rounded bg-[var(--paper)] text-sm text-[var(--dim)]">
-            画像なし
-          </span>
-        )}
+        <VisitPhoto source={obs} size="h-16 w-20"/>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-lg font-bold text-[var(--text)]">
             {formatDateTime(obs.observedAt)}

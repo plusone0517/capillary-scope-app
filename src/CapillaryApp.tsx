@@ -1,3 +1,4 @@
+import {VisitPhoto} from "./VisitPhoto";
 import { MeasurementGuide } from "./MeasurementGuide";
 // 毛細血管 分析アプリ：院内スタッフ向けの観察・レポートツール。
 // 主な入口は「検査履歴」「顧客カルテ」「検査をはじめる」。
@@ -730,17 +731,7 @@ function ListScreen({
                 className="flex min-w-0 flex-1 items-center gap-4 p-4 text-left"
                 aria-label={`${obs.subjectName} のレポートを開く`}
               >
-                {obs.primaryImageUrl ? (
-                  <img
-                    src={obs.primaryImageUrl}
-                    alt=""
-                    className="h-20 w-24 shrink-0 rounded object-cover"
-                  />
-                ) : (
-                  <span className="flex h-20 w-24 shrink-0 items-center justify-center rounded bg-[var(--paper)] text-sm text-[var(--dim)]">
-                    画像なし
-                  </span>
-                )}
+                <VisitPhoto source={obs} size="h-20 w-24"/>
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="text-xl font-bold text-[var(--text)]">
                     {obs.subjectName}

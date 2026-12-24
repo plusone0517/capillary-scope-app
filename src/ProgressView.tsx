@@ -1,3 +1,4 @@
+import {VisitPhoto} from "./VisitPhoto";
 // 経過（経時観察）。お客様の画面で、同じお客様の記録を古い順に並べて、回ごとの変化を見る。
 // 血管：画像の並び・本数の推移・形の出方。肌・頭皮：画像の並び・項目ごとの評価の並び。
 // まとめ方は progress.ts。
@@ -27,7 +28,7 @@ function ImageStrip({
   onOpen,
   caption,
 }: {
-  visits: { id: string; observedAt: string; imageUrl: string | null }[];
+  visits: { id: string; observedAt: string; imageUrl: string | null;loadPhoto?:()=>Promise<string|null> }[];
   onOpen?: (id: string) => void;
   caption?: (id: string) => string | null;
 }) {
@@ -36,13 +37,7 @@ function ImageStrip({
       {visits.map((v, i) => {
         const body = (
           <>
-            {v.imageUrl ? (
-              <img src={v.imageUrl} alt={`${shortDate(v.observedAt)} の画像`} className="h-24 w-32 rounded-[var(--radius)] object-cover" />
-            ) : (
-              <span className="flex h-24 w-32 items-center justify-center rounded-[var(--radius)] bg-[var(--paper)] text-sm text-[var(--dim)]">
-                画像なし
-              </span>
-            )}
+            <VisitPhoto source={{primaryImageUrl:v.imageUrl,loadPhoto:v.loadPhoto}} size="h-24 w-32" alt={shortDate(v.observedAt)+" の画像"}/>
             <span className={`text-sm ${i === visits.length - 1 ? "font-bold text-[var(--heading)]" : "text-[var(--dim)]"}`}>
               {shortDate(v.observedAt)}
               {caption?.(v.id) ? `　${caption(v.id)}` : ""}
@@ -71,7 +66,7 @@ function CapillaryProgress({ observations, onOpen }: { observations: Observation
   return (
     <div className="flex flex-col gap-3">
       <ImageStrip
-        visits={p.visits.map((v) => ({ id: v.id, observedAt: v.observedAt, imageUrl: v.primaryImageUrl }))}
+        visits={p.visits.map((v) => ({ id: v.id, observedAt: v.observedAt, imageUrl: v.primaryImageUrl,loadPhoto:v.loadPhoto }))}
         onOpen={onOpen}
         caption={(id) => (density.get(id) != null ? `${density.get(id)}本/mm` : null)}
       />

@@ -1,3 +1,4 @@
+import {resolveMedia} from "./reportMedia";
 // QRコードで開くレポート（お客様のスマホ）と、ルーツマイルへの取り込み（2026-12-12）。
 //
 // - QR の中身は、このアプリのアドレス `/r/{reportId}#t={token}`。トークンは
@@ -114,9 +115,7 @@ function imagePathsOf(obs: FirebaseFirestore.DocumentData | undefined): string[]
 }
 
 async function urlMap(paths: string[]): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (const p of [...new Set(paths)]) out[p] = await publicUrl(p);
-  return out;
+  return Object.fromEntries(await resolveMedia(paths,publicUrl));
 }
 
 export type SharedReport = {issuer?: Awaited<ReturnType<typeof reportIssuer>>} & (

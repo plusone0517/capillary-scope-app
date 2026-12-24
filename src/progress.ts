@@ -16,6 +16,7 @@ export type CapillaryVisit = {
   densityPerMm: number | null;
   patternCodes: string[];
   primaryImageUrl: string | null;
+  loadPhoto?:()=>Promise<string|null>;
 };
 
 /**
