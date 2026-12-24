@@ -647,7 +647,7 @@ export function SimpleNewScreen({
               <p className="text-base text-[var(--dim)]">先に、画像か動画を入れてください。</p>
             ) : !canUseAi(consent) ? (
               <p role="status" className="text-base text-[var(--text)]">
-                先に、上の「同意をもらう」を押してください。
+                AI解析にはお客様の同意が必要です。
               </p>
             ) : null)}
             {aiPhase === "not-configured" && (

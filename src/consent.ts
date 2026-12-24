@@ -121,7 +121,7 @@ export function canUseAi(c: ConsentState): boolean {
 
 /** AIの機能を使えないときに、画面に出す案内。 */
 export const AI_CONSENT_NEEDED =
-  "AIを使うには、「同意の記録」で「AIによる解析」への同意を記録してください。";
+  "AIを使うには、顧客カルテの同意書で「AIによる解析」への同意を確認してください。";
 
 /** 3つの項目すべてに答えがあるか（未確認が残っていないか）。 */
 export function isConsentComplete(c: ConsentState): boolean {

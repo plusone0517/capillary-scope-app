@@ -2,8 +2,8 @@
 // 2026-12-01、ユーザーの指示「同意は一括で、同意ボタン1つ。詳細に分けなくていい」：
 // 3つの項目（AIによる解析・事例の紹介・将来の研究）は説明として並べ、ボタン1つですべてに同意してもらう。
 // 文面は consentText.ts、判定は consent.ts。
-import { useEffect } from "react";
-import { ALL_GRANTED_CONSENT, CONSENT_FORM_VERSION, type ConsentState } from "./consent";
+import { useEffect, useRef, type ReactNode } from "react";
+import { isConsentComplete, ALL_GRANTED_CONSENT, CONSENT_FORM_VERSION, type ConsentState } from "./consent";
 import { CONSENT_QUESTIONS, CONSENT_TEXT_IS_DRAFT, consentSections } from "./consentText";
 
 // styles.css の `button { font: inherit; … }` はレイヤー外の指定で Tailwind のクラスより強い。
@@ -14,27 +14,37 @@ export function ConsentDialog({
   customerName,
   onRecord,
   onClose,
+  busy, error, options, individual,
 }: {
   /** 画面の上に出すお名前（どなたの同意かを確かめるため）。 */
   customerName: string | null;
   onRecord: (next: ConsentState) => void;
   onClose: () => void;
+  busy:boolean;
+  error:string;
+  options:ReactNode;
+  individual:ConsentState|null;
 }) {
   // 開いているあいだは、後ろの画面が動かないようにする。
+  const dialog=useRef<HTMLDialogElement>(null);
   useEffect(() => {
+    const node=dialog.current!;
+    node.showModal();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
+      node.close();
       document.body.style.overflow = prev;
     };
   }, []);
 
   return (
-    <div
+    <dialog ref={dialog} onCancel={e=>{e.preventDefault();if(!busy)onClose()}}
       role="dialog"
       aria-modal="true"
       aria-label="説明と同意の確認"
-      className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)]"
+      className="fixed inset-0 m-auto flex flex-col overflow-hidden rounded-xl border-0 bg-[var(--bg)] p-0 backdrop:bg-black/60"
+      style={{width:"min(900px,96vw)",maxWidth:"96vw",height:"94dvh",maxHeight:"94dvh",color:"var(--text)"}}
     >
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-6">
         <div className="min-w-0">
@@ -43,7 +53,7 @@ export function ConsentDialog({
         </div>
         <button
           type="button"
-          onClick={onClose}
+          disabled={busy} onClick={onClose}
           className="min-h-12 shrink-0 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-lg text-[var(--text)]"
         >
           閉じる
@@ -94,21 +104,24 @@ export function ConsentDialog({
             <p className="text-xl leading-loose text-[var(--text)]">
               上の3つに同意いただける場合は、下の「同意する」を押してください。同意いただけない場合は、スタッフにお伝えください。AIを使わずに観察を行います。
             </p>
+            {options}
           </section>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-6">
-        <p className="min-w-0 flex-1 text-base text-[var(--dim)]">文面の版：{CONSENT_FORM_VERSION}</p>
+        {error?<p role="alert" className="min-w-0 flex-1 text-base text-red-800">{error}</p>:
+          <p className="min-w-0 flex-1 text-base text-[var(--dim)]">文面の版：{CONSENT_FORM_VERSION}</p>}
         <button
           type="button"
-          onClick={() => onRecord({ ...ALL_GRANTED_CONSENT })}
+          disabled={busy || !!individual && !isConsentComplete(individual)}
+          onClick={() => onRecord(individual ?? { ...ALL_GRANTED_CONSENT })}
           style={{ ...bigText, fontWeight: 700 }}
           className="min-h-14 shrink-0 rounded-[var(--radius)] bg-[var(--accent)] px-8 text-xl font-bold text-white"
         >
-          同意する
+          {busy?"保存中…":individual?"選択内容を保存":"同意する"}
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

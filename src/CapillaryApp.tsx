@@ -78,7 +78,7 @@ type View =
   | { kind: "customers"; register?: boolean }
   | { kind: "manage" }
   | { kind: "salonSettings" }
-  | { kind: "customer"; id: string }
+  | { kind: "customer"; id: string; justCreated?:boolean }
   | { kind: "new"; customerId?: string }
   | { kind: "report"; id: string }
   | { kind: "edit"; id: string; recheck?: ReviewTarget }
@@ -1923,6 +1923,7 @@ export function CapillaryApp() {
       <main
         className={`mx-auto w-full px-4 sm:px-6 ${wideView ? "max-w-[1680px] pb-3 pt-3" : "max-w-6xl pb-10 pt-4"}`}
       >
+        <div id="scope-consent-action" className="no-print text-right" />
         <CreditReturnNotice />
         {view.kind === "list" && <ListScreen go={go} mode={mode} />}
         {view.kind === "new" &&
@@ -1952,7 +1953,7 @@ export function CapillaryApp() {
             onRegisterCustomer={() => go({ kind: "customers", register: true })}
           />
         )}
-        {view.kind === "customer" && <CustomerDetailScreen id={view.id} go={go} />}
+        {view.kind === "customer" && <CustomerDetailScreen key={view.id} id={view.id} go={go} justCreated={view.justCreated} />}
         {view.kind === "report" && (
           <ReportScreen key={view.id} id={view.id} go={go} mode={mode} finishSurvey={surveyId===view.id?()=>setSurveyId(null):undefined} />
         )}

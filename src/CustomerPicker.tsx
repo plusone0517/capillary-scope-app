@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError } from "./api";
+import { CustomerConsentModal } from "./ConsentFields";
 import { CustomerForm } from "./CustomerForm";
 import { customerSubLabel, type CustomerRecord } from "./customer";
 
@@ -18,6 +19,7 @@ export function CustomerPicker({
 }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
+  const [created,setCreated]=useState<CustomerRecord|null>(null);
   const [registering, setRegistering] = useState(false);
   // 顧客の名前は、文字を入れて探したときだけ出す（開いただけで他の方の名前が並ばないように）。
   const searching = search.trim() !== "";
@@ -36,9 +38,12 @@ export function CustomerPicker({
       void queryClient.invalidateQueries({ queryKey: ["customers"] });
       setRegistering(false);
       setSearch("");
-      if (customer) onChange(customer);
+      if (customer) setCreated(customer);
     },
   });
+
+  if(created)return <CustomerConsentModal key={created.id} customer={created}
+    onFinish={c=>{setCreated(null);onChange(c)}}/>;
 
   if (value) {
     const sub = customerSubLabel(value);

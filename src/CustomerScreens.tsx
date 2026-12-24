@@ -5,6 +5,7 @@ import { useAccessLog } from "./useAccessLog";
 import { DeliveryHistory } from "./ReportDelivery";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError, type ObservationListItem } from "./api";
+import { CustomerConsentModal } from "./ConsentFields";
 import { CustomerForm } from "./CustomerForm";
 import { customerSexLabels, customerSubLabel, ageOn, formatPhone, type CustomerMemo, type CustomerRecord } from "./customer";
 import { daysSince, japanDate, summarizeVisits, type VisitEvent } from "./visits";
@@ -24,7 +25,7 @@ function ErrorState({ message }: { message: string }) {
 type Go = (
   v:
     | { kind: "customers" }
-    | { kind: "customer"; id: string }
+    | { kind: "customer"; id: string; justCreated?:boolean }
     | { kind: "new"; customerId?: string }
     | { kind: "report"; id: string }
     | { kind: "compare"; beforeId: string; afterId: string },
@@ -57,7 +58,7 @@ export function CustomerListScreen({ go, register = false }: { go: Go; register?
     mutationFn: (v: Parameters<typeof api.createCustomer>[0]) => api.createCustomer(v),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ["customers"] });
-      go({ kind: "customer", id: res.id });
+      go({ kind: "customer", id: res.id, justCreated:true });
     },
   });
 
@@ -294,7 +295,8 @@ function HistoryRow({
   );
 }
 
-export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
+export function CustomerDetailScreen({ id, go, justCreated=false }: { id: string; go: Go; justCreated?:boolean }) {
+  const [consentOpen,setConsentOpen]=useState(justCreated);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -350,9 +352,13 @@ export function CustomerDetailScreen({ id, go }: { id: string; go: Go }) {
         </button>
       </div>
 
+      {consentOpen&&<CustomerConsentModal key={id} customer={customer} onFinish={()=>setConsentOpen(false)}/>}
       <section aria-label="基本情報" className={`${cardClass} flex flex-col gap-3 p-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-bold text-[var(--heading)]">{customer.displayName} 様</h1>
+          <button type="button" className={secondaryButton} onClick={()=>setConsentOpen(true)}>
+            {customer.consent?"同意内容を確認・変更":"同意書を開く"}
+          </button>
           {!editing && (
             <button type="button" className={secondaryButton} onClick={() => setEditing(true)}>
               基本情報を編集

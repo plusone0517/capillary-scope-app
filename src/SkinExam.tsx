@@ -608,7 +608,7 @@ export function SiteExamScreen({
                     </button>
                   ) : (
                     !canUseAi(consent) && aiExam.available && (
-                      <p className="text-base text-[var(--text)]">AI解析を使うには、上の「同意をもらう」を押してください。</p>
+                      <p className="text-base text-[var(--text)]">AI解析にはお客様の同意が必要です。</p>
                     )
                   )}
                 </>
