@@ -24,9 +24,9 @@ export function getAccess(): Access {
 export const isAdminAccess = (a: Access = current): boolean => a.role === "admin";
 export const canManageStaff = (a: Access = current): boolean => a.role === "admin" || a.role === "manager";
 
-/** 新しく作る顧客に付ける salonIds（自分のサロン。サロンに入っていない管理者は空）。 */
+/** 管理者の新規カルテは自社。アカウントに設定されたサロンを引き継がない。 */
 export function ownSalonIds(a: Access = current): string[] {
-  return a.salonId ? [a.salonId] : [];
+  return !isAdminAccess(a) && a.salonId ? [a.salonId] : [];
 }
 
 /** 役割の、画面での呼び方。 */
@@ -41,4 +41,10 @@ export function assignableRoles(a: Access = current): StaffRole[] {
   if (a.role === "admin") return ["staff", "manager", "admin"];
   if (a.role === "manager") return ["staff"];
   return [];
+}
+
+export function newPatientOwner(a:Access=current){
+  if(isAdminAccess(a))return {salonIds:[] as string[],companyOwned:true};
+  if(!a.salonId)throw new Error("所属サロンを確認できないため登録できません。");
+  return {salonIds:[a.salonId]};
 }

@@ -37,7 +37,7 @@ import type { FrameInfo } from "./scopeField";
 import { cleanTipReading, type TipReading } from "./tipReading";
 import { cleanMatches, type PatternMatch } from "./reportMatches";
 import type { SiteAgreementInput } from "./aiAgreement";
-import { canManageStaff, getAccess, isAdminAccess, ownSalonIds } from "./access";
+import { canManageStaff, getAccess, isAdminAccess, newPatientOwner, ownSalonIds } from "./access";
 import { summarizeVisits, type CustomerVisitSummary, type VisitEvent } from "./visits";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { normalizeGrades } from "./examItems";
@@ -970,12 +970,12 @@ async function findOrCreatePatient(
   );
   for (const d of snap.docs) {
     const p = d.data() as Patient;
-    if ((p.patientCode ?? "") === patientCode) return d.id;
+    if (Array.isArray(p.salonIds) && sameStore(p.salonIds,ownSalonIds()) && (p.patientCode ?? "") === patientCode) return d.id;
   }
   const ref = await addDoc(collection(db, "patients"), {
     displayName,
     patientCode,
-    salonIds: ownSalonIds(),
+    ...newPatientOwner(),
     rootsMemberId: null,
     createdBy: currentUid(),
     createdAt: serverTimestamp(),
@@ -2009,15 +2009,18 @@ export const api = {
   },
 
   async createCustomer(args: CustomerInput): Promise<{ id: string }> {
+    const uid=currentUid(), owner=newPatientOwner();
     await assertCustomerSavable(args);
+    if(uid!==currentUid()||!sameStore(owner.salonIds,newPatientOwner().salonIds))
+      throw new Error("登録先が変わりました。画面を開き直してください。");
     const ref = await addDoc(collection(db, "patients"), {
       ...customerDocFromInput(args),
-      salonIds: ownSalonIds(),
+      ...owner,
       rootsMemberId: null,
       createdBy: currentUid(),
       createdAt: serverTimestamp(),
     });
-    await writeAudit("customer.create", "patient", ref.id, { patientId: ref.id, salonIds: ownSalonIds() });
+    await writeAudit("customer.create", "patient", ref.id, { patientId: ref.id, salonIds: owner.salonIds });
     return { id: ref.id };
   },
 
@@ -2033,7 +2036,7 @@ export const api = {
       text,
       byUid: currentUid(),
       byName: auth.currentUser?.displayName || auth.currentUser?.email || "",
-      salonId: access.salonId,
+      salonId: ownSalonIds(access)[0]??null,
     };
     await updateDoc(doc(db, "patients", args.id), { memos: arrayUnion(memo), updatedAt: serverTimestamp() });
     await writeAudit("customer.memoAdd", "patient", args.id, { patientId: args.id });
@@ -2089,7 +2092,7 @@ export const api = {
       note,
       byUid: currentUid(),
       byName: access.name || auth.currentUser?.displayName || auth.currentUser?.email || "",
-      salonId: access.salonId,
+      salonId: ownSalonIds(access)[0]??null,
     };
     await updateDoc(doc(db, "patients", args.customerId), { deliveries: arrayUnion(delivery), updatedAt: serverTimestamp() });
     await writeAudit("report.deliver", args.reportKind === "capillary" ? "observation" : "report", args.reportId, {

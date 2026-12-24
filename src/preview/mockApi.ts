@@ -8,7 +8,7 @@ import { cleanLinks } from "../fieldReview";
 import { cleanMatches } from "../reportMatches";
 import { STEP_LABEL, STEP_PRICE_YEN } from "../credit";
 import type { AuditLogRecord } from "../auditLog";
-import { getAccess } from "../access";
+import { getAccess, ownSalonIds } from "../access";
 import { summarizeVisits, type VisitEvent } from "../visits";
 import { patternReviewOf, type PatternReview } from "../patternReview";
 import type { api as RealApi, ObservationRecord, ObservationListItem, ImageInput, SalonRecord, SiteExamRecord, StaffRecord } from "../api";
@@ -673,7 +673,7 @@ export const api: typeof RealApi = {
   },
   async saveReportIssuer() {},
   async getConsentOffice() {
-    const id=getAccess().salonId;
+    const id=ownSalonIds()[0];
     return id ? officeFor([id],salons.find(s=>s.id===id)) : officeFor([]);
   },
   async getReportIssuer() {return {name:"メディプロ医薬",company:true};},

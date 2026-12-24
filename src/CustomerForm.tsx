@@ -1,3 +1,4 @@
+import {isAdminAccess} from "./access";
 // 顧客の登録・編集フォーム（顧客一覧・顧客の画面・観察時の新規登録で共用）。
 import { useId, useState } from "react";
 import {

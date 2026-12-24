@@ -1443,7 +1443,7 @@ export const assignUnassignedToSalon = onCall<
   for (const name of ["patients", "observations", "reports"]) {
     const snap = await db.collection(name).get();
     for (const d of snap.docs) {
-      if (!empty(d.data()) || d.data().shares?.length) continue;
+      if (d.data().companyOwned===true || !empty(d.data()) || d.data().shares?.length) continue;
       if (name === "patients") eligiblePatients.add(d.id);
       else if (!eligiblePatients.has(d.data().patientId)) continue;
       refs.push(d.ref);

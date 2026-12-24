@@ -508,7 +508,7 @@ function StaffSection({
         active: v.active,
       }),
     onSuccess: (_res, v) => {
-      // 自分のサロンを変えたときは、新しく作る記録の入れ先もすぐに変える。
+      // 自分の設定を反映する。管理者の新規カルテは常に自社。
       if (v.uid === selfUid()) setAccess({ ...getAccess(), role: v.role, salonId: v.salonId });
       refresh();
     },
@@ -529,8 +529,8 @@ function StaffSection({
   return (
     <section aria-label="スタッフ" className={`${card} flex flex-col gap-3`}>
       <h2 className="text-xl font-bold text-[var(--heading)]">スタッフ</h2>
-      {admin && !access.salonId && (
-        <p className="text-base text-[var(--dim)]">新しく登録するお客様のサロン：未選択</p>
+      {admin && (
+        <p className="text-base text-[var(--dim)]">管理者が新しく登録するお客様の所属はメディプロ医薬株式会社です。</p>
       )}
       <ul className="flex flex-col gap-2">
         {staff.map((s) => (
