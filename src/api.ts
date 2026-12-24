@@ -1,3 +1,4 @@
+import {previousVisit,reportUrl} from "./reportFetch";
 import {resolveMedia} from "../functions/src/reportMedia";
 import {officeFor,type ConsentOffice} from "./consentText";
 // データ層（本番）：試用版（Space）の server actions と同じ呼び出し形を、
@@ -1049,7 +1050,7 @@ async function toRecord(
 ): Promise<ObservationRecord> {
   const [patient,reportInfo,issuer,media]=await Promise.all([
     loadPatient(obs.patientId),findReportForObservation(id),issuerFor(obs.salonIds),
-    recordMedia(obs,downloadUrl,true),
+    recordMedia(obs,path=>reportUrl(()=>downloadUrl(path)),true),
   ]);
   const record=await buildRecord(id, obs, {
     patient,
@@ -2207,7 +2208,9 @@ export const api = {
 
   async getSubjectHistory(args: {
     id: string;
+    comparison?: boolean;
   }): Promise<{
+    previous?: ObservationRecord | null;
     observations: { id: string; observedAt: string; status: string; densityPerMm: number | null }[];
   }> {
     const snap = await readVisit(args.id);
@@ -2221,27 +2224,27 @@ export const api = {
       ),
     );
     // 管理者で開いた場合も、別の店舗や旧共有分の写真・値を同じ比較表に入れない。
-    const list = rows.docs.filter(d => sameStore(me.salonIds, d.data().salonIds)).map((d) => {
-      const o = d.data() as Observation;
-      return {
-        id: d.id,
-        observedAt: o.recordedAt?.toDate
-          ? o.recordedAt.toDate().toISOString()
-          : new Date().toISOString(),
-        status: o.status,
-        densityPerMm: o.densityPerMm ?? null,
-        time: o.recordedAt?.toMillis ? o.recordedAt.toMillis() : 0,
-      };
-    });
-    list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
-    return {
-      observations: list.map(({ id, observedAt, status, densityPerMm }) => ({
-        id,
-        observedAt,
-        status,
-        densityPerMm,
-      })),
-    };
+    const records=new Map<string,Observation>();
+    const list=[];
+    for(const row of rows.docs){
+      const data=row.data() as Observation;
+      if(data.patientId!==me.patientId || !sameStore(me.salonIds,data.salonIds))continue;
+      const date=data.recordedAt?.toDate?.();
+      if(!date || !Number.isFinite(date.getTime()))continue;
+      records.set(row.id,data);
+      list.push({id:row.id,observedAt:date.toISOString(),status:data.status,densityPerMm:data.densityPerMm??null});
+    }
+    list.sort((a,b)=>a.observedAt.localeCompare(b.observedAt) || a.id.localeCompare(b.id));
+    const current=list.find(item=>item.id===args.id);
+    if(!args.comparison || !current)return {observations:list};
+    // History already contains the complete observation. No second customer,
+    // report, issuer or video request is needed for the comparison.
+    const before=previousVisit(list,current);
+    const previous=before ? await buildRecord(before.id,records.get(before.id)!,{
+      patient:null,customer:null,reportInfo:null,receiveToken:null,withVideo:false,
+      urlFor:path=>reportUrl(()=>downloadUrl(path))
+    }) : null;
+    return {observations:list,previous};
   },
 
   async createObservation(

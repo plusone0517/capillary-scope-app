@@ -157,7 +157,7 @@ export function useQrDataUrl(id: string, token: string | null) {
 export function ReportBody({
   obs,
   prev: supplied,
-  historyPending,
+  historyPending, historyFailed,
   printHost,
   reviewed=false,
   initialView="three",
@@ -173,7 +173,7 @@ export function ReportBody({
   history?: TrendInput[];
   /** 同じ対象者の直前の観察（ビフォアアフター比較欄用）。なければ欄ごと出さない。 */
   prev?: Observation | null;
-  historyPending?: boolean;
+  historyPending?: boolean; historyFailed?: boolean;
   qrDataUrl?: string | null;
   /** 研究用モードのときだけ、試験名・群・実施内容を表示する。 */
   trialMode?: boolean;
@@ -324,8 +324,8 @@ export function ReportBody({
   return (
     <PrintDigest key={obs.id} initialView={initialView} host={printHost} reviewed={reviewed}
       obs={obs} prev={prev} qr={qrDataUrl} steps={steps} guide={guide}
-      firstVisit={!historyPending && history?.length===1 && history[0]?.id===obs.id}
-      historyPending={historyPending}>
+      firstVisit={!historyFailed && !historyPending && history?.length===1 && history[0]?.id===obs.id}
+      historyPending={historyPending} historyFailed={historyFailed}>
     <div id="report-print" className="bg-[var(--surface)]">
       <div className="bg-[var(--paper)] px-5 py-4 sm:px-7">
         <div className="r-head flex items-start gap-3">

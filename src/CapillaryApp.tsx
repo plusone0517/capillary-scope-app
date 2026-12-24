@@ -1068,23 +1068,17 @@ export function ReportScreen({
   // 同じ対象者の履歴から直前の観察を探す（ビフォアアフター比較用）。
   const history = useQuery({
     queryKey: ["subjectHistory", id],
-    queryFn: () => api.getSubjectHistory({ id }),
+    queryFn: () => api.getSubjectHistory({ id, comparison:true }),
+    retry:1,
+    gcTime:0,refetchOnWindowFocus:false,
   });
-  let prevId: string | null = null;
-  if (obs && history.data) {
-    const t = new Date(obs.observedAt).getTime();
-    for (const entry of history.data.observations) {
-      const et = new Date(entry.observedAt).getTime();
-      if (et < t || (et === t && entry.id < id)) prevId = entry.id;
-    }
-  }
-  const prevDetail = useQuery({
-    queryKey: ["observation", prevId ?? ""],
-    queryFn: () => api.getObservation({ id: prevId ?? "" }),
-    enabled: prevId != null,
-  });
-  const prior = prevDetail.data?.observation;
-  const prevObs = prior && prior.patientId === obs?.patientId ? prior : null;
+  const prior=history.data?.previous;
+  const prevObs=!history.isError && prior && obs?.patientId && prior.patientId===obs.patientId ? prior : null;
+  const prevId=prevObs?.id;
+  const mediaMissing=(visit:typeof obs)=>visit?.images.some(image=>!image.url) || visit?.patternFrames?.some(image=>!image.url);
+  const missingCurrent=mediaMissing(obs) || (!!obs?.video && !obs.video.url);
+  const missingPrevious=mediaMissing(prevObs);
+  const historyPending=history.isFetching || history.isPending;
 
   const [selectedVideo,setSelectedVideo] = useState("");
   const clip = obs?.video?.storagePath;
@@ -1169,13 +1163,15 @@ export function ReportScreen({
     onError: (e) => setActionError(describeFirebaseError(e)),
   });
 
-  if (detail.isPending) return <LoadingState />;
+  if (detail.isPending) return <LoadingState label={detail.isPaused?"通信の回復を待っています…":"検査記録と写真を読み込んでいます…"} />;
   if (detail.error || !obs)
     return (
       <div className="flex flex-col gap-4">
         <p role="alert" className="text-lg text-[var(--alert)]">
           レポートを読み込めませんでした。
         </p>
+        <button type="button" className="min-h-12 self-start rounded border px-4" disabled={detail.isFetching}
+          onClick={()=>void detail.refetch()}>{detail.isFetching?"確認中…":"レポートを再読み込み"}</button>
         <button
           type="button"
           onClick={() => go({ kind: "list" })}
@@ -1253,6 +1249,18 @@ export function ReportScreen({
         </p>
       )}
 
+      {(history.isError || missingCurrent || missingPrevious) &&
+        <section className="no-print patient-next" role="alert">
+          {history.isError && <p>履歴を取得できないため、前回との比較を表示できません。</p>}
+          {missingCurrent && <p>今回の写真または動画の一部を読み込めませんでした。</p>}
+          {missingPrevious && <p>前回の写真の一部を読み込めませんでした。</p>}
+          <button type="button" className="min-h-12 rounded border px-4 font-bold"
+            disabled={detail.isFetching || history.isFetching}
+            onClick={()=>{
+              if(missingCurrent)void detail.refetch();
+              if(history.isError || missingPrevious)void history.refetch();
+            }}>{detail.isFetching || history.isFetching?"確認中…":"読み込めなかった記録を再確認"}</button>
+        </section>}
       {!obs.patientId && qr.videoControl}
       {check.dialog}
       {(obs.status!=="finalized" || hints.length>0 || recorded.length<results.length) && <div className="no-print patient-next" data-testid="staff-report-check">
@@ -1282,7 +1290,8 @@ export function ReportScreen({
           reviewed={reviewed}
           obs={obs}
           prev={prevObs}
-          historyPending={history.isFetching || (prevId!=null && prevDetail.isFetching)}
+          historyPending={historyPending}
+          historyFailed={history.isError}
           history={(history.data?.observations ?? [])
             .filter(o => o.observedAt < obs.observedAt || (o.observedAt === obs.observedAt && o.id <= obs.id))
             .map((o) => ({ id: o.id, observedAt: o.observedAt, value: o.densityPerMm }))}

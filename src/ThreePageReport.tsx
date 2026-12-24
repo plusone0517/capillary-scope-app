@@ -15,7 +15,7 @@ import { photosFor, evidencePhoto } from "./ScopeViewer";
 import { PatternDiagram } from "./PatternDiagram";
 
 type Photo = ReturnType<typeof photosFor>[number];
-type Props = {obs:Visit; prev:Visit|null; guide:ReportGuide; qr?:string|null; firstVisit?:boolean; screen?:boolean; historyPending?:boolean};
+type Props = {obs:Visit; prev:Visit|null; guide:ReportGuide; qr?:string|null; firstVisit?:boolean; screen?:boolean; historyFailed?:boolean; historyPending?:boolean};
 const date=(v:Visit)=>new Date(v.observedAt).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo"});
 const codes=(v:Visit)=>recordedShapes(v).map(s=>patternNumberByCode[s.code]).sort((a,b)=>a-b);
 const refPhoto=(v:Visit)=>{
@@ -110,7 +110,7 @@ function siteNote(photo:Photo|undefined){
     gap?"間隔が最も広いのは"+gap.from+"番と"+gap.to+"番の間です（約"+loopMm(gap.um)+"）。":""].join("");
 }
 
-export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=false,historyPending}:Props){
+export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=false,historyFailed,historyPending}:Props){
   const {prev,match,rows}=threePageComparison(obs,provided);
   const {headline,reason,why,next,focus,count,shapes,shapeWhy,consult,hasValue}=reportPriorities(obs,prev,guide,rows);
   const available=rows.filter(r=>r.result);
@@ -222,7 +222,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     </section>
     <section className="digest-page tp-sheet tp-before">
       {mast(3,prev?"６項目のビフォーアフター":"次回と比べるための記録")}
-      {screen && historyPending && !prev ? <p role="status">前回の記録を確認しています…</p> : <>
+      {screen && historyFailed ? <p role="alert">前回の記録を取得できませんでした。画面上部から再確認してください。</p> : screen && historyPending && !prev ? <p role="status">前回の記録を確認しています…</p> : <>
       <p className="tp-change">{conclusion}</p>
       {screen && <GradeRadar rows={rows}/>}
       <div className="tp-pair">

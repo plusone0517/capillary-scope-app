@@ -1103,3 +1103,18 @@ describe("お渡し前の読み直し",()=>{
     expect(container.querySelector(".tp-before tbody")?.textContent).not.toMatch(/増加|減少/);
   });
 });
+
+it("履歴エラーを初回と区別し、再取得後に全形式の印刷を戻す",()=>{
+  const current=obs();
+  const history=[{id:current.id,observedAt:current.observedAt,value:6}];
+  const {container,rerender}=render(<SavedReport obs={current} history={history} historyFailed/>);
+  const buttons=()=>Array.from(document.querySelectorAll<HTMLButtonElement>('.rp-print-dialog button[aria-label*="印刷"]'));
+  expect(container.querySelector(".tp-before")?.textContent).toContain("取得できません");
+  expect(container.querySelector(".tp-before")?.textContent).not.toContain("今回が初回");
+  expect(buttons()).toHaveLength(4);
+  expect(buttons().every(b=>b.disabled)).toBe(true);
+  rerender(<SavedReport obs={current} history={history} historyPending/>);
+  expect(buttons().every(b=>b.disabled)).toBe(true);
+  rerender(<SavedReport obs={current} history={history}/>);
+  expect(buttons().every(b=>!b.disabled)).toBe(true);
+});

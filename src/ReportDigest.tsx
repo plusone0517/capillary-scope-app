@@ -200,7 +200,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   </>;
 }
 
-type PrintProps = Props & { children:React.ReactNode; initialView:"three"|"full"; firstVisit?:boolean; historyPending?:boolean; host?:HTMLElement|null; reviewed?:boolean };
+type PrintProps = Props & { children:React.ReactNode; initialView:"three"|"full"; firstVisit?:boolean; historyFailed?:boolean; historyPending?:boolean; host?:HTMLElement|null; reviewed?:boolean };
 type PrintMode = 3 | PageCount | "full";
 
 // 既存・新規・QR はいずれも、開いた検査のデータから同じ3ページを組み立てる。
@@ -297,17 +297,18 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
           <p>PDFにする場合は、次の印刷画面で送信先に「PDFに保存」を選んでください。</p>
           <p>5ページ版と7ページ版は、最後の2ページに28型の解説が付きます。</p>
           {error && <p role="alert">{error}</p>}
-          <button type="button" className="tp-choice" disabled={props.historyPending} onClick={()=>choose(3)} aria-label="比較版を印刷（A4・3ページ）">
+          {props.historyFailed && <p role="alert">履歴を取得できませんでした。閉じてから、読み込めなかった記録を再確認してください。</p>}
+          <button type="button" className="tp-choice" disabled={props.historyPending || props.historyFailed} onClick={()=>choose(3)} aria-label="比較版を印刷（A4・3ページ）">
             <b>3ページ　結果とビフォーアフター</b>
-            <span>{props.historyPending?"前回の記録を確認中…":"今回の結果、評価の理由と対策、６項目の比較。初回は次回の記入欄付き。"}</span>
+            <span>{props.historyFailed?"前回の記録を再確認してください。":props.historyPending?"前回の記録を確認中…":"今回の結果、評価の理由と対策、６項目の比較。初回は次回の記入欄付き。"}</span>
           </button>
-          <button type="button" onClick={()=>choose(5)} aria-label="要約版を印刷（A4・5ページ）">
+          <button type="button" disabled={props.historyPending || props.historyFailed} onClick={()=>choose(5)} aria-label="要約版を印刷（A4・5ページ）">
             <b>5ページ　要約版</b><span>今回の結果、前回との比較、主な形と食品の紹介</span>
           </button>
-          <button type="button" onClick={()=>choose(7)} aria-label="解説版を印刷（A4・7ページ）">
+          <button type="button" disabled={props.historyPending || props.historyFailed} onClick={()=>choose(7)} aria-label="解説版を印刷（A4・7ページ）">
             <b>7ページ　解説版</b><span>写真・動画の観察結果と、食品・料理例を各1ページで紹介</span>
           </button>
-          <button type="button" onClick={()=>choose("full")} aria-label="全文を印刷">
+          <button type="button" disabled={props.historyPending || props.historyFailed} onClick={()=>choose("full")} aria-label="全文を印刷">
             <b>全文を印刷</b><span>すべての写真や所見を掲載。ページ数は記録の量で変わります。</span>
           </button>
           <button type="button" onClick={()=>dialog.current?.close()}>閉じる</button>

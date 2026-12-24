@@ -1,3 +1,4 @@
+import {previousVisit} from "../reportFetch";
 import {officeFor} from "../consentText";
 // 確認用プレビュー専用のデータ層スタブ（メモリ上のサンプルデータ）。
 // 本番ビルドには含まれない。ログインや Firebase なしで全画面を開き、
@@ -854,9 +855,10 @@ export const api: typeof RealApi = {
     await wait();
     const me = store.find((o) => o.id === args.id);
     if (!me) return { observations: [] };
+    const visits=store.filter(o=>o.patientId===me.patientId);
     return {
-      observations: store
-        .filter((o) => o.patientId === me.patientId)
+      previous:args.comparison ? previousVisit(visits,me) : null,
+      observations: visits
         // 本番のデータ層と同じく、古い順に返す（直前の観察を探す処理がこの順を前提にしている）。
         .sort((a, b) => a.observedAt.localeCompare(b.observedAt) || a.id.localeCompare(b.id))
         .map((o) => ({
