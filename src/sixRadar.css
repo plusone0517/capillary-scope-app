@@ -1,0 +1,42 @@
+.ns-radar {color:#17364e;max-width:600px;margin:1.1em auto;text-align:left;line-height:1.45;font-variant-numeric:tabular-nums;min-width:0;break-inside:avoid}
+.ns-radar-head {display:flex;align-items:baseline;gap:.9em;padding-top:.4em;border-top:1px solid #ad905d}
+.ns-radar-head b {margin-right:auto;font-size:1.06em}
+.ns-radar-head span {display:flex;align-items:center;gap:.38em;font-size:.91em}
+.ns-radar-head span:before {content:"";width:1.35em;border-top:3px solid #11546c}
+.ns-radar-head .ns-previous:before {border-color:#976627;border-top-style:dashed}
+.ns-radar>svg {display:block;max-width:100%;width:100%;height:auto;margin:.6em auto .3em;font-family:"Yu Gothic","Hiragino Sans",sans-serif}
+.ns-radar .ns-tip-result {line-height:1.45;background:#faf7f0;color:#704d19;border-left:3px solid #a98851;padding:.45em .6em}
+.ns-tip-result span {margin-right:1em;display:inline-block;color:#29455a}
+.ns-tip-result b {display:block}
+.ns-radar-note,.ns-radar details {font-size:.92em;margin-top:.45em;color:#3f5868}
+.ns-radar summary {cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:.4em 0;color:#11546c}
+.ns-radar details ul {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.1em}
+.ns-radar details p {margin-bottom:.5em}
+@media (max-width:490px){
+  .ns-radar-head {gap:.55em}
+  .ns-radar {font-size:1rem}
+  .ns-radar .ns-tip-result b {font-size:.94rem}
+}
+@media print{
+  #scope-digest .ns-radar-pair:has(.ns-radar) {display:grid;grid-template-columns:1.65fr 1fr;gap:5mm;align-items:center;margin:2mm auto 3mm}
+  #scope-digest .ns-radar-pair:has(.ns-radar) :is(.tp-pair,.digest-pair) {display:block;min-width:0;margin:0}
+  #scope-digest .ns-radar-pair:has(.ns-radar) .r-figure {max-width:min(100%,calc(30mm * var(--fig-ratio,1.33)));margin-block:1mm}
+  #scope-digest .ns-radar-pair:has(.ns-radar) .tp-photo>b {font-size:9.7pt;margin:1mm 0}
+  #scope-digest .ns-radar-pair:has(.ns-radar) .tp-placeholder {height:26mm;font-size:10pt}
+  #scope-digest .ns-radar-pair .ns-radar {font-size:10.4pt;width:100%;margin:0;line-height:1.25}
+  #scope-digest .ns-radar-head {padding-top:1mm}
+  #scope-digest .ns-radar-pair .ns-radar>svg {margin:1mm auto;max-height:60mm}
+  #scope-digest .ns-radar .ns-tip-result {padding:.65mm 1.2mm;font-size:9.6pt}
+  #scope-digest .ns-tip-result :is(b,span) {display:inline-block;margin-right:.75em}
+  #scope-digest .ns-radar .ns-radar-note {margin-top:1mm;font-size:9.4pt}
+  #scope-digest .ns-radar details {display:none}
+  #scope-digest .ns-review-summary {font-size:9.6pt;color:#754d15;margin-left:.4em}
+  #scope-digest .tp-sheet.sh-multi .tp-action:has(img) {padding-block:.65mm;margin-block:1mm}
+  #scope-digest .tp-sheet.sh-multi .tp-action img {width:21mm;height:21mm}
+  #scope-digest .tp-sheet.sh-multi .tp-summary.tp-urgent {padding-block:.6mm}
+  #scope-digest .tp-sheet.sh-multi .tp-grade {padding-block:1mm}
+  #scope-digest .tp-before:has(.ns-radar) tbody tr {height:11mm}
+  #scope-digest .tp-before:has(.ns-radar) :is(th,td) {padding:1.15mm 1mm}
+  #scope-digest .tp-before:has(.ns-radar) .tp-focus {margin-top:1mm;padding-top:1mm}
+  #report-print .ns-radar {width:123mm;margin:4mm auto}
+}

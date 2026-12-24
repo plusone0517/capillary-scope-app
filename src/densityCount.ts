@@ -11,7 +11,12 @@ import { isValidFrame, type FrameInfo } from "./scopeField";
 export type Point = { x: number; y: number };
 
 /** 保存する計測の記録（観察1件に1つ）。 */
+export type TipChoice = "usual" | "follow" | "skip";
+export type TipReview = { version:1; marks:(Point & {choice:TipChoice})[] };
+
 export type DensityMeasurement = {
+  /** 数えた先端のスタッフ確認。数え直したときは引き継がない。 */
+  tipReview?: TipReview;
   method: "manual_tap";
   /** 数えた先端の位置（画像に対する 0〜1 の比）。 */
   points: Point[];
@@ -303,6 +308,24 @@ function safeStorage(): Storage | null {
   }
 }
 
+// 番号だけでは数え直しや並び替えを見分けられないため、保存した位置も照合する。
+export function checkedTips(m:DensityMeasurement):TipReview | null {
+  const v=m.tipReview;
+  if (!v || v.version!==1 || !Array.isArray(v.marks) || !m.count ||
+      m.count!==m.points.length || v.marks.length!==m.count) return null;
+  const positions=new Set<string>();
+  const marks:TipReview["marks"]=[];
+  for(const [i,{x,y}] of m.points.entries()){
+    const mark=v.marks[i];
+    const key=x+","+y;
+    if(!mark || x!==mark.x || y!==mark.y || ![x,y].every(n=>Number.isFinite(n)&&n>=0&&n<=1) ||
+       positions.has(key) || !["usual","follow","skip"].includes(mark.choice)) return null;
+    positions.add(key);
+    marks.push({x,y,choice:mark.choice});
+  }
+  return {version:1,marks};
+}
+
 /** 記録の形として正しいかを確かめて返す（保存値の読み込み用）。不正なら null。 */
 export function normalizeMeasurement(raw: unknown): DensityMeasurement | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -325,5 +348,8 @@ export function normalizeMeasurement(raw: unknown): DensityMeasurement | null {
   const lw = normalizeLoopWidth(r.loopWidth);
   if (lw && lw.widthsUm.length === m.points.length) m.loopWidth = lw;
   else delete m.loopWidth;
+  const review=checkedTips(m);
+  if(review)m.tipReview=review;
+  else delete m.tipReview;
   return m;
 }

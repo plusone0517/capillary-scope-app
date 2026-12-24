@@ -37,6 +37,26 @@ function Harness({ images, initial }: { images: FieldImage[]; initial: FieldCoun
 const summary = () => screen.getByTestId("field-summary").textContent ?? "";
 
 describe("DensityFieldsPanel", () => {
+  it("代表写真だけで全ての番号を確認し、不鮮明な血管を割合から外す",()=>{
+    const {container}=render(<Harness images={two} initial={{
+      a:{status:"counted",measurement:counted(3)}, b:{status:"counted",measurement:counted(3)}}}/>);
+    const dialog=container.querySelector("dialog")!;
+    dialog.showModal=()=>dialog.setAttribute("open","");
+    dialog.close=()=>dialog.removeAttribute("open");
+    fireEvent.click(screen.getByRole("button",{name:"血管の形を１本ずつ確認"}));
+    const apply=screen.getByRole("button",{name:"所見に反映"}) as HTMLButtonElement;
+    expect(apply.disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole("button",{name:"次回も見比べる"})[0]);
+    fireEvent.click(screen.getAllByRole("button",{name:"よく見る形"})[1]);
+    expect(apply.disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole("button",{name:"形が不鮮明"})[2]);
+    expect(apply.disabled).toBe(false);
+    fireEvent.click(apply);
+    expect(screen.getByText(/次回も見比べる形\s*2本中1本（50％）/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"１本ずつの記録を確認"}));
+    fireEvent.click(screen.getByRole("button",{name:"１本ずつの記録だけを外す"}));
+    expect(screen.getByRole("button",{name:"血管の形を１本ずつ確認"})).toBeTruthy();
+  });
   it("画像が無ければ、数えられないことを伝える", () => {
     render(<Harness images={[]} initial={{}} />);
     expect(screen.getByText("画像を入れると数えられます。")).toBeTruthy();

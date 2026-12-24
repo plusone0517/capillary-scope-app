@@ -1,3 +1,5 @@
+import { SixRadar } from "./SixRadar";
+import { primaryTips } from "./tipCounts";
 import { ShapeHighlights } from "./ShapeHighlights";
 import { rangeFinding } from "./sixInterpretations";
 import { FlowReading } from "./FlowReading";
@@ -32,6 +34,11 @@ function gapRange(item:Item){
   return <small className="tp-gap-range">{loopMm(r.min).replace(" mm","")}〜{loopMm(r.max)}</small>;
 }
 
+function tipCell(row:Item,visit:Visit){
+  const tips=row.id==="shape" && primaryTips(visit);
+  return tips?<small className="tp-gap-range">見比べたい形　{tips.n}／{tips.total}本</small>:null;
+}
+
 function resultText(row:Item,visit:Visit){
   if (!row.result) return "―";
   const nums=row.id==="shape"?codes(visit):[];
@@ -49,7 +56,13 @@ function difference(row:Item,prior:Item,prev:Visit,obs:Visit,match:ReturnType<ty
   if(id==="shape"){
     const left=codes(prev),right=codes(obs);
     const plus=right.filter(x=>!left.includes(x)),minus=left.filter(x=>!right.includes(x));
-    if(!plus.length&&!minus.length)return "同じ形を記録";
+    if(!plus.length&&!minus.length){
+      const priorTips=primaryTips(prev),tips=primaryTips(obs);
+      if(priorTips && tips && !priorTips.skipped && !tips.skipped && match.pairs.some(p=>
+        prev.images[p.i]?.id===priorTips.id && obs.images[p.j]?.id===tips.id && p.diff!=null)
+        && priorTips.rate!==tips.rate)return "見比べたい形 "+priorTips.rate+" → "+tips.rate;
+      return "同じ形を記録";
+    }
     if(plus.length+minus.length>3)return "形の組み合わせが変化";
     return [plus.length?"今回のみ No."+plus.join("・"):"",minus.length?"前回のみ No."+minus.join("・"):""].filter(Boolean).join("／");
   }
@@ -132,7 +145,8 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
   const available=rows.filter(r=>r.result);
   const graded=available.filter(r=>r.result?.grade);
   const measured=available.filter(r=>!r.result?.grade);
-  const primary=refPhoto(obs);
+  const tipReview=primaryTips(obs);
+  const primary=(tipReview&&photosFor(obs).find(p=>p.id===tipReview.id))||refPhoto(obs);
   const multi=shapes.length>1;
   const gallery=photosFor(obs).filter(p=>p.url && p.id!==primary?.id);
   const comparable=prev && match?.densityDelta;
@@ -162,7 +176,8 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     !comparable?"撮影した場所や条件を確認できないため、２回の記録を並べました。":
     changeText?changeText+"。":same.length?same.map(r=>r.id==="spacing"?"間隔の平均と範囲":r.label).join("・")+"は前回と同じです。":
     "２回の記録を並べました。両方に値がある項目を比べられます。";
-  const pair=match?.pairs.find(p=>p.diff!=null)??match?.pairs[0];
+  const pair=match?.pairs.find(p=>obs.images[p.j]?.id===tipReview?.id && p.diff!=null) ??
+    match?.pairs.find(p=>p.diff!=null)??match?.pairs[0];
   const left=prev?(pair?photosFor(prev)[pair.i]:refPhoto(prev)):primary;
   const right=pair?photosFor(obs)[pair.j]:primary;
   const first=firstVisit && !provided?"初回":"今回";
@@ -188,7 +203,9 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
           <p>{r.id==="count" && count ? (reason===count.reason+count.neighbor?"同じ幅に多くの血管が写るほど、評価が上がります。":count.reason+count.neighbor):shapeWhy}</p>
         </div>
       </div>)}
-      {graded.length>0 && <p className="tp-muted">Ａ〜Ｆは写真に写った本数や形を比べるためのアプリ独自の区分です。</p>}
+      {graded.length>0 && <p className="tp-muted">{!screen && tipReview
+        ? <>Ａ〜Ｆはアプリ独自の区分です。<b className="ns-review-summary">見比べたい形　{tipReview.text}</b></>
+        : "Ａ〜Ｆは写真に写った本数や形を比べるためのアプリ独自の区分です。"}</p>}
       </div>
       {multi && primary && <Picture photo={primary} title={primary.measurement?"番号は血管の位置です":"今回の観察写真"}/>}
       </div>
@@ -198,6 +215,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         {r.id==="stability" && <small>ばらつきが小さいほど、流れは一定です。</small>}
         {r.id==="speed" && <small>１秒間に血液が進む距離です。</small>}
       </div>)}</div>}
+      {screen && <SixRadar obs={obs} prev={prev}/>}
       <div className="tp-action">{qr && <img src={qr} alt={screen?"受け取りQRコード":"詳細版のQRコード"}/>}
         <div><b>{consult?"医師に伝えること":hasValue?"コメント":"記録の使い方"}</b>
           <p>{next}</p>{why&&<p>{why}</p>}
@@ -253,15 +271,18 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       {mast(3,prev?"６項目のビフォーアフター":"次回と比べるための記録")}
       {screen && historyPending && !prev ? <p role="status">前回の記録を確認しています…</p> : <>
       <p className="tp-change">{conclusion}</p>
+      <div className="ns-radar-pair">
+      {!screen && <SixRadar obs={obs} prev={prev}/>}
       <div className="tp-pair">
         <Picture photo={left} title={prev?"前回　"+date(prev)+"　"+fingerLabel(prev.finger):first+"　"+date(obs)}/>
         {prev?<Picture photo={right} title={"今回　"+date(obs)+"　"+fingerLabel(obs.finger)}/>:
         <div className="tp-photo"><b>次回　　　　年　　　月　　　日</b><div className="tp-placeholder">次回の写真を貼る欄</div></div>}
       </div>
+      </div>
       <table className={prev?"tp-repeat":"tp-first"} aria-label="6項目の変化"><thead><tr><th>項目</th><th>{prev?"前回":first}の結果</th><th>{prev?"今回":"次回"}の結果</th><th>{prev?"変化":"次回の見どころ"}</th></tr></thead>
         <tbody>{rows.map((r,i)=><tr key={r.id}><th>{r.label}</th>
-          <td data-col={prev?"前回":first}>{r.previous??r.current}{gapRange(r.prior??r)}</td>
-          <td data-col={prev?"今回":"次回"}>{prev?<>{r.current}{gapRange(r)}</>:<span className="tp-write">{["本/mm","型番号","mm","mm","mm/秒","％"][i]}</span>}</td>
+          <td data-col={prev?"前回":first}>{r.previous??r.current}{gapRange(r.prior??r)}{tipCell(r,prev??obs)}</td>
+          <td data-col={prev?"今回":"次回"}>{prev?<>{r.current}{gapRange(r)}{tipCell(r,obs)}</>:<span className="tp-write">{["本/mm","型番号","mm","mm","mm/秒","％"][i]}</span>}</td>
           <td data-col={prev?"変化":"注目点"}>{prev?r.change:
            ["同じ幅に何本見える？","同じ形が写っている？","Ｕ字の開きは変わった？","すき間と本数の変化は？","同じ場所での速さは？","速さに波がある？"][i]}</td>
         </tr>)}</tbody>

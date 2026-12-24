@@ -1,4 +1,5 @@
 import { ResearchLibrary } from "./ResearchLibrary";
+import { SixRadar } from "./SixRadar";
 import { ShapeHighlights } from "./ShapeHighlights";
 import { orderedShapes } from "./shapeComments";
 import { ThreePageReport } from "./ThreePageReport";
@@ -61,6 +62,7 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
       <div className="patient-next r-keep"><strong>{result.consult?"受診のときに":"次にすること"}</strong><p className="r-body">{result.action}</p></div>
+      <SixRadar obs={obs} prev={prev}/>
       <ObservationResults obs={obs} prev={prev}/>
     </div>
   </div>;
@@ -125,10 +127,13 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     </section>
     <section className={"digest-page rp-two"+((source.length>=3 || steps.length>0) ? " rp-dense":"")}>
       {mast(2,prev?"前回と今回の写真":hasCount?"今回の写真と本数":"今回の写真")}
+      <div className="ns-radar-pair">
+      <SixRadar obs={obs} prev={prev}/>
       {source.length>0 && <div className="digest-pair">
         {prev ? image(left,"前回 "+date(prev.observedAt)) : image(primary,"代表の写真")}
         {prev ? image(right,"今回 "+date(obs.observedAt)) : second && image(second,"別の写真")}
       </div>}
+      </div>
       {prev && <p>{fieldSentence(prev,obs)}</p>}
       {hasCount && !steps.length && <div className="digest-numbers">
         {prev?.densityPerMm!=null && <div>前回の本数<b>{formatDensity(prev.densityPerMm)}</b></div>}

@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { readImagePixels } from "./scaleDetect";
 import { readTips, tipText, type TipReading } from "./tipReading";
+import { ReviewTips } from "./ReviewTips";
 import { DensityCounter } from "./DensityCounter";
 import {
   loopWidthAcrossFields,
@@ -59,6 +60,7 @@ export function DensityFieldsPanel({
       return c && c.status === "counted" ? [c.measurement] : [];
     }),
   );
+  const primary = images.find(img=>img.isPrimary) ?? images[0];
   const open = openKey ? images.find((img) => img.key === openKey) : undefined;
   const openCount = open ? value[open.key] : undefined;
 
@@ -198,6 +200,9 @@ export function DensityFieldsPanel({
                   </button>
                 )}
               </div>
+              {img===primary && img.url && c?.status==="counted" && c.measurement.count>0 &&
+                <ReviewTips url={img.url} measurement={c.measurement}
+                  save={measurement=>onChange({...value,[img.key]:{status:"counted",measurement}})}/>}
             </li>
           );
         })}

@@ -1,7 +1,7 @@
 // 観察画像の上に、本数を数えた位置（番号つきの点）と数えた範囲（線）、目盛りを重ねて出す。
 // レポートと印刷で使う。数えた記録が無いとき・画像の形が記録と合わないときは、画像だけを出す。
 import { useState } from "react";
-import type { DensityMeasurement } from "./densityCount";
+import { checkedTips, type DensityMeasurement } from "./densityCount";
 import { ScaleBarMark } from "./ScaleBarMark";
 
 export function CountedImage({
@@ -23,6 +23,7 @@ export function CountedImage({
     natural != null &&
     Math.abs(natural.w / natural.h - measurement.imageWidthPx / measurement.imageHeightPx) <
       0.02 * (natural.w / natural.h);
+  const marks = measurement && checkedTips(measurement)?.marks;
   const w = measurement?.imageWidthPx ?? 1;
   const h = measurement?.imageHeightPx ?? 1;
   const unit = w / 400;
@@ -112,7 +113,7 @@ export function CountedImage({
                 strokeWidth={unit * 0.8}
               />
               <rect x={labels[i].x-unit*9.5} y={labels[i].y-unit*9.5} width={unit*19} height={unit*19}
-                rx={unit*9.5} fill="#112e47" stroke="white" strokeWidth={unit}/>
+                rx={unit*9.5} fill={marks?.[i]?.choice==="follow"?"#916018":"#112e47"} stroke="white" strokeWidth={unit}/>
               <text
                 x={labels[i].x}
                 y={labels[i].y + unit * 4.5}

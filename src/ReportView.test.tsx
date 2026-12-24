@@ -19,6 +19,9 @@ function ReportBody(props:React.ComponentProps<typeof SavedReport>){
   return <SavedReport {...props} initialView="full"/>;
 }
 import { missingItems } from "./ReportSaveCheck";
+import { radarData, SixRadar } from "./SixRadar";
+import { normalizeMeasurement } from "./densityCount";
+import { primaryTips } from "./tipCounts";
 import { shapeComments, orderedShapes } from "./shapeComments";
 import { capillaryPatterns } from "./patterns";
 import { countOutlook, countReason } from "./densityReading";
@@ -1101,6 +1104,58 @@ describe("保存済みのレポートを開く",()=>{
     expect(container.querySelector(".tp-before")?.textContent).not.toContain("前回の結果");
     expect(container.querySelector(".tp-top")?.textContent).not.toMatch(/12 点|1mmに|次回に確認/);
     expect(container.querySelector(".tp-pair img")).toBeNull();
+  });
+});
+
+describe("６項目のレーダーチャート",()=>{
+  function reviewed(extra:Partial<ObservationRecord>={}){
+    const m:DensityMeasurement={...measurement,loopWidth:summarizeLoopWidths([35,40,45])!,
+      tipReview:{version:1,marks:measurement.points.map((p,i)=>({...p,choice:i===0?"follow":"usual"}))}};
+    return linked({densityMeasurement:m,flowSpeedMethod:"auto",flowSpeedMmPerSec:.3,
+      calibrationUmPerPx:2,flowCheck:{version:1,issue:"ok",parts:[140,150,160]},...extra});
+  }
+  it("血管の種類や写った枚数に関係なく、スタッフが代表写真で確認した分だけを表示する",()=>{
+    const record=reviewed();
+    record.images.push({id:"copy",url:"blob:copy",isPrimary:false});
+    record.densityFields.push({...record.densityFields[0]!,imageKey:"copy"});
+    expect(primaryTips(record)?.text).toBe("3本中1本（約33％）");
+    const {container}=render(<SavedReport obs={record}/>);
+    expect(container.querySelectorAll('[data-series="current"] circle')).toHaveLength(6);
+    expect(container.querySelectorAll('[data-series="current"] polygon')).toHaveLength(1);
+    expect(screen.getByTestId("six-radar").textContent).toContain("代表写真の1番");
+    fireEvent.click(screen.getByRole("button",{name:"全文を見る"}));
+    expect(screen.getByTestId("six-radar").textContent).toContain("3本中1本（約33％）");
+    expect(sixItems(record)[1].result?.grade).toBe("B");
+  });
+  it("旧記録・対象外・実際のゼロを区別。確認後に位置が変われば集計しない",()=>{
+    const legacy=reviewed({densityMeasurement:{...measurement,loopWidth:summarizeLoopWidths([35,40,45])!}});
+    const {container}=render(<SixRadar obs={legacy} prev={null}/>);
+    expect(container.querySelector('[data-axis="1"]')).toBeNull();
+    expect(container.querySelector('[data-series="current"] polygon')).toBeNull();
+    const r=reviewed();
+    const m=r.densityMeasurement!;
+    const marks=m.tipReview!.marks;
+    marks[0].choice="skip";
+    expect(primaryTips(r)?.text).toBe("2本中0本（0％）");
+    expect(radarData(r,null).now.points[1]?.value).toBe(0);
+    marks.forEach(t=>t.choice="skip");
+    expect(primaryTips(r)).toBeNull();
+    marks[0].choice="follow";
+    expect(normalizeMeasurement(m)?.tipReview?.marks).toEqual(marks);
+    marks[0].x+=.1;
+    expect(normalizeMeasurement(m)?.tipReview).toBeUndefined();
+    expect(primaryTips(r)).toBeNull();
+  });
+  it("同じ人・同じ場所で撮影と動画の条件がそろったときだけ前回を重ねる",()=>{
+    const a=reviewed({id:"o-1",observedAt:"2026-01-01T12:00:00Z",fieldLinks:[]});
+    const b=reviewed();
+    expect(radarData(b,a).prior?.tips?.total).toBe(3);
+    for(const different of [{patientId:"other"},{finger:"left_little"},{roomTempC:19},
+      {observedAt:b.observedAt},{flowSpeedMethod:"manual" as const},{restMinutes:null}]){
+      expect(radarData(b,{...a,...different}).prior).toBeNull();
+    }
+    expect(radarData({...b,fieldLinks:[]},a).prior).toBeNull();
+    expect(radarData({...b,flowSpeedMmPerSec:2.7},null).scales[4]).toBeGreaterThanOrEqual(2.7);
   });
 });
 

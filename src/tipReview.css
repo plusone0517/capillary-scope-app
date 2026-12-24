@@ -1,0 +1,16 @@
+.ns-tip-review {color:var(--heading);font-size:1rem}
+.ns-tip-review button {min-height:46px;border:1px solid var(--border);border-radius:6px;padding:5px 11px;background:var(--surface);font-weight:bold;line-height:1.35}
+.ns-tip-review .ns-tip-open {width:100%;color:var(--accent-strong);border-color:var(--accent)}
+.ns-tip-dialog {margin:auto;max-width:min(760px,96vw);width:100%;max-height:93dvh;padding:0;border:none;border-radius:12px;background:var(--surface);color:var(--text)}
+.ns-tip-dialog::backdrop {background:rgba(10,31,51,.64)}
+.ns-tip-body {padding:1em}
+.ns-tip-body h3 {font-size:1.24rem;font-weight:bold;margin-bottom:8px;color:var(--heading)}
+.ns-tip-body p {margin-bottom:.45em}
+.ns-tip-photo {position:sticky;top:0;background:var(--surface);z-index:1;padding-block:8px}
+.ns-tip-photo .r-figure {max-width:min(100%,calc(34dvh * var(--fig-ratio,1.33)))}
+.ns-tip-row {display:grid;grid-template-columns:auto 1fr 1.3fr 1fr;align-items:center;gap:6px;margin:8px 0}
+.ns-tip-review button[aria-pressed=true],.ns-tip-actions button:last-child {background:var(--accent-strong);color:#fff}
+.ns-tip-review button:disabled {opacity:.45}
+.ns-tip-actions {position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;background:var(--surface);border-top:1px solid var(--border);padding:12px}
+.ns-tip-actions span {flex:1}
+@media(max-width:520px){.ns-tip-review button {padding:5px;font-size:.94rem}.ns-tip-body {padding:.6em}.ns-tip-actions {padding:.6em;flex-wrap:wrap}.ns-tip-actions span {flex-basis:100%}}
