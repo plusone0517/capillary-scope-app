@@ -2041,6 +2041,9 @@ export const api = {
         updatedAt:serverTimestamp(),
       });
     });
+    if(state.futureResearch!=="granted"){
+      await httpsCallable(functions,"baselineSurvey")({action:"syncConsent",patientId:args.customerId});
+    }
     await writeAudit("customer.consent", "patient", args.customerId, {
       patientId: args.customerId,
       detail: `ai=${state.aiAnalysis} case=${state.caseUse} research=${state.futureResearch} version=${CONSENT_FORM_VERSION}`,
@@ -2318,6 +2321,9 @@ export const api = {
       update.consent = await consentDocFromState(args.consent,patientId);
     }
     await updateDoc(ref, update);
+    if(data.patientId!==patientId||update.consent?.futureResearch==="declined"){
+      await httpsCallable(functions,"baselineSurvey")({action:"syncVisit",id:args.id,patientId:data.patientId});
+    }
     for (const frame of unusedFrames) {
       if (frame.storagePath.startsWith(`capillary/${data.patientId}/${args.id}/images/`)) {
         await deleteStorageQuietly(frame.storagePath);
@@ -2633,6 +2639,7 @@ export const api = {
       patientId: data.patientId ?? null,
       salonIds: Array.isArray((data as unknown as { salonIds?: unknown }).salonIds) ? ((data as unknown as { salonIds: string[] }).salonIds) : undefined,
     });
+    if(data.patientId)await httpsCallable(functions,"baselineSurvey")({action:"syncVisit",id:args.id,patientId:data.patientId});
     return { ok: true };
   },
 

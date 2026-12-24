@@ -1,3 +1,4 @@
+import {officeFor} from "../consentText";
 // 確認用プレビュー専用のデータ層スタブ（メモリ上のサンプルデータ）。
 // 本番ビルドには含まれない。ログインや Firebase なしで全画面を開き、
 // 見た目と流れを確かめるために使う（npm run preview:ui）。
@@ -671,6 +672,10 @@ export const api: typeof RealApi = {
     return { ...access, salonName: salons.find((x) => x.id === access.salonId)?.name ?? null };
   },
   async saveReportIssuer() {},
+  async getConsentOffice() {
+    const id=getAccess().salonId;
+    return id ? officeFor([id],salons.find(s=>s.id===id)) : officeFor([]);
+  },
   async getReportIssuer() {return {name:"メディプロ医薬",company:true};},
   async listSalons() {
     await wait(200);
@@ -747,7 +752,7 @@ export const api: typeof RealApi = {
   },
   async saveCustomerConsent(args) {
     await wait(150);
-    const consent = { state: args.consent, at: new Date().toISOString(), version: "draft-2026-12-01b", byName: "確認用スタッフ" };
+    const consent = { state: args.consent, at: new Date().toISOString(), version: CONSENT_FORM_VERSION, office:args.office, byName: "確認用スタッフ" };
     const c = customers.find((x) => x.id === args.customerId);
     if (c) c.consent = consent;
     return { consent };

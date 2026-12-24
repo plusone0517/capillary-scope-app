@@ -4,10 +4,10 @@ const store=vi.hoisted(()=>new Map<string,any>());
 vi.mock("firebase-functions/v2/https",()=>({onCall:(_:unknown,fn:any)=>fn,HttpsError:Error}));
 vi.mock("firebase-functions/v2/firestore",()=>({onDocumentWritten:(_:unknown,fn:any)=>fn}));
 vi.mock("firebase-admin/firestore",()=>({FieldValue:{serverTimestamp:()=>1},getFirestore:()=>({
- collection:(name:string)=>({doc:(id="random")=>({id,key:name+"/"+id})}),
+ collection:(name:string)=>({where:()=>({key:"query"}),doc:(id="random")=>({id,key:name+"/"+id})}),
  runTransaction:(fn:any)=>fn({
    getAll:(...keys:any[])=>keys.map(({key:k})=>({data:()=>store.get(k)})),
-   get:({key:k}:any)=>({data:()=>store.get(k)}),
+   get:({key:k}:any)=>k==="query"?{docs:[{ref:{id:"o",key:"baselineResponses/o"}}]}:({data:()=>store.get(k)}),
    create:({key:k}:any,d:unknown)=>store.set(k,d),delete:({key:k}:any)=>store.delete(k),
    update:({key:k}:any,d:any)=>store.set(k,{...store.get(k),...d})
  })
@@ -53,4 +53,14 @@ it("rejects an impossible numerator and keeps zero distinct from missing",async(
  await expect(run({shape:{count:6,watch:7}})).rejects.toThrow();
  await run({shape:{count:6,watch:0}});
  expect(store.get(candidate).shape).toEqual({count:6,watch:0});
+});
+
+it("checks live consent and ownership before direct cleanup",async()=>{
+ await run();store.get("patients/p").consent={state:{futureResearch:"granted"}};
+ await run({action:"syncVisit"});expect(store.has(candidate)).toBe(true);
+ store.get("patients/p").consent.state.futureResearch="declined";
+ store.get("staff/s").salonId="b";await expect(run({action:"syncConsent"})).rejects.toThrow();
+ store.get("staff/s").salonId="a";await run({action:"syncConsent"});
+ expect(store.has(candidate)).toBe(false);expect(store.has(response)).toBe(true);
+ store.delete("observations/o");await run({action:"syncVisit"});expect(store.has(response)).toBe(false);
 });

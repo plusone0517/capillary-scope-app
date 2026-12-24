@@ -33,7 +33,35 @@ export function snapshot(input:any,o:any,p:any){
 export const baselineSurvey=onCall({region},async req=>{
  const uid=req.auth?.uid,d=req.data;
  if(!uid)throw deny();
- if(!isRecordId(d?.id)||!isRecordId(d?.patientId))throw invalid();
+ if(!isRecordId(d?.patientId))throw invalid();
+ // Explicit cleanup for app writes, including projects without Firestore event delivery.
+ if(d.action==="syncConsent"||d.action==="syncVisit"){
+   const db=getFirestore(),patientRef=db.collection("patients").doc(d.patientId);
+   const staffRef=db.collection("staff").doc(uid);
+   if(d.action==="syncVisit"&&!isRecordId(d.id))throw invalid();
+   const refs=await db.runTransaction(async tx=>{
+     const [staff,patient]=await tx.getAll(staffRef,patientRef);
+     if(!permitted(staff.data(),patient.data(),patient.data(),sameStore))throw deny();
+     if(d.action==="syncVisit")return [db.collection("baselineResponses").doc(d.id)];
+     if(patient.data()?.consent?.state?.futureResearch==="granted")return [];
+     const rows=await tx.get(db.collection("baselineResponses").where("patientId","==",d.patientId));
+     return rows.docs.map(r=>r.ref);
+   });
+   for(const ref of refs)await db.runTransaction(async tx=>{
+     const [staff,patient,response,visit]=await tx.getAll(staffRef,patientRef,ref,db.collection("observations").doc(ref.id));
+     const r=response.data(),p=patient.data(),o=visit.data();
+     if(!permitted(staff.data(),p,p,sameStore))throw deny();
+     if(!r||r.patientId!==d.patientId||!sameStore(r.salonIds,p?.salonIds))return;
+     const removed=!o||o.patientId!==r.patientId||!sameStore(o.salonIds,r.salonIds);
+     if(removed||o?.consent?.futureResearch!=="granted"||p?.consent?.state?.futureResearch!=="granted"){
+       if(r.candidateId)tx.delete(db.collection("baselineCandidates").doc(r.candidateId));
+       if(removed)tx.delete(ref);
+       else if(r.candidateId)tx.update(ref,{candidateId:null,research:false,withdrawnAt:FieldValue.serverTimestamp(),withdrawnBy:uid});
+     }
+   });
+   return {ok:true};
+ }
+ if(!isRecordId(d?.id))throw invalid();
  const db=getFirestore(),ref=db.collection("baselineResponses").doc(d.id);
  return db.runTransaction(async tx=>{
    const [staff,visit,person,existing]=await tx.getAll(db.collection("staff").doc(uid),
