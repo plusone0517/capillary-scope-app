@@ -1,3 +1,4 @@
+import { GradeRadar } from "./GradeRadar";
 import type { ObservationRecord as Visit } from "./api";
 import { fingerLabel } from "./compare";
 import { comparison, geometry } from "./fieldReview";
@@ -223,6 +224,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       {mast(3,prev?"６項目のビフォーアフター":"次回と比べるための記録")}
       {screen && historyPending && !prev ? <p role="status">前回の記録を確認しています…</p> : <>
       <p className="tp-change">{conclusion}</p>
+      {screen && <GradeRadar rows={rows}/>}
       <div className="tp-pair">
         <Picture photo={left} title={prev?"前回　"+date(prev)+"　"+fingerLabel(prev.finger):first+"　"+date(obs)}/>
         {prev?<Picture photo={right} title={"今回　"+date(obs)+"　"+fingerLabel(obs.finger)}/>:
