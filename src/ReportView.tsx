@@ -23,6 +23,8 @@ import { comparison, milestones } from "./fieldReview";
 import { zoomLabel } from "./zoomLabel";
 import { Advice, Overview, ThreeVisits, PrintDigest } from "./ReportDigest";
 import { FocusList, PatternAppendix, ResearchMean, ReadingKey } from "./ReportGuidePages";
+import { ShapeExplanation, ShapeSummary } from "./ShapeHighlights";
+import { orderedShapes } from "./shapeComments";
 import { shapeNotes } from "./shapeReading";
 import { MeasurementLevels } from "./MeasurementLevels";
 import { flowText } from "./flowSegments";
@@ -42,7 +44,7 @@ import {
 import { IssuerMark, IssuerText } from "./ReportIssuer";
 import { AiCompareBlock } from "./AiCompare";
 import { CapillaryGradeChart } from "./CapillaryGradeChart";
-import { GradeBasis } from "./GradeBasis";
+import { GradeBasis } from "./GradeBasisPanel";
 import { CAPILLARY_GRADE_BASIS } from "./gradeBasis";
 import { densityGrade, shapeGrade } from "./capillaryGrades";
 import {
@@ -184,6 +186,7 @@ export function ReportBody({
   const showSpeed = hasMeasuredSpeed;
   const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm) && obs.densityPerMm>=0;
   const flags = activeFlags(obs);
+  const allShapes=orderedShapes(obs);
   const primary = obs.images.find((i) => i.isPrimary) ?? obs.images[0];
   const others = obs.images.filter((i) => i !== primary);
 
@@ -404,13 +407,12 @@ export function ReportBody({
         <FocusList obs={obs}/>
         {obs.patterns.length > 0 ? (
           <div className="flex flex-col gap-3">
-            {obs.patterns.map((code) => {
+            {allShapes.map(({code,match}) => {
               const pattern = capillaryPatternByCode[code];
               if (!pattern) return null;
               const shape = shapeGuideByCode[code];
               const title = !shapeNotes[code] ? pattern.name : ["normal","tortuous","crossing"].includes(code) ? shapeNotes[code][0]+"（"+pattern.name+"）" : shapeNotes[code][0];
-              const matched = obs.patternMatches?.some(m => m.code === code &&
-                (obs.images.some(img => img.id === m.imageKey) || obs.patternFrames?.some(img => img.id === m.imageKey)));
+              const matched = !!match;
               return (
                 <article
                   key={code}
@@ -441,7 +443,7 @@ export function ReportBody({
                       {shape ? (
                         <>
                           {(trialMode || !shapeNotes[code]) && <p className="r-body">{shape.seen}</p>}
-                          {shapeNotes[code] && <>
+                          {allShapes.length>1 ? <ShapeExplanation code={code}/> : shapeNotes[code] && <>
                             <p className="r-small"><b>{code==="tortuous"?"ゆるやかな曲がり　":code==="crossing"?"交差して見える理由　":"なぜこう見える？　"}</b>{shapeNotes[code][1]}</p>
                             <p className="r-small rp-check"><b>{code==="elongated"?"血糖との関係":"症状の目安"}　</b>{shapeNotes[code][2]}</p>
                           </>}
@@ -459,6 +461,7 @@ export function ReportBody({
           </div>
         ) : null}
 
+        <ShapeSummary obs={obs} shapes={allShapes}/>
         {obs.summaryNote?.trim() && <div className="patient-note">
           <h2 className="r-sec">所見のまとめ</h2>
           <p className="r-body whitespace-pre-wrap">{obs.summaryNote}</p>

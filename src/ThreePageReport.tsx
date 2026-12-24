@@ -1,3 +1,4 @@
+import { ShapeHighlights } from "./ShapeHighlights";
 import { rangeFinding } from "./sixInterpretations";
 import { FlowReading } from "./FlowReading";
 import type { ObservationRecord as Visit } from "./api";
@@ -132,6 +133,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
   const graded=available.filter(r=>r.result?.grade);
   const measured=available.filter(r=>!r.result?.grade);
   const primary=refPhoto(obs);
+  const multi=shapes.length>1;
   const gallery=photosFor(obs).filter(p=>p.url && p.id!==primary?.id);
   const comparable=prev && match?.densityDelta;
   const changes=rows.filter(row=>row.result && row.previous!=="―" && row.change &&
@@ -176,8 +178,10 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     </div> : <h1 tabIndex={screen?-1:undefined}>{title}</h1>}
   </>;
   return <>
-    <section className={"digest-page tp-sheet tp-top"+(available.length<3?" tp-brief":"")}>
+    <section className={"digest-page tp-sheet tp-top"+(multi?" sh-multi":"")+(available.length<3?" tp-brief":"")}>
       {mast(1,consult?"医師に相談したいこと":hasValue?"今回の結果":"撮影記録")}
+      <div className={multi && primary?"sh-intro":"contents"}>
+      <div className={multi && primary?"sh-grades":"contents"}>
       {graded.map(r=><div key={r.id} className="tp-grade">
         <div><b>{r.label}</b><strong>{r.result!.grade}</strong></div>
         <div><b>{r.result!.text}{r.id==="shape" && shapes[0] && "　"+shapeName(shapes[0].code)+(shapes.length>1?" ほか":"")}</b>
@@ -185,6 +189,9 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         </div>
       </div>)}
       {graded.length>0 && <p className="tp-muted">Ａ〜Ｆは写真に写った本数や形を比べるためのアプリ独自の区分です。</p>}
+      </div>
+      {multi && primary && <Picture photo={primary} title={primary.measurement?"番号は血管の位置です":"今回の観察写真"}/>}
+      </div>
       {measured.length>0 && <div className="tp-values">{measured.map(r=><div key={r.id}>
         <b>{r.label}</b><span>{r.current}</span>
         {(r.id==="spacing"||r.id==="width") && <small>{rangeFinding(r.id,r.result!)}</small>}
@@ -196,13 +203,14 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
           <p>{next}</p>{why&&<p>{why}</p>}
         </div>
       </div>
+      {multi && primary && siteNote(primary) && <p className="tp-muted">{siteNote(primary)}</p>}
+      {multi ? <ShapeHighlights obs={obs} shapes={shapes}/> :
       <div className={primary && shapes.length===1 && !evidencePhoto(obs,shapes[0].code)?.url ? "ns-photo-pair":"ns-photo-row"}>
       {primary && <Picture photo={primary} title={primary.measurement?"今回の写真　番号は血管の位置です":"今回の観察写真"}/>}
       {!!shapes.length && <div className="tp-keys">{shapes.slice(0,3).map(({code})=>
         <ShapeKey key={code} obs={obs} code={code}/>)}</div>}
-      </div>
-      {primary && siteNote(primary) && <p className="tp-muted">{siteNote(primary)}</p>}
-      {shapes.length>3 && <p className="tp-muted">ほか{shapes.length-3}種類。残りの形は全文版に載せています。</p>}
+      </div>}
+      {!multi && primary && siteNote(primary) && <p className="tp-muted">{siteNote(primary)}</p>}
       {!hasValue && gallery.length>0 && <div className="tp-gallery">{gallery.slice(0,4).map(p=>
         <Picture key={p.id} photo={p} title={p.title}/>)}</div>}
       {!hasValue && !primary && <div className="tp-blank"><h2>次に相談したいこと</h2>
@@ -224,7 +232,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
           <div key={rows[i].id}><p><b>{rows[i].label}</b>{s}</p>
             {(i===2||i===3)&&<ReadingExamples id={i===2?"width":"spacing"}/>}</div>)}
       </div>}
-      {available.length<=3 && !!shapes.length && <div className="tp-close">
+      {available.length<=3 && shapes.length===1 && <div className="tp-close">
         <h2>写真で確かめる形</h2>
         {shapes.slice(0,available.some(r=>r.id==="speed")?1:2).map(({code,match:m})=><div key={code}>
           <ShapeKey obs={obs} code={code}/>
@@ -264,7 +272,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         <b>{consult?"優先してほしいこと":prev?"次に確かめたいこと":"次回の見どころ"}</b>
         <p>{focus}</p>
         {!consult && available.some(r=>r.id==="spacing") && count && <p>{available.length!==4 && together || "すき間が広がり、本数も減り続けたら写真を医師に見せましょう。"}</p>}
-        {!consult && shapes.length>0 && count && <p>「{shapeName(shapes[0]!.code)}」が同じ場所に写るかも見どころです。</p>}
+        {!consult && shapes.length===1 && count && <p>「{shapeName(shapes[0]!.code)}」が同じ場所に写るかも見どころです。</p>}
       </div>
       {rows.some(r=>(r.id==="width"||r.id==="spacing")&&r.result)&&<p className="tp-ref">
         参考　健康な方の調査で真ん中にあたる値は、{rows.filter(r=>(r.id==="width" || r.id==="spacing")&&r.result)

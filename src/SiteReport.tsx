@@ -7,7 +7,7 @@
 // この部品は、撮ったばかりの回（SkinExam.tsx）と、保存してある回（SiteExamHistory.tsx）の両方で使う。
 
 import { GradeCell, SiteGradeChart } from "./SiteGradeChart";
-import { GradeBasis } from "./GradeBasis";
+import { GradeBasis } from "./GradeBasisPanel";
 import { SCALP_GRADE_BASIS, SKIN_GRADE_BASIS } from "./gradeBasis";
 import type { ReactNode } from "react";
 import type { AiCompareResult, AnalyzeSiteImageResult, SiteComment } from "./api";

@@ -1,4 +1,6 @@
 import { ResearchLibrary } from "./ResearchLibrary";
+import { ShapeHighlights } from "./ShapeHighlights";
+import { orderedShapes } from "./shapeComments";
 import { ThreePageReport } from "./ThreePageReport";
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { IngredientSheet } from "./IngredientSheet";
@@ -11,9 +13,9 @@ import { comparison, fieldSentence, geometry, milestones } from "./fieldReview";
 import { loopMm } from "./observationSix";
 import { ObservationResults } from "./ObservationResults";
 import { PatternAppendix, ReadingKey, ResearchMean } from "./ReportGuidePages";
-import { focusExplanation, followLabel, recordedShapes, shapeNotes } from "./shapeReading";
+import { shapeNotes } from "./shapeReading";
 import { patternNumberByCode } from "./patterns";
-import { evidencePhoto, photosFor } from "./ScopeViewer";
+import { photosFor } from "./ScopeViewer";
 import { PatternDiagram } from "./PatternDiagram";
 import type { ReportGuide } from "./reportGuide";
 import { patientSummary } from "./patientSummary";
@@ -23,7 +25,6 @@ import { IssuerMark, IssuerText } from "./ReportIssuer";
 type Steps = ReturnType<typeof milestones>;
 type Props = { obs: Visit; prev: Visit | null; steps:Steps; qr?:string|null; guide:ReportGuide };
 const date = (time:string) => new Date(time).toLocaleDateString("ja-JP");
-const name = (code:string) => "No."+patternNumberByCode[code]+" "+shapeNotes[code][0];
 
 export function ThreeVisits({steps}: {steps:Steps}) {
   if (!steps.length) return null;
@@ -37,7 +38,7 @@ export function ThreeVisits({steps}: {steps:Steps}) {
 }
 
 // 最初のページと詳細は、巻末の図と同じ固定番号を使う。出現順や一致率を番号にしない。
-function PatternNumbers({shapes}:{shapes:ReturnType<typeof recordedShapes>}) {
+function PatternNumbers({shapes}:{shapes:ReturnType<typeof orderedShapes>}) {
   if (!shapes.length) return null;
   return <div className="rp-numbers" data-testid="pattern-numbers">
     <b>今回の形（全28型）</b>
@@ -55,7 +56,7 @@ export function Overview({obs,prev,guide}:Pick<Props,"obs"|"prev"|"guide">) {
       <div className="patient-lead r-keep" role={result.consult ? "alert" : undefined}>
         <p className="r-guide">{result.headline}</p>
         {result.facts.map(line=><p className="r-body" key={line}>{line}</p>)}
-        <PatternNumbers shapes={recordedShapes(obs)}/>
+        <PatternNumbers shapes={orderedShapes(obs)}/>
       </div>
       <h2 className="r-sec">結果の見方</h2>
       {result.assessment.map((sentence,i)=><p key={i} className="r-body">{sentence}</p>)}
@@ -88,7 +89,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
   const best=links.find(p=>p.diff!=null) ?? links[0];
   const left=prev ? photosFor(prev)[best?.i ?? Math.max(0,prev.images.findIndex(i=>i.isPrimary))] : null;
   const right=best ? source[best.j] : primary;
-  const selected=recordedShapes(obs);
+  const selected=orderedShapes(obs);
   const second=source.find(p=>p.id!==primary?.id);
   const counted=source.some(p=>p.measurement);
   const hasCount=obs.densityPerMm!=null && Number.isFinite(obs.densityPerMm) && obs.densityPerMm>=0;
@@ -153,7 +154,7 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
     </section>
     <section className="digest-page rp-three rp-dense">
       {mast(3,selected.length?"写真に写った血管の形":"写真で見る毛細血管")}
-      {selected.length>0 ? <p>{focusExplanation(selected)}</p> : <>
+      {selected.length>0 ? <ShapeHighlights obs={obs} shapes={selected} extended/> : <>
         <h2>毛細血管はどの部分？</h2>
         <p>爪の根元では、細い血管が折り返して並んでいます。図のように折り返している部分を一つずつ見ると、どんな形か、何本あるかが分かります。</p>
         <div className="digest-pair">
@@ -162,24 +163,6 @@ function Sheets({obs,prev,steps,qr,guide,total=5}:Props & {total?:PageCount}) {
         </div>
         <p>巻末の参考資料では、毛細血管の形を28種類の図で紹介しています。</p>
       </>}
-      {selected.slice(0,3).map(({code,match})=>{
-        const p=match ? evidencePhoto(obs,code) : undefined;
-        const [,why,symptoms]=shapeNotes[code];
-        return <article key={code}>
-          <h2>{name(code)}<span>{followLabel(code)}　｜　{match ? match.totalFrames+"枚中"+match.hitFrames+"枚で確認" : "形の記録のみ"}</span></h2>
-          <div className="digest-pattern">
-            <figure className="rp-numbered-diagram">
-              <figcaption>模式図　No.{patternNumberByCode[code]}</figcaption>
-              <PatternDiagram code={code} title={name(code)} className="w-full"/>
-            </figure>
-            {p?.url ? <div className="sv-photo"><CountedImage src={p.url} alt={name(code)} measurement={null}>
-              {p.point && <span className="sv-ring" style={{left:p.point.x+"%",top:p.point.y+"%"}}/>}
-            </CountedImage></div> : <div className="rp-empty">照合画像の記録なし</div>}
-            <div><b>{p?.title}{p?"　":""}見え方の理由</b>{p?.zoom && <small className="rp-capture">{p?.zoom}</small>}<p>{why}</p><p className="rp-check"><b>{code==="elongated"?"血糖との関係":"症状の目安"}　</b>{symptoms}</p></div>
-          </div>
-        </article>;
-      })}
-      {selected.length>3 && <p>ほかの{selected.length-3}種類も、巻末の図に「今回」と記しています。</p>}
       <div className="advice-bottom">
         {total===5 && <Advice obs={obs} guide={guide}/>}
         {qr && <div className="digest-foot"><img src={qr} alt="詳細版のQRコード"/><p>詳細版を開く</p></div>}

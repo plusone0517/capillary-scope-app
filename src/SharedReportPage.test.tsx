@@ -65,7 +65,7 @@ describe("QRで開くレポートの画面", () => {
     const { id } = await api.createObservation({
       subjectName:"確認用", customerId:"p-1", observedAt:new Date().toISOString(), finger:"left_ring",
       restrictionsOk:false, flagGiant:false, flagHemorrhage:false, flagLoss:false, flagRamified:false,
-      referralGiven:false, patterns:["normal"], consent:ALL_GRANTED_CONSENT,
+      referralGiven:false, patterns:["normal","tortuous","elongated"], consent:ALL_GRANTED_CONSENT,
       images:[
         { sourceKey:"photo", mimeType:"image/jpeg", dataBase64:"AA==", tipReading:{kind:"image",count:8} },
         { sourceKey:"still", mimeType:"image/jpeg", dataBase64:"AQ==", patternFrame:1 },
@@ -75,7 +75,15 @@ describe("QRで開くレポートの画面", () => {
     });
     const {reportId} = await api.finalizeObservation({id});
     render(<SharedReportPage pathname={`/r/${reportId}`} hash={`#t=${TOKEN}`} />);
-    fireEvent.click(await screen.findByRole("button",{name:"全文を見る"}));
+    const full=await screen.findByRole("button",{name:"全文を見る"});
+    expect(document.querySelectorAll("#scope-reader .sh-shape")).toHaveLength(3);
+    const card=document.querySelector('#scope-reader [data-shape="normal"]')!;
+    expect(card.querySelector("img")?.src).toBe("data:image/jpeg;base64,AQ==");
+    expect(card.textContent).toContain("2枚中1枚で確認（50％）");
+    expect(card.querySelector<HTMLElement>(".sv-ring")?.style.left).toBe("32%");
+    expect(document.querySelectorAll(".sh-shape img")).toHaveLength(1);
+    expect(screen.getByTestId("shape-summary").textContent).toContain("No.28");
+    fireEvent.click(full);
     const evidence = await screen.findByTestId("pattern-evidence", undefined, {timeout:3000});
     expect(evidence.querySelector("img")?.src).toBe("data:image/jpeg;base64,AQ==");
     expect(screen.getByTestId("pattern-location").style.left).toBe("32%");

@@ -2,7 +2,8 @@ import type { ObservationRecord as Visit } from "./api";
 import { capillaryPatterns, patternNumberByCode } from "./patterns";
 import { measurements } from "./fieldReview";
 import { PatternDiagram } from "./PatternDiagram";
-import { focusExplanation, followLabel, gradeReading, recordedShapes, referenceText, shapeNotes, studyMean } from "./shapeReading";
+import { orderedShapes, shareText } from "./shapeComments";
+import { focusExplanation, followLabel, gradeReading, referenceText, shapeNotes, studyMean } from "./shapeReading";
 
 export function ReadingKey({obs,compact}:{obs:Visit;compact?:boolean}) {
   const rows=gradeReading(obs).filter(r=>r.grade!=="―");
@@ -32,14 +33,14 @@ export function ResearchMean({obs,compact}:{obs:Visit;compact?:boolean}) {
 }
 
 export function FocusList({obs}:{obs:Visit}) {
-  const shapes=recordedShapes(obs).slice(0,3);
+  const shapes=orderedShapes(obs).slice(0,3);
   if(!shapes.length)return null;
   return <div className="rp-focus r-keep" data-testid="shape-focus">
     <strong>写真で見るポイント</strong>
     <div>{focusExplanation(shapes)}</div>
     <ol>{shapes.map(({code,match},i)=>{
       return <li key={i}><b>No.{patternNumberByCode[code]}　{shapeNotes[code][0]}</b>
-        <span>{match ? match.totalFrames+"枚中"+match.hitFrames+"枚で確認" : "形の記録のみ"}</span><span className="rp-check">{followLabel(code)}</span>
+        <span>{shareText(match)}</span><span className="rp-check">{followLabel(code)}</span>
       </li>;
     })}</ol>
   </div>;

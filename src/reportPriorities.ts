@@ -1,28 +1,21 @@
 import type { ObservationRecord as Visit } from "./api";
-import { COMMON_HEALTHY_SHAPES } from "./capillaryGrades";
-import { ELONGATED_STUDY, shapeGuideByCode, type ReportGuide } from "./reportGuide";
+import { isWatch, orderedShapes } from "./shapeComments";
+import { ELONGATED_STUDY, type ReportGuide } from "./reportGuide";
 import { patientSummary } from "./patientSummary";
 import { interpretItem } from "./sixInterpretations";
-import { recordedShapes, shapeNotes } from "./shapeReading";
+import { shapeNotes } from "./shapeReading";
 import { patternNumberByCode } from "./patterns";
 import type { Item } from "./observationSix";
 
 export const shapeName=(code:string)=>"No."+patternNumberByCode[code]+"　"+shapeNotes[code][0];
 
-function watch(code:string){
-  return shapeGuideByCode[code]?.level==="watch" && !(COMMON_HEALTHY_SHAPES as readonly string[]).includes(code);
-}
-function priority(code:string){
-  return shapeGuideByCode[code]?.level==="consult"?3:watch(code)?2:code==="normal"?0:1;
-}
-
 // 並び替えるのは説明だけ。撮影枚数も、形の多さも点数にはしない。
 export function reportPriorities(obs:Visit,prev:Visit|null,guide:ReportGuide,rows:Item[]){
   const summary=patientSummary(obs,prev,guide);
   const count=summary.count;
-  const shapes=recordedShapes(obs).sort((a,b)=>priority(b.code)-priority(a.code));
+  const shapes=orderedShapes(obs);
   const code=shapes[0]?.code;
-  const tracked=shapes.filter(s=>watch(s.code));
+  const tracked=shapes.filter(s=>isWatch(s.code));
   const shape=rows.find(r=>r.id==="shape")?.result;
   const consult=summary.consult || !!count?.consult || shape?.grade==="F" ||
     !!(obs.flagLoss||obs.flagGiant||obs.flagHemorrhage||obs.flagRamified);
@@ -33,7 +26,7 @@ export function reportPriorities(obs:Visit,prev:Visit|null,guide:ReportGuide,row
   const shapeWhy=!shape?"":shape.grade==="A"?"まっすぐなＵ字が写っています。":
     shape.grade==="B"?"ゆるい曲がりや交差は、健康な方にもよく見られます。":
     shape.grade==="F"?"医師に確認してほしい特徴があります。":
-    "次回も比べたい形が"+tracked.length+"種類（"+trackedNames+(tracked.length>2?"ほか":"")+"）あるため、"+shape.grade+"判定です。";
+    "次回も比べる形が"+tracked.length+"種類（"+trackedNames+(tracked.length>2?"ほか":"")+"）で"+shape.grade+"です。";
   const shapeNext=shape ? interpretItem("shape",shape,obs,count,null,false).next : "";
   const mainlyCount=count && (!shape || count.direction==="down" || (count.letter>="C" && count.letter>=String(shape.grade)));
   const countLine=count && (count.direction==="up"?"前回より多くの血管が写りました":

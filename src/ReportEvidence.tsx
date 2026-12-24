@@ -4,6 +4,7 @@ import { zoomLabel } from "./zoomLabel";
 import { measurements } from "./fieldReview";
 import { PatternDiagram } from "./PatternDiagram";
 import { patternNumberByCode } from "./patterns";
+import { percentText } from "./shapeComments";
 import { tipText } from "./tipReading";
 
 const confidenceLabels = { high: "高", medium: "中", low: "低" };
@@ -24,6 +25,7 @@ export function PatternEvidence({ obs, code, name, research }: {
   const image = obs.images[index] ?? frame;
   // 他の画像や代表画像で代用すると印の場所が変わってしまう。
   if (!image) return null;
+  const point=match.location && [match.location.x,match.location.y].every(v=>Number.isFinite(v)&&v>=0&&v<=100) ? match.location : null;
   const source = frame ? `動画の場面 ${frame.number}` : `画像${index + 1}`;
   return (
     <div className="r-match px-4 pt-3" data-testid="pattern-evidence">
@@ -37,9 +39,9 @@ export function PatternEvidence({ obs, code, name, research }: {
           {image.url ? (
             <div className="relative max-w-full">
               <img src={image.url} alt={name + "の照合画像"} className="block max-h-36 max-w-full" />
-              {match.location && (
+              {point && (
                 <span aria-hidden data-testid="pattern-location" style={{
-                  position: "absolute", left: match.location.x + "%", top: match.location.y + "%",
+                  position: "absolute", left: point.x + "%", top: point.y + "%",
                   transform: "translate(-50%,-50%)", width: 20, height: 20, borderRadius: "50%",
                   border: "2px solid white", boxShadow: "0 0 0 2px var(--accent), inset 0 0 0 1px var(--accent)",
                 }} />
@@ -52,7 +54,7 @@ export function PatternEvidence({ obs, code, name, research }: {
         <p className="r-small font-bold">この形が見えた枚数</p>
         {research && match.reason && <p className="r-body">{match.reason}</p>}
         <p className="r-small">
-          {match.totalFrames}枚のうち{match.hitFrames}枚
+          {match.totalFrames}枚のうち{match.hitFrames}枚{percentText(match)}
           {research && <> ／ AIの確信度　{confidenceLabels[match.confidence]}</>}
         </p>
         {!match.location && <p className="r-small">写真のどの部分かは特定できていません。</p>}

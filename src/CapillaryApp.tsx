@@ -1,4 +1,4 @@
-import { MeasurementAudit } from "./MeasurementAudit";
+import { MeasurementAudit } from "./MeasurementAuditPanel";
 import { ResearchLibrary } from "./ResearchLibrary";
 import { MeasurementGuide } from "./MeasurementGuide";
 // 毛細血管 分析アプリ：院内スタッフ向けの観察・レポートツール。

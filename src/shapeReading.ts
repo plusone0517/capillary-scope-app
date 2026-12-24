@@ -48,9 +48,10 @@ export function followLabel(code:string) {
 
 export function focusExplanation(records:ReturnType<typeof recordedShapes>) {
   if (!records.length) return "形の記録があるときは、ここに最大3種類を表示します。";
-  if (!records[0].match) return "今回記録した形を、巻末の図と同じ番号順に並べています。";
-  return "画像で確認できた割合が高い順です。枚数には動画の場面を含む場合があります。"+
-    (records.slice(0,3).some(r=>!r.match) ? "確認枚数のない形は、その後に番号順で示します。" : "形の番号は巻末の図と対応しています。");
+  const order="医師に相談する形、次回も比べたい形を先に紹介します。";
+  return order+(records.some(r=>r.match) ?
+    "同じ区分では、写った画像の割合が高い順です。動画の場面を含むことがあります。" :
+    "同じ区分では巻末の図と同じ番号順です。");
 }
 export function recordedShapes(obs:Visit) {
   const keys=new Set([...obs.images,...(obs.patternFrames??[])].map(img=>img.id));

@@ -19,6 +19,8 @@ function ReportBody(props:React.ComponentProps<typeof SavedReport>){
   return <SavedReport {...props} initialView="full"/>;
 }
 import { missingItems } from "./ReportSaveCheck";
+import { shapeComments, orderedShapes } from "./shapeComments";
+import { capillaryPatterns } from "./patterns";
 import { countOutlook, countReason } from "./densityReading";
 import { ObservationResults } from "./ObservationResults";
 import { summarizeLoopWidths } from "./loopWidth";
@@ -281,8 +283,8 @@ describe("レポートの標準の並び", () => {
   it("形は平易な説明に正式名称と番号を添える", () => {
     render(<ReportBody obs={obs()} />);
     const names = screen.getAllByRole("heading", { level: 3 }).filter(h=>!h.closest(".ingredient-sheet")).map((h) => h.textContent);
-    expect(names[0]).toMatch(/^No\.1 まっすぐな折り返し（正常）$/);
-    expect(names[1]).toMatch(/^No\.\d+ ゆるやかな曲がり（蛇行）$/);
+    expect(names[0]).toBe("No.15 ゆるやかな曲がり（蛇行）");
+    expect(names[1]).toBe("No.1 まっすぐな折り返し（正常）");
   });
 
   it("臨床フラグがあるときは、受診案内が先頭の「今回の結果」に出る", () => {
@@ -639,7 +641,7 @@ it("形だけの記録では読み取れた範囲と次の行動を案内し、�
   expect(lead).toContain("血糖の状態は血液検査で確かめます。");
   expect(lead).not.toMatch(/研究があります|仮集計|仮評価|画素|仮採点|暫定/);
   expect(lead).toContain("健診の血糖値やHbA1c");
-  expect(screen.getByText("血糖との関係")).toBeTruthy();
+  expect(screen.getByText(/２型糖尿病の方のうち、血糖が高めの方に長い傾向/)).toBeTruthy();
   expect(lead).toContain("健康な人にも");
   expect(lead).toContain("次にすること");
   expect(document.body.textContent).not.toMatch(/専門用語による説明|AIの確信度|追加の記録なし|レベル2/);
@@ -962,27 +964,27 @@ describe("お渡し用の評価と28型の付録",()=>{
     expect(screen.getByTestId("study-mean").textContent).toContain("約3.7本/mm少ない");
     expect(screen.getByTestId("study-mean").textContent).toContain("4本");
   });
-  it("画像の確認割合を優先し、上位にない所見も受診案内と巻末に残す",()=>{
+  it("相談と再確認を優先し、同じ区分は画像の確認割合で並べ、全種類を巻末に残す",()=>{
     const patterns=["hemorrhage","normal","crossing","tortuous","elongated"];
     render(<ReportBody obs={obs({patterns,patternMatches:patterns.map((code,i)=>({
       code,reason:"照合記録",confidence:"high" as const,imageKey:i===4?"missing":"img-1",
       partial:false,totalFrames:5,hitFrames:i+1
     }))})}/>);
     const list=screen.getByTestId("shape-focus");
-    expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.15","No.21","No.1"]);
+    expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.13","No.28","No.15"]);
     expect(list.textContent).not.toContain("5枚中5枚");
     expect(Array.from(screen.getByTestId("pattern-numbers").querySelectorAll("li b"),el=>el.textContent))
-      .toEqual(["No.15","No.21","No.1","No.13","No.28"]);
+      .toEqual(["No.13","No.28","No.15","No.21","No.1"]);
     expect(screen.getByRole("alert").textContent).toContain("医療機関");
     expect(document.querySelectorAll(".rp-entry em").length).toBe(5);
   });
-  it("照合枚数がないときは番号順で、研究対象外の指には平均差を出さない",()=>{
+  it("照合枚数がないときは同じ区分内で番号順で、研究対象外の指には平均差を出さない",()=>{
     render(<ReportBody obs={obs({finger:"left_index",patterns:["hemorrhage","normal","elongated","vessel_hardening"],patternMatches:[]})}/>);
     const list=screen.getByTestId("shape-focus");
     expect(list.textContent).toContain("巻末の図と同じ番号順");
     expect(Array.from(document.querySelectorAll(".rp-unmatched .rp-pattern-caption b"),el=>el.textContent))
-      .toEqual(["No.13","No.1","No.28","No.2"]);
-    expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.1","No.2","No.13"]);
+      .toEqual(["No.13","No.2","No.28","No.1"]);
+    expect(Array.from(list.querySelectorAll("li b"),b=>b.textContent?.split("　")[0])).toEqual(["No.13","No.2","No.28"]);
     expect(screen.queryByTestId("study-mean")).toBeNull();
   });
   it("目盛りと本数がそろわないときは平均差を表示しない",()=>{
@@ -1099,6 +1101,65 @@ describe("保存済みのレポートを開く",()=>{
     expect(container.querySelector(".tp-before")?.textContent).not.toContain("前回の結果");
     expect(container.querySelector(".tp-top")?.textContent).not.toMatch(/12 点|1mmに|次回に確認/);
     expect(container.querySelector(".tp-pair img")).toBeNull();
+  });
+});
+
+describe("形を見比べるレポート",()=>{
+  const withShapes=()=>obs({patterns:["normal","tortuous","elongated","tortuous"],
+    patternFrames:[{id:"f1",number:2,url:"blob:second"}],
+    patternMatches:["normal","tortuous","elongated"].map((code,i)=>({
+      code,confidence:"high" as const,reason:"",partial:false,imageKey:i===2?"f1":"img-1",
+      hitFrames:[5,3,1][i]!,totalFrames:i===2?3:5,location:{x:25,y:35}
+    }))});
+  it("撮影元と割合を形に結びつけ、同じ形を重複させず、総合コメントは判定対象を明示する",()=>{
+    const record=withShapes();
+    const {container}=render(<SavedReport obs={record}/>);
+    const cards=Array.from(container.querySelectorAll(".sh-shape"));
+    expect(cards.map(c=>c.getAttribute("data-shape"))).toEqual(["elongated","tortuous","normal"]);
+    for(const [i,card] of cards.entries()){
+      expect(card.querySelector("img")?.getAttribute("src")).toBe(i===0?"blob:second":"blob:one");
+      expect(card.querySelector("svg")).toBeTruthy();
+      expect(card.textContent).toContain(["3枚中1枚で確認（約33％）","5枚中3枚で確認（60％）","5枚中5枚で確認（100％）"][i]);
+      expect(Array.from(card.querySelectorAll("dt"),e=>e.textContent)).toEqual(["なぜ？","体との関係","コメント"]);
+      expect((card.querySelector(".sv-ring") as HTMLElement).style.left).toBe("25%");
+    }
+    expect(cards[0]?.textContent).toContain("動画の場面 2");
+    expect(new Set(cards.map(c=>c.querySelector("dl")?.textContent)).size).toBe(3);
+    expect(screen.getByTestId("shape-summary").textContent).toContain("No.28");
+    expect(screen.getByTestId("shape-summary").textContent).toContain("2種類はよく見られる形");
+    expect(container.querySelector('[data-item="shape"] dd')?.textContent).toBe("3種類C");
+  });
+  it("4種類以上なら3種類に絞り、照合のない記録には別の写真や率を付けず、全文には全種類を残す",()=>{
+    const record=withShapes();
+    record.patterns.push("crossing","hemorrhage");
+    record.patternMatches![2]!.imageKey="removed";
+    const {container}=render(<SavedReport obs={record}/>);
+    expect(container.querySelectorAll(".sh-shape")).toHaveLength(3);
+    expect(container.querySelector(".sh-shape")?.getAttribute("data-shape")).toBe("hemorrhage");
+    expect(container.querySelector(".sh-more")?.textContent).toContain("ほか2種類");
+    expect(screen.getByTestId("shape-summary").textContent).toContain("医師");
+    for(const code of ["hemorrhage","elongated"]){
+      const card=container.querySelector('[data-shape="'+code+'"]')!;
+      expect(card.querySelector("img")).toBeNull();
+      expect(card.textContent).not.toContain("％");
+      expect(card.querySelector("svg")).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button",{name:"全文を見る"}));
+    expect(screen.getAllByTestId("shape-level")).toHaveLength(5);
+    expect(container.querySelectorAll(".sh-reading")).toHaveLength(5);
+    expect(screen.getByTestId("shape-summary").textContent).toContain("医師");
+  });
+  it("全28型に固有の説明を用意し、同じ区分では割合の順に並べる。単独の形に総合コメントを足さない",()=>{
+    expect(Object.keys(shapeComments).sort()).toEqual(capillaryPatterns.map(p=>p.code).sort());
+    for(const parts of Object.values(shapeComments)){
+      expect(parts.every(s=>s.trim().length>0 && !s.includes("今日から"))).toBe(true);
+    }
+    const item=withShapes();
+    item.patterns=["normal","crossing","tortuous"];
+    item.patternMatches![2]!.code="crossing";
+    expect(orderedShapes(item).map(s=>s.code)).toEqual(["tortuous","crossing","normal"]);
+    render(<SavedReport obs={obs({patterns:["normal"]})}/>);
+    expect(screen.queryByTestId("shape-summary")).toBeNull();
   });
 });
 

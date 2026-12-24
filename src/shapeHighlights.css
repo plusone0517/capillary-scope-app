@@ -1,0 +1,84 @@
+/* 撮影した画像と模式図は同じ行で見比べる。座標は写真の縦横比に合わせる。 */
+.sh-intro {display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:1.3em;align-items:center}
+.sh-grades,.sh-line>*,.sh-shot,.sh-pictures>figure {min-width:0}
+.sh-section {font-variant-numeric:tabular-nums;color:#122e49;margin-top:1em}
+.sh-title,.sh-shape header {display:flex;flex-wrap:wrap;align-items:baseline;gap:.22em .9em}
+.sh-title {justify-content:space-between;padding-bottom:.42em}
+.sh-title strong {font-size:1.09em}
+.sh-title span,.sh-shape header span,.sh-pictures figcaption,.sh-shot>span,.sh-only {color:#425870;font-size:.88em}
+.sh-section .sh-shape {border-top:1px solid #b59a6b;padding:.52em 0 .73em;break-inside:avoid}
+.sh-shape header h3 {font-size:1.08em;font-weight:700}
+.sh-shape header strong {margin-left:auto;color:#0e635e}
+.sh-line {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:1.12em;margin-top:.35em;align-items:center}
+.sh-pictures {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:.6em;text-align:center;align-items:end}
+.sh-pictures svg {width:100%;height:5.4em;max-height:100%;object-fit:contain}
+.sh-pictures figcaption,.sh-shot>span {display:block;line-height:1.32;margin-top:.28em}
+.sh-only {align-self:center}
+.sh-pictures .sh-shot .r-figure {width:100%;max-width:min(100%,calc(6.7em * var(--fig-ratio,1.33)));margin:auto;border-radius:2px}
+.sh-shot .sv-ring {position:absolute;display:block;transform:translate(-50%,-50%);width:11%;aspect-ratio:1;border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px #07508a,inset 0 0 0 1px #07508a}
+.sh-reading {font-size:1em;line-height:1.55;overflow-wrap:anywhere}
+.sh-reading>div {display:grid;grid-template-columns:5.6em minmax(0,1fr);margin:.15em 0}
+.sh-reading dt {color:#234564;font-weight:700;white-space:nowrap}
+.sh-reading>div:nth-child(2) dt {color:#12605f}
+.sh-reading>div:last-child dt {color:#775324}
+.sh-overall {margin:.42em 0 .75em;background:#faf7ee;border-left:3px solid #a1824c;padding:.62em .88em;color:#122e49;break-inside:avoid}
+.sh-overall strong {color:#715022}
+.sh-overall p {margin-top:.18em}
+@media screen and (max-width:950px){
+  .sh-line {grid-template-columns:1fr;gap:.5em}
+  .sh-pictures {max-width:440px;width:100%;margin:auto}
+  .sh-pictures .sh-shot .r-figure {max-width:min(100%,calc(9em * var(--fig-ratio,1.33)))}
+}
+@media screen and (max-width:720px){
+  .sh-intro {display:block}
+  .sh-shape header {display:block}
+  .sh-shape header strong {display:block}
+  .sh-title span {font-size:.94em}
+  .sh-reading>div {display:block;margin:.36em 0}
+  .sh-reading dt,.sh-reading dd {display:inline}
+  .sh-reading dt {margin-right:.6em}
+}
+@media print {
+  .sh-section {margin-top:1.7mm}
+  .sh-title span,.sh-shape header span,.sh-pictures figcaption,.sh-shot>span,.sh-only {font-size:9.5pt}
+  .sh-title {padding-bottom:1mm}
+  .sh-title strong {font-size:11.5pt}
+  .sh-section .sh-shape {padding:1mm 0 1.6mm}
+  .sh-shape header {line-height:1.3;gap:1mm 3mm}
+  .sh-shape header h3 {font-size:12pt}
+  .sh-shape header strong {font-size:10.6pt}
+  .sh-line {grid-template-columns:65mm minmax(0,1fr);gap:3mm;margin-top:1mm}
+  .sh-pictures {gap:2mm}
+  .sh-pictures svg {height:19mm}
+  .sh-pictures .sh-shot .r-figure {max-width:min(100%,calc(22mm * var(--fig-ratio,1.33)))}
+  .sh-reading {font-size:10.5pt;line-height:1.36}
+  .sh-reading>div {margin:.5mm 0}
+  .digest-page .sh-overall {padding:1.5mm 3mm;margin:1mm 0}
+  .digest-page .sh-overall strong {font-size:11pt}
+  .digest-page .sh-overall p,.digest-page .sh-more {font-size:10.5pt;line-height:1.36;margin:0}
+  #scope-digest .sh-multi .sh-pictures .sh-shot .r-figure {max-width:min(100%,calc(19mm * var(--fig-ratio,1.33)))}
+  #scope-digest .sh-multi .sh-line {grid-template-columns:59mm minmax(0,1fr);margin-top:.65mm}
+  #scope-digest .sh-multi .sh-pictures svg {height:16.5mm}
+  #scope-digest .sh-multi .sh-shape {padding:.9mm 0 1.1mm}
+  #scope-digest .sh-multi .sh-reading>div {margin:.25mm 0}
+  #scope-digest .sh-multi .sh-overall {display:grid;grid-template-columns:6.5em 1fr;align-items:baseline}
+  #scope-digest .sh-multi .sh-overall p {line-height:1.28}
+  #scope-digest .sh-multi .tp-summary {padding:1.5mm 0;margin:0}
+  #scope-digest .sh-multi .tp-summary h1 {font-size:18pt;margin:.5mm 0}
+  #scope-digest .sh-multi .tp-summary p {margin:0}
+  #scope-digest .sh-multi .sh-intro {grid-template-columns:minmax(0,1fr) 48mm;gap:4mm}
+  #scope-digest .sh-multi .sh-intro .tp-photo>b {margin:0 0 1mm;font-size:9.6pt;display:block}
+  #scope-digest .sh-multi .sh-intro .tp-photo .r-figure {max-width:min(100%,calc(31mm * var(--fig-ratio,1.33)))}
+  #scope-digest .sh-multi .tp-grade {grid-template-columns:31mm minmax(0,1fr);gap:2mm;padding:1.2mm 0}
+  #scope-digest .sh-multi .tp-grade>div:first-child {padding-right:1mm}
+  #scope-digest .sh-multi .tp-grade strong {font-size:19pt}
+  #scope-digest .sh-multi .tp-grade>div+div>b {font-size:11.6pt}
+  #scope-digest .sh-multi .tp-grade p {font-size:10.5pt;line-height:1.3;margin:0}
+  #scope-digest .sh-multi .tp-values>div {padding:1.2mm 0;line-height:1.28}
+  #scope-digest .sh-multi .tp-action {margin:1.5mm 0;padding:1.5mm 3mm}
+  #scope-digest .sh-multi .tp-action p {font-size:10.5pt;line-height:1.3;margin:0}
+  #scope-digest .sh-multi .tp-action b {font-size:11pt}
+  #scope-digest .sh-multi .tp-muted {font-size:9.6pt;line-height:1.28;margin:1mm 0}
+  .rp-three .sh-line {grid-template-columns:73mm minmax(0,1fr)}
+  .rp-three .sh-pictures .sh-shot .r-figure {max-width:min(100%,calc(26mm * var(--fig-ratio,1.33)))}
+}
