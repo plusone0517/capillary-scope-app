@@ -4,7 +4,7 @@
 // 文面は consentText.ts、判定は consent.ts。
 import { useEffect, useRef, type ReactNode } from "react";
 import { isConsentComplete, ALL_GRANTED_CONSENT, CONSENT_FORM_VERSION, type ConsentState } from "./consent";
-import { CONSENT_QUESTIONS, CONSENT_TEXT_IS_DRAFT, consentSections } from "./consentText";
+import { CONSENT_QUESTIONS, type ConsentOffice, consentSections } from "./consentText";
 
 // styles.css の `button { font: inherit; … }` はレイヤー外の指定で Tailwind のクラスより強い。
 // ボタンの文字の大きさは、インラインスタイルで決める（お客様が読む文字なので大きくする）。
@@ -14,12 +14,14 @@ export function ConsentDialog({
   customerName,
   onRecord,
   onClose,
-  busy, error, options, individual,
+  busy, error, options, individual, office, retry,
 }: {
   /** 画面の上に出すお名前（どなたの同意かを確かめるため）。 */
   customerName: string | null;
   onRecord: (next: ConsentState) => void;
   onClose: () => void;
+  office:ConsentOffice|null;
+  retry:()=>void;
   busy:boolean;
   error:string;
   options:ReactNode;
@@ -62,12 +64,12 @@ export function ConsentDialog({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
         <div className="mx-auto flex max-w-3xl flex-col gap-6">
-          {CONSENT_TEXT_IS_DRAFT && (
-            <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--paper)] px-4 py-3 text-base text-[var(--dim)]">
-              スタッフの方へ：この文面は下書きです（事業者名・問い合わせ先・保管期間が未記入）。
-            </p>
-          )}
-          {consentSections().map((section) => (
+          {office?<section className="rounded-lg border border-[var(--accent)] bg-[var(--surface)] p-4 text-xl">
+            <h3 className="text-2xl font-bold break-words">{office.name}</h3>
+            <p>お問い合わせ先　{office.contact}</p>
+            <p className="font-bold">保管期間　{office.retention}</p>
+          </section>:error?<button type="button" className="min-h-12 underline" onClick={retry}>登録情報を再読み込み</button>:<p role="status">登録情報を確認しています…</p>}
+          {office&&consentSections(office).map((section) => (
             <section key={section.title} className="flex flex-col gap-2">
               <h3 className="border-b-2 border-[var(--accent)] pb-1 text-2xl font-bold text-[var(--heading)]">
                 {section.title}
@@ -114,7 +116,7 @@ export function ConsentDialog({
           <p className="min-w-0 flex-1 text-base text-[var(--dim)]">文面の版：{CONSENT_FORM_VERSION}</p>}
         <button
           type="button"
-          disabled={busy || !!individual && !isConsentComplete(individual)}
+          disabled={!office || busy || !!individual && !isConsentComplete(individual)}
           onClick={() => onRecord(individual ?? { ...ALL_GRANTED_CONSENT })}
           style={{ ...bigText, fontWeight: 700 }}
           className="min-h-14 shrink-0 rounded-[var(--radius)] bg-[var(--accent)] px-8 text-xl font-bold text-white"

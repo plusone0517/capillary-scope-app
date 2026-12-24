@@ -45,6 +45,7 @@ export type CustomerRecord = {
 
 /** 顧客に残す同意（いつ・どの文面に・誰が記録したか）。 */
 export type CustomerConsent = {
+  office?:import("./consentText").ConsentOffice;
   state: ConsentState;
   /** 記録した日時（ISO）。 */
   at: string | null;

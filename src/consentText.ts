@@ -2,9 +2,6 @@
 //
 // - 文面を変えたら、必ず consent.ts の CONSENT_FORM_VERSION を上げる
 //   （どの文面への同意かを、記録から追えるようにするため）。
-// - 今の版は下書き。事業者名・問い合わせ先・保管期間が未決なので、
-//   その部分は「スタッフがご案内します」という言い方にしてある。
-//   決まったら下の2つの定数に入れる（文面に反映される）。
 // - AIのサービスについての記述（学習に使われない・一定の期間の保存）は、各社の公開資料で確かめた内容。
 //   OpenAI：2026-11-29（API は学習に使わない・最長30日）。Google Gemini：2026-12-01（支払いを登録した使い方は
 //   製品の改善に使わない・一定の期間の記録。無料の枠は改善に使うので、アプリは有料のキーだけ受け付ける）。
@@ -16,14 +13,18 @@
 
 import type { ConsentState } from "./consent";
 
-/** 記録を管理する事業者と問い合わせ先（未決のあいだは null）。 */
-export const CONSENT_OPERATOR: { name: string; contact: string } | null = null;
+export const CONSENT_RETENTION = "永久" as const;
+export type ConsentOffice={salonId:string|null;name:string;contact:string;retention:typeof CONSENT_RETENTION};
 
-/** 記録を保管する期間（例：「5年」。未決のあいだは null）。 */
-export const CONSENT_RETENTION: string | null = null;
-
-/** 文面がまだ下書きか（スタッフ向けの注意を出すかどうか）。 */
-export const CONSENT_TEXT_IS_DRAFT = CONSENT_OPERATOR == null || CONSENT_RETENTION == null;
+export function officeFor(ids:unknown,shop?:{name?:unknown;reportIssuer?:{phone?:unknown}}):ConsentOffice|null {
+  if(!Array.isArray(ids))return null;
+  if(ids.length===0)return {salonId:null,name:"メディプロ医薬株式会社",contact:"担当窓口",retention:CONSENT_RETENTION};
+  if(ids.length!==1||typeof ids[0]!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(ids[0]))return null;
+  const name=typeof shop?.name==="string"?shop.name.trim():"";
+  const phone=shop?.reportIssuer?.phone;
+  if(!name)return null;
+  return {salonId:ids[0],name,contact:typeof phone==="string"&&phone.trim()&&phone.length<=30?phone.trim():"受付",retention:CONSENT_RETENTION};
+}
 
 export type ConsentSection = {
   title: string;
@@ -32,7 +33,7 @@ export type ConsentSection = {
 };
 
 /** 説明の本文（上から順に読む）。 */
-export function consentSections(): ConsentSection[] {
+export function consentSections(office:ConsentOffice): ConsentSection[] {
   return [
     {
       title: "この観察について",
@@ -59,11 +60,9 @@ export function consentSections(): ConsentSection[] {
     {
       title: "記録の保管",
       paragraphs: [
-        `記録は日本国内のサーバーに保管します。見ることができるのは、この店舗の登録されたスタッフと、このシステムを開発・管理しているメディプロ医薬株式会社の担当者だけです。ほかの店舗のスタッフは、お客様の同意をいただいたときだけ、見ることができます。${
-          CONSENT_RETENTION
-            ? `保管する期間は${CONSENT_RETENTION}です。`
-            : "保管する期間は、スタッフがご案内します。"
-        }`,
+        `${office.name}が記録を管理します。保管期間は${office.retention}です。期間を定めて自動的に削除することはありません。`,
+        "記録は日本国内のサーバーに保管します。この店舗の登録スタッフと、システムを開発・管理するメディプロ医薬株式会社の担当者が取り扱います。",
+        "利用する必要がなくなった記録は、法令上の保管義務などを確認したうえで、速やかな削除に努めます。記録の削除や同意の取り消しは、下記の窓口にご相談ください。",
       ],
     },
     {
@@ -88,9 +87,7 @@ export function consentSections(): ConsentSection[] {
     {
       title: "ご自分の記録とお問い合わせ",
       paragraphs: [
-        CONSENT_OPERATOR
-          ? `記録を見たい、直したい、消したいとき、同意を取り消したいときは、次の窓口にお申し出ください。${CONSENT_OPERATOR.name}　${CONSENT_OPERATOR.contact}`
-          : "記録を見たい、直したい、消したいとき、同意を取り消したいときは、スタッフにお申し出ください。",
+        `記録の閲覧・訂正・削除、同意の取り消しは、${office.name}（${office.contact}）にお申し出ください。`,
       ],
     },
   ];

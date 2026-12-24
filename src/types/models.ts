@@ -46,7 +46,7 @@ export interface Patient {
    * この方からいただいた同意（いちばん新しいもの）。2026-12-01、ユーザーの指示「同意は2回目以降はその顧客では表示しない」。
    * 次の観察では、これをそのまま使う（観察ごとの記録 observations.consent にも写す）。
    */
-  consent?: { state: unknown; at?: unknown; version?: string; byName?: string } | null;
+  consent?: { state: unknown; at?: unknown; version?: string; byName?: string; office?:import("../consentText").ConsentOffice } | null;
   /** この顧客の記録を見てよいサロン。観察・レポートにも同じ値を持たせる。旧データには無い（管理者だけが見られる）。 */
   salonIds?: string[];
   /** ふりがな（検索用）。旧データには無い。 */
@@ -159,6 +159,7 @@ export interface StudyInfo {
  * 旧データには存在しない。存在しない場合は「未確認」として扱う。
  */
 export interface ObservationConsent {
+  office?:import("../consentText").ConsentOffice;
   /** AIによる解析のために画像と所見を送ることへの同意（2026-11-29 追加。旧データには無い）。 */
   aiAnalysis?: "granted" | "declined" | "unconfirmed";
   /** 確かめた方法（screen = 画面で選んでもらった、staff = スタッフが入力）。 */

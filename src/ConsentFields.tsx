@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, describeFirebaseError } from "./api";
 import { ConsentDialog } from "./ConsentDialog";
 import type { CustomerRecord } from "./customer";
@@ -85,6 +85,9 @@ export function CustomerConsentModal({customer,initial,onFinish}:{
   onFinish:(customer:CustomerRecord)=>void;
 }){
   const query=useQueryClient();
+  const officeQuery=useQuery({queryKey:["consentOffice",customer.id],
+    queryFn:()=>api.getConsentOffice(customer.id),retry:false,gcTime:0,refetchOnWindowFocus:false,refetchOnReconnect:false});
+  const office=officeQuery.isFetching||officeQuery.isError?null:officeQuery.data??null;
   const [value,change]=useState(()=>normalizeConsent(initial??customer.consent?.state));
   const [individual,setIndividual]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -95,10 +98,10 @@ export function CustomerConsentModal({customer,initial,onFinish}:{
   const idPrefix="customer-consent";
   const set=(patch:Partial<ConsentState>)=>change(normalizeConsent({...value,...patch,method:"staff"}));
   async function save(next:ConsentState){
-    if(saving.current||!isConsentComplete(next))return;
+    if(!office||saving.current||!isConsentComplete(next))return;
     saving.current=true;setBusy(true);setError("");
     try{
-      const {consent}=await api.saveCustomerConsent({customerId:customer.id,consent:next});
+      const {consent}=await api.saveCustomerConsent({customerId:customer.id,consent:next,office});
       const fresh={...customer,consent};
       query.setQueryData<Awaited<ReturnType<typeof api.getCustomer>>>(["customer",customer.id],
         prior=>prior?.customer?.id===customer.id?{...prior,customer:{...prior.customer,consent}}:prior);
@@ -112,7 +115,8 @@ export function CustomerConsentModal({customer,initial,onFinish}:{
     }
   }
   return createPortal(<ConsentDialog customerName={customer.displayName}
-    busy={busy} error={error} onClose={()=>{if(!saving.current)onFinish(customer)}}
+    office={office} retry={()=>{setError("");void officeQuery.refetch()}}
+    busy={busy} error={error||(!office&&!officeQuery.isFetching?"所属先と登録名を確認できません。登録情報をご確認ください。":"")} onClose={()=>{if(!saving.current)onFinish(customer)}}
     onRecord={save} individual={individual?value:null} options={
       <details onToggle={e=>{if(e.currentTarget.open)setIndividual(true)}}>
         <summary className="cursor-pointer text-base text-[var(--dim)]">

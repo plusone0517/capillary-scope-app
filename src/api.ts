@@ -1,3 +1,4 @@
+import {officeFor,type ConsentOffice} from "./consentText";
 // データ層（本番）：試用版（Space）の server actions と同じ呼び出し形を、
 // Firestore + Storage + Cloud Functions で実装する互換レイヤー。
 // 各コンポーネントはこの `api` を import して使う（試用版の api.ts の置き換え）。
@@ -895,7 +896,7 @@ function toCustomerConsent(raw: Patient["consent"]): CustomerConsent | null {
   if (!isConsentComplete(state)) return null;
   const at = raw.at as { toDate?: () => Date } | string | null | undefined;
   const iso = typeof at === "string" ? at : at && typeof at.toDate === "function" ? at.toDate().toISOString() : null;
-  return { state, at: iso, version: raw.version ?? null, byName: raw.byName ?? null };
+  return { state, at: iso, version: raw.version ?? null, byName: raw.byName ?? null, office:raw.office };
 }
 
 /** 見せてよいお渡しの記録（新しい順）。メモと同じく、管理者は全部、ほかのスタッフは自分のサロンの記録だけ。 */
@@ -1336,11 +1337,25 @@ export async function sharedReportFromWire(w: SharedReportWire): Promise<SharedR
 /**
  * 保存用の同意データ。記録日時と記録者は、内容を新しく記録するときだけ付ける。
  */
-function consentDocFromState(state: ConsentState): DocumentData {
+async function readConsentOffice(customerId:string,tx?:import("firebase/firestore").Transaction){
+  const read=async (table:string,id:string)=>{
+    const ref=doc(db,table,id);
+    return (await (tx?tx.get(ref):getDoc(ref))).data();
+  };
+  const ids=(await read("patients",customerId))?.salonIds;
+  if(!Array.isArray(ids)||ids.length===0)return officeFor(ids);
+  if(ids.length!==1||typeof ids[0]!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(ids[0]))return null;
+  return officeFor(ids,await read("salons",ids[0]));
+}
+
+async function consentDocFromState(state: ConsentState,patientId:string): Promise<DocumentData> {
+  const saved=isConsentComplete(state)?(await loadPatient(patientId))?.consent:null;
+  const signed=saved&&sameConsent(normalizeConsent(saved.state),state)?saved:null;
   return {
     ...normalizeConsent(state),
-    formVersion: CONSENT_FORM_VERSION,
-    recordedAt: serverTimestamp(),
+    formVersion: signed?.version??"unconfirmed",
+    ...(signed?.office?{office:signed.office}:{}),
+    recordedAt: signed?.at??serverTimestamp(),
     recordedBy: currentUid(),
   };
 }
@@ -2011,19 +2026,26 @@ export const api = {
 
   /** レポートをお渡しした記録を残す（日時・方法・お渡ししたスタッフ・サロンつき）。 */
   /** お客様の同意を、顧客の記録にも残す（次の観察から同意の画面を出さないため）。 */
-  async saveCustomerConsent(args: { customerId: string; consent: ConsentState }): Promise<{ consent: CustomerConsent }> {
+  getConsentOffice:readConsentOffice,
+  async saveCustomerConsent(args: { customerId: string; consent: ConsentState; office:ConsentOffice }): Promise<{ consent: CustomerConsent }> {
     const access = getAccess();
     const state = normalizeConsent(args.consent);
     const byName = access.name || auth.currentUser?.displayName || auth.currentUser?.email || "";
-    await updateDoc(doc(db, "patients", args.customerId), {
-      consent: { state, at: serverTimestamp(), version: CONSENT_FORM_VERSION, byName },
-      updatedAt: serverTimestamp(),
+    await runTransaction(db,async tx=>{
+      const office=await readConsentOffice(args.customerId,tx);
+      if(!office||!isConsentComplete(state)||office.salonId!==args.office.salonId||
+         office.name!==args.office.name||office.contact!==args.office.contact||office.retention!==args.office.retention)
+        throw new Error("登録情報が変わりました。同意書を開き直してください。");
+      tx.update(doc(db,"patients",args.customerId),{
+        consent:{state,at:serverTimestamp(),version:CONSENT_FORM_VERSION,byName,office},
+        updatedAt:serverTimestamp(),
+      });
     });
     await writeAudit("customer.consent", "patient", args.customerId, {
       patientId: args.customerId,
       detail: `ai=${state.aiAnalysis} case=${state.caseUse} research=${state.futureResearch} version=${CONSENT_FORM_VERSION}`,
     });
-    return { consent: { state, at: new Date().toISOString(), version: CONSENT_FORM_VERSION, byName } };
+    return { consent: { state, at: new Date().toISOString(), version: CONSENT_FORM_VERSION, byName, office:args.office } };
   },
 
   async addReportDelivery(args: {
@@ -2238,7 +2260,7 @@ export const api = {
           : [],
         salonIds: await salonIdsOfPatient(patientId),
         densityFields: toStoredFields(imageKeys, counts),
-        consent: consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT),
+        consent: await consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT,patientId),
         images,
         videos,
         flowVelocity: null,
@@ -2293,7 +2315,7 @@ export const api = {
       args.consent &&
       !sameConsent(normalizeConsent(args.consent), normalizeConsent(data.consent))
     ) {
-      update.consent = consentDocFromState(args.consent);
+      update.consent = await consentDocFromState(args.consent,patientId);
     }
     await updateDoc(ref, update);
     for (const frame of unusedFrames) {
@@ -2638,7 +2660,7 @@ export const api = {
         observedAt: args.observedAt,
         guideVersion: args.guideVersion,
         sites,
-        consent: consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT),
+        consent: await consentDocFromState(args.consent ?? UNCONFIRMED_CONSENT,args.customerId),
         comment: args.comment ?? null,
         createdBy: currentUid(),
         createdAt: serverTimestamp(),
