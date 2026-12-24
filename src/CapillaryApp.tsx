@@ -9,7 +9,8 @@ import { sixItems, staffSteps } from "./observationSix";
 import { missingItems, useReportSaveCheck } from "./ReportSaveCheck";
 import { useEffect, useRef, useState } from "react";
 import { zoomLabel } from "./zoomLabel";
-import { measurements } from "./fieldReview";
+import { BaselineSurvey, WithdrawSurvey } from "./BaselineSurvey";
+import { geometry, measurements } from "./fieldReview";
 import type { TipReading } from "./tipReading";
 import { useAccessLog } from "./useAccessLog";
 import { ReportDeliveryBox, DeliveryQrPanel } from "./ReportDelivery";
@@ -1049,7 +1050,9 @@ export function ReportScreen({
   id,
   go,
   mode,
+  finishSurvey,
 }: {
+  finishSurvey?:()=>void;
   id: string;
   go: (v: View) => void;
   mode: AppMode;
@@ -1068,7 +1071,7 @@ export function ReportScreen({
     queryFn: () => api.getObservation({ id }),
   });
   const obs = detail.data?.observation ?? null;
-  useAccessLog(obs ? { action: "report.view", targetType: "observation", targetId: id, patientId: obs.patientId ?? null } : null);
+  useAccessLog(obs && !finishSurvey ? { action: "report.view", targetType: "observation", targetId: id, patientId: obs.patientId ?? null } : null);
 
 
   // 同じ対象者の履歴から直前の観察を探す（ビフォアアフター比較用）。
@@ -1200,6 +1203,16 @@ export function ReportScreen({
     onSkip={()=>{setAccepted(pending);window.scrollTo({top:0});}}
     onExit={()=>go({kind:"list"})}/>;
 
+  if(finishSurvey && obs.status==="draft"){
+    const gaps=[...measurements(obs).values()].filter(m=>m.calibrationSource && m.calibrationSource!=="saved")
+      .map(m=>geometry(m).spacing?.max??0);
+    const metrics=Object.fromEntries(results.map(r=>[r.id,r.result?.value??null]));
+    return <BaselineSurvey key={obs.patientId} id={id} patientId={obs.patientId}
+      eligible={obs.consent?.futureResearch==="granted"}
+      metrics={{...metrics,maxGapUm:Math.max(0,...gaps)||null,umPerPx:obs.calibrationUmPerPx??null}}
+      done={finishSurvey}/>;
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="no-print flex flex-wrap items-center gap-2">
@@ -1217,6 +1230,7 @@ export function ReportScreen({
         >
           編集する
         </button>
+        <WithdrawSurvey id={id} patientId={obs.patientId}/>
         {prevId != null && (
           <button
             type="button"
@@ -1855,7 +1869,11 @@ export function CapillaryApp() {
   const [mode, setMode] = useState<AppMode>(() => loadMode());
   // 肌・頭皮：保存のあと「次の検査をはじめる」で、画面を作り直す。
   const [examSeq, setExamSeq] = useState(0);
+  // Only a fresh capillary capture starts the survey. Keep it through staff rechecks.
+  const [surveyId,setSurveyId]=useState<string|null>(null);
   const go = (v: View) => {
+    if(view.kind==="new" && v.kind==="report")setSurveyId(v.id);
+    else if(!("id" in v) || v.id!==surveyId)setSurveyId(null);
     setView(v);
     window.scrollTo({ top: 0 });
   };
@@ -1936,7 +1954,7 @@ export function CapillaryApp() {
         )}
         {view.kind === "customer" && <CustomerDetailScreen id={view.id} go={go} />}
         {view.kind === "report" && (
-          <ReportScreen key={view.id} id={view.id} go={go} mode={mode} />
+          <ReportScreen key={view.id} id={view.id} go={go} mode={mode} finishSurvey={surveyId===view.id?()=>setSurveyId(null):undefined} />
         )}
         {view.kind === "edit" && (
           <EditScreen key={view.id} id={view.id} go={go} mode={mode} recheck={view.recheck} />

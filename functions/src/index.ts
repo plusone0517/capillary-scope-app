@@ -1466,3 +1466,5 @@ export const assignUnassignedToSalon = onCall<
   }
   return { customers, records: refs.length - customers };
 });
+
+export {baselineSurvey,cleanBaselineSurvey,cleanPatientSurveys} from "./baselineSurvey";
