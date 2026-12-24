@@ -573,12 +573,17 @@ try {
     if(mode === "研究") await report.getByRole("heading",{name:/前回との比較/}).waitFor();
     for (const media of ["screen","print"]) {
       await page.emulateMedia({media});
-      const image = matches.first().locator("img");
-      await image.evaluate(img=>img.decode());
-      const box = await image.boundingBox();
-      const ring = await matches.first().getByTestId("pattern-location").boundingBox();
-      assert.ok(box.width>60 && Math.abs((ring.x+ring.width/2-box.x)/box.width-0.35)<0.01, mode+" "+media+" x");
-      assert.ok(box.height>40 && Math.abs((ring.y+ring.height/2-box.y)/box.height-0.45)<0.01, mode+" "+media+" y");
+      // 代表の順番は形の優先度で変わる。照合元の番号ごとに両方の座標を検証する。
+      for (const [number,x,y] of [["No.1",0.35,0.45],["No.15",0.62,0.50]]) {
+        const match = matches.filter({has:page.locator(".rp-pattern-caption").getByText(number,{exact:true})});
+        assert.equal(await match.count(),1,mode+" "+media+" "+number);
+        const image = match.locator("img");
+        await image.evaluate(img=>img.decode());
+        const box = await image.boundingBox();
+        const ring = await match.getByTestId("pattern-location").boundingBox();
+        assert.ok(box.width>60 && Math.abs((ring.x+ring.width/2-box.x)/box.width-x)<0.01, mode+" "+media+" "+number+" x");
+        assert.ok(box.height>40 && Math.abs((ring.y+ring.height/2-box.y)/box.height-y)<0.01, mode+" "+media+" "+number+" y");
+      }
     }
     await page.emulateMedia({media:"screen"});
     if (mode === "研究") {
