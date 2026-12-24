@@ -111,7 +111,7 @@ function siteNote(photo:Photo|undefined){
 }
 
 export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=false,historyFailed,historyPending}:Props){
-  const {prev,match,rows}=threePageComparison(obs,provided);
+  const {prev,match,rows}=threePageComparison(obs,historyFailed ? null : provided);
   const {headline,reason,why,next,focus,count,shapes,shapeWhy,consult,hasValue}=reportPriorities(obs,prev,guide,rows);
   const available=rows.filter(r=>r.result);
   const graded=available.filter(r=>r.result?.grade);
@@ -137,7 +137,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     "血管どうしの間隔も狭くなり、同じ範囲に前回より多く並んでいます。":
     count?.direction==="down" && gap?.includes("広い") ?
     "血管どうしの間隔も広がり、同じ範囲に写った本数も減っています。":"";
-  const conclusion=!prev ? firstVisit?"今回が初回です。次回はこの記録と比べます。":"今回の記録を次回の比較に使いましょう。":
+  const conclusion=historyFailed?"前回の記録を取得できなかったため、今回の結果のみを掲載しています。":!prev ? firstVisit?"今回が初回です。次回はこの記録と比べます。":"今回の記録を次回の比較に使いましょう。":
     !hasValue?"今回は撮影記録です。今回の欄に判定や数値はありません。":
     !comparable?"撮影した場所や条件を確認できないため、２回の記録を並べました。":
     changeText?changeText+"。":same.length?same.map(r=>r.label).join("・")+"は前回と同じです。":
@@ -145,7 +145,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
   const pair=match?.pairs.find(p=>p.diff!=null)??match?.pairs[0];
   const left=prev?(pair?photosFor(prev)[pair.i]:refPhoto(prev)):primary;
   const right=pair?photosFor(obs)[pair.j]:primary;
-  const first=firstVisit && !provided?"初回":"今回";
+  const first=!historyFailed && firstVisit && !provided?"初回":"今回";
   const mast=(n:number,title:string)=><>
     <div className="digest-head"><IssuerMark issuer={obs.issuer} size={29}/><b>毛細血管観察レポート</b>
       <IssuerText issuer={obs.issuer} compact/><span>{n} / 3</span></div>
@@ -221,10 +221,13 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
       </p>}
     </section>
     <section className="digest-page tp-sheet tp-before">
-      {mast(3,prev?"６項目のビフォーアフター":"次回と比べるための記録")}
-      {screen && historyFailed ? <p role="alert">前回の記録を取得できませんでした。画面上部から再確認してください。</p> : screen && historyPending && !prev ? <p role="status">前回の記録を確認しています…</p> : <>
-      <p className="tp-change">{conclusion}</p>
+      {mast(3,historyFailed?"今回の６項目（前回比較なし）":prev?"６項目のビフォーアフター":"次回と比べるための記録")}
+      {screen && historyFailed && <p role="alert">前回の記録を取得できませんでした。画面上部から再確認してください。</p>}
+      {screen && historyPending && !prev && <p role="status">前回の記録を確認しています…</p>}
       {screen && <GradeRadar rows={rows}/>}
+      {!(screen && historyPending && !prev) && <>
+      {!(screen && historyFailed) &&
+      <p className="tp-change">{conclusion}</p>}
       <div className="tp-pair">
         <Picture photo={left} title={prev?"前回　"+date(prev)+"　"+fingerLabel(prev.finger):first+"　"+date(obs)}/>
         {prev?<Picture photo={right} title={"今回　"+date(obs)+"　"+fingerLabel(obs.finger)}/>:

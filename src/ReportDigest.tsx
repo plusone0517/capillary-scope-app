@@ -214,6 +214,10 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
   };
   const check=useReportSaveCheck();
   const [total,setTotal]=useState<PrintMode|null>(null);
+  // Keep the selected print data stable even if the history reconnects while preparing the PDF.
+  const [currentOnly,setCurrentOnly]=useState<Props|null>(null);
+  const canPrintCurrent=props.historyFailed && !props.historyPending && !props.prev &&
+    props.obs.images.every(image=>!!image.url) && (props.obs.patternFrames??[]).every(frame=>!!frame.url);
   const [error,setError]=useState("");
   const dialog=useRef<HTMLDialogElement>(null);
   const root=useRef<HTMLDivElement>(null);
@@ -229,7 +233,7 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
     const priorTitle=document.title;
     const date=new Date(props.obs.observedAt);
     const stamp=Number.isFinite(date.getTime()) ? new Date(date.getTime()+9*3600000).toISOString().slice(0,16).replace("T","_").replace(/[-:]/g,"") : "";
-    const title=["毛細血管観察レポート",stamp,total==="full"?"全文":total+"P"].filter(Boolean).join("_");
+    const title=["毛細血管観察レポート",stamp,currentOnly?"今回のみ":total==="full"?"全文":total+"P"].filter(Boolean).join("_");
     let timer:number;
     const cleanup=()=>{
       stopped=true;
@@ -245,6 +249,7 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
       if(stopped)return;
       cleanup();
       setTotal(null);
+      setCurrentOnly(null);
     };
     const fail=(message:string)=>{
       if (stopped)return;
@@ -270,9 +275,11 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
       catch { fail("印刷画面を開けませんでした。ブラウザーの設定をご確認ください。"); }
     },()=>fail("写真またはQRコードを読み込めませんでした。レポートを開き直してから印刷してください。"));
     return cleanup;
-  },[total,props.obs.observedAt]);
+  },[total,props.obs.observedAt,currentOnly]);
 
-  const choose=(pages:PrintMode)=>{
+  const choose=(pages:PrintMode,onlyThisVisit=false)=>{
+    if(onlyThisVisit ? (!canPrintCurrent || pages!==3) : (props.historyFailed || props.historyPending))return;
+    setCurrentOnly(onlyThisVisit ? {obs:props.obs,prev:null,guide:props.guide,steps:props.steps,qr:null} : null);
     dialog.current?.close();
     setError("");
     setTotal(pages);
@@ -297,7 +304,11 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
           <p>PDFにする場合は、次の印刷画面で送信先に「PDFに保存」を選んでください。</p>
           <p>5ページ版と7ページ版は、最後の2ページに28型の解説が付きます。</p>
           {error && <p role="alert">{error}</p>}
-          {props.historyFailed && <p role="alert">履歴を取得できませんでした。閉じてから、読み込めなかった記録を再確認してください。</p>}
+          {props.historyFailed && <p role="alert">前回の記録が取得できません。比較を含める場合は、閉じてから履歴を再確認してください。</p>}
+          {canPrintCurrent && <button type="button" className="tp-choice" onClick={()=>choose(3,true)}>
+            <b>今回の結果だけを印刷・PDF保存</b>
+            <span>3ページ。前回比較とQRコードを省き、比較できなかったことを明記します。</span>
+          </button>}
           <button type="button" className="tp-choice" disabled={props.historyPending || props.historyFailed} onClick={()=>choose(3)} aria-label="比較版を印刷（A4・3ページ）">
             <b>3ページ　結果とビフォーアフター</b>
             <span>{props.historyFailed?"前回の記録を再確認してください。":props.historyPending?"前回の記録を確認中…":"今回の結果、評価の理由と対策、６項目の比較。初回は次回の記入欄付き。"}</span>
@@ -328,6 +339,6 @@ export function PrintDigest({children,initialView,host,reviewed=false,...props}:
       <div ref={reader} id="scope-reader" data-testid="visit-overview" aria-label="毛細血管観察レポート 3ページ版" role="region">
         <ThreePageReport {...props} screen/>
       </div>}
-    {total && total!=="full" && createPortal(<div ref={root} id="scope-digest">{total===3?<ThreePageReport {...props}/>:<Sheets {...props} total={total}/> }</div>,document.body)}
+    {total && total!=="full" && createPortal(<div ref={root} id="scope-digest">{currentOnly?<ThreePageReport {...currentOnly} historyFailed/>:total===3?<ThreePageReport {...props}/>:<Sheets {...props} total={total}/> }</div>,document.body)}
   </>;
 }

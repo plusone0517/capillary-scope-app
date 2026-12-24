@@ -178,7 +178,7 @@ export function ReportBody({
   /** 研究用モードのときだけ、試験名・群・実施内容を表示する。 */
   trialMode?: boolean;
 }) {
-  const prev = supplied && obs.patientId && supplied.patientId === obs.patientId && supplied.id !== obs.id &&
+  const prev = !historyFailed && supplied && obs.patientId && supplied.patientId === obs.patientId && supplied.id !== obs.id &&
     Date.parse(supplied.observedAt)<Date.parse(obs.observedAt) ? supplied : null;
   // 研究モードの未確定値は画面専用の MeasurementLevels に残し、全文印刷からも除く。
   const showSpeed = hasMeasuredSpeed;
@@ -191,7 +191,7 @@ export function ReportBody({
   const prevWarnings = prev ? conditionWarnings(prev, obs) : [];
   const prevPd = prev ? patternDiff(prev, obs) : null;
   const criteria = prev ? comparison(prev,obs) : null;
-  const steps = milestones(history ?? [],prev,obs);
+  const steps = milestones(historyFailed ? [] : history ?? [],prev,obs);
   const compareRows: { label: string; value: string }[] = [];
   if (prev && prevPd) {
     if (hasCount && prev.densityPerMm!=null && (trialMode || criteria?.densityDelta)) compareRows.push({
@@ -275,7 +275,7 @@ export function ReportBody({
     });
 
   // ③本数の推移：本数の記録が2回分以上あるときだけ出す。
-  const trendRows = (history ?? []).filter((r) => r.value != null);
+  const trendRows = (historyFailed ? [] : history ?? []).filter((r) => r.value != null);
   const showTrend = trendRows.length >= 2;
 
   // ⑩同意の記録：お客様が選んだ内容を、そのままの言葉で載せる（確認していない回は出さない）。

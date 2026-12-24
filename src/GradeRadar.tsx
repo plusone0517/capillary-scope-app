@@ -20,11 +20,18 @@ export function GradeRadar({rows}:{rows:Axis[]}) {
     const result=rows.find(row=>row.id===id)?.result;
     const grade=result?.grade;
     const level=grade?.length===1 ? rings.indexOf(grade)+1 : 0;
-    return {label,level,status:level?grade:result?"未評価":"記録なし"};
+    return {label,level,status:level?grade:result?"数値のみ":"記録なし"};
   });
-  if(!data.some(d=>d.level)) return null;
+  const graded=data.filter(d=>d.level>0).length;
+  const numeric=data.filter(d=>d.status==="数値のみ").length;
+  const recorded=graded+numeric;
+  if(!recorded)return <p className="tp-muted">今回は６項目の記録がないため、グラフを表示していません。</p>;
   return <div style={{margin:"16px auto",maxWidth:480,color:"#183d55",textAlign:"center"}}>
-    <strong>外側ほど高い評価です</strong>
+    <strong>今回の記録　{recorded} / 6項目</strong>
+    <div style={{fontSize:16,lineHeight:1.65,marginTop:4}}>
+      A〜Fの評価 {graded}項目　数値のみ {numeric}項目　記録なし {6-recorded}項目
+    </div>
+    {graded>0 && <>
     <svg style={{display:"block",width:"100%"}} viewBox="0 0 360 268" role="img"
       aria-label={data.map(d=>d.label+" "+d.status).join("、")}>
       {[6,5,4,3,2,1].map(n=><polygon key={n} points={polygon(axes.map(()=>n))}
@@ -46,7 +53,9 @@ export function GradeRadar({rows}:{rows:Axis[]}) {
         </g>;
       })}
     </svg>
-    <div>アプリ独自の区分で、最も外側がA、内側がFです。</div>
-    {data.some(d=>!d.level)&&<div>基準のない項目や記録のない項目には点を付けません。</div>}
+    <div>外側ほど高い評価です。最も外側がA、内側がFです。</div>
+    </>}
+    {numeric>0 && <div>「数値のみ」は測定済みです。評価の点数は付きません。</div>}
+    {recorded<6 && <div>「記録なし」は評価の対象外です。</div>}
   </div>;
 }

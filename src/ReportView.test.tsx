@@ -1118,3 +1118,19 @@ it("履歴エラーを初回と区別し、再取得後に全形式の印刷を�
   rerender(<SavedReport obs={current} history={history}/>);
   expect(buttons().every(b=>!b.disabled)).toBe(true);
 });
+
+it("履歴を取得できなくても今回の6項目を確認でき、初回とは扱わない",()=>{
+  const {container}=render(<SavedReport obs={obs()} prev={prior(4)} historyFailed/>);
+  const page=container.querySelector(".tp-before")!;
+  expect(page.textContent).toContain("前回比較なし");
+  expect(page.textContent).not.toMatch(/今回が初回|前回の結果|2026年8月28日/);
+  expect(page.querySelectorAll("tbody tr")).toHaveLength(6);
+  expect(page.querySelector(".tp-first")).toBeTruthy();
+  expect(screen.getByText("今回の結果だけを印刷・PDF保存")).toBeTruthy();
+});
+it("今回の写真が取得できていない時は今回だけの印刷に進ませない",()=>{
+  const {rerender}=render(<SavedReport obs={obs({images:[{id:"x",url:"",isPrimary:true}]})} historyFailed/>);
+  expect(screen.queryByText("今回の結果だけを印刷・PDF保存")).toBeNull();
+  rerender(<SavedReport obs={obs()} historyPending historyFailed/>);
+  expect(screen.queryByText("今回の結果だけを印刷・PDF保存")).toBeNull();
+});
