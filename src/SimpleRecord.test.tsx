@@ -15,13 +15,14 @@ vi.mock("./CustomerPicker",()=>({
   CustomerPicker:({onChange}:any)=><button onClick={()=>onChange({id:"test",displayName:"テスト"})}>対象を選択</button>
 }));
 vi.mock("./ConsentFields",()=>({ConsentFields:({onChange}:any)=>
-  <button onClick={()=>onChange({aiAnalysis:"granted"})}>同意</button>}));
+  <>{["granted","declined"].map(a=><button key={a} onClick={()=>onChange({aiAnalysis:a,caseUse:"declined",futureResearch:"declined"})}>{a==="granted"?"同意":"AIなし"}</button>)}</>}));
 vi.mock("./FieldGuide",()=>({useConditions:()=>({fields:{}}),useFieldGuide:()=>({links:[]})}));
 vi.mock("./VideoStill",()=>({useVideoStill:()=>({}),VideoStillNote:()=>null}));
 vi.mock("./CapturePanel",()=>({
-  useCapturePanel:(p:any)=>({...p,guide:{}}),CaptureMediaDisplay:()=>null,
+  useCapturePanel:(p:any)=>({...p,support:{kind:"ok"},guide:{},cameraOn:true,stopStream:()=>{},recorderOk:true,startRecording:()=>p.onVideoChange({previewUrl:"video-test",durationSec:10})}),CaptureMediaDisplay:()=>null,
   CaptureIntro:()=>null,CaptureToolbar:()=>null,
-  CaptureControls:({cap}:any)=><button onClick={()=>cap.onChange([{previewUrl:"test-photo",dataBase64:"demo",mimeType:"image/jpeg"}],0)}>写真</button>
+  CaptureControls:({cap}:any)=><><button onClick={()=>cap.onChange([{previewUrl:"test-photo",dataBase64:"demo",mimeType:"image/jpeg"}],0)}>写真取込</button>
+    <button onClick={()=>cap.onChange(Array.from({length:5},(_,i)=>({previewUrl:"test-"+i,dataBase64:"demo",mimeType:"image/jpeg"})),0)}>5枚撮影</button></>
 }));
 vi.mock("./ProMode",()=>({
   AiTierSelector:()=>null,aiButtonLabel:(_:unknown,s:string)=>s,
@@ -35,10 +36,16 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.clearAllMocks()});
 const click=(s:string)=>fireEvent.click(screen.getByText(s));
-function start(){
+function start(ai=true){
   render(<QueryClientProvider client={new QueryClient()}><SimpleNewScreen go={()=>{}}/></QueryClientProvider>);
   click("対象を選択");
-  click("写真");
+  expect(screen.queryByText("結果を確認する")).toBeNull();
+  expect(screen.queryByText("写真撮影へ進む")).toBeNull();
+  click(ai ? "同意" : "AIなし");
+  click("写真撮影へ進む");
+  click("写真取込");
+  click("この写真で動画へ進む");
+  click("写真のみで進む（血流速度は未測定）");
 }
 it("defaults only opted-in capture sessions to automatic without starting the camera",()=>{
   const {result}=renderHook(()=>useCaptureSequence(true,[],false,false,false,async()=>true,true));
@@ -48,10 +55,9 @@ it("defaults only opted-in capture sessions to automatic without starting the ca
 it("chains analysis and text once after consent without saving",async()=>{
   start();
   expect(screen.getByText("全自動モード").getAttribute("aria-pressed")).toBe("true");
-  expect(screen.queryByText("全自動で下書きを作る")).toBeNull();
-  click("同意");
+
   expect(screen.getByText(/最大20円/)).toBeTruthy();
-  click("全自動で下書きを作る");
+  click("全自動で解析する");
   await screen.findByDisplayValue("テスト所見");
   expect(api.analyzeImagePatterns).toHaveBeenCalledTimes(1);
   expect(api.draftReportText).toHaveBeenCalledTimes(1);
@@ -61,7 +67,8 @@ it("chains analysis and text once after consent without saving",async()=>{
   expect(screen.getByDisplayValue("テスト所見")).toBeTruthy();
 });
 it("saves chosen shapes and text manually with no AI calls",async()=>{
-  start();
+  start(false);
+  expect(screen.queryByText("全自動で解析する")).toBeNull();
   click("手動モード");
   click("28種から選ぶ");
   const shape=screen.getByText("No.1 "+capillaryPatterns[0].name);
@@ -69,7 +76,7 @@ it("saves chosen shapes and text manually with no AI calls",async()=>{
   fireEvent.change(screen.getByLabelText("所見のまとめ"),{target:{value:"手書き所見"}});
   click("全自動モード");
   click("手動モード");
-  click("下書き保存して確認する");
+  click("結果を確認する");
   await waitFor(()=>expect(api.createObservation).toHaveBeenCalledTimes(1));
   expect(api.createObservation.mock.calls[0][0]).toMatchObject({patterns:[capillaryPatterns[0].code],summaryNote:"手書き所見"});
   expect(api.analyzeImagePatterns).not.toHaveBeenCalled();
@@ -77,7 +84,7 @@ it("saves chosen shapes and text manually with no AI calls",async()=>{
 });
 it("does not draft or save if no shape can be determined",async()=>{
   api.analyzeImagePatterns.mockResolvedValueOnce({configured:true,candidates:[]});
-  start();click("同意");click("全自動で下書きを作る");
+  start();click("全自動で解析する");
   await screen.findByText(/形を特定できません/);
   expect(api.draftReportText).not.toHaveBeenCalled();
   expect(api.createObservation).not.toHaveBeenCalled();
@@ -85,7 +92,7 @@ it("does not draft or save if no shape can be determined",async()=>{
 it("does not continue to paid text generation after leaving the visit",async()=>{
   let finish!:(value:unknown)=>void;
   api.analyzeImagePatterns.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
-  start();click("同意");click("全自動で下書きを作る");
+  start();click("全自動で解析する");
   await waitFor(()=>expect(api.analyzeImagePatterns).toHaveBeenCalledTimes(1));
   cleanup();
   finish({configured:true,candidates:[{code:capillaryPatterns[0].code,confidence:"high"}]});
@@ -93,12 +100,39 @@ it("does not continue to paid text generation after leaving the visit",async()=>
   expect(api.draftReportText).not.toHaveBeenCalled();
 });
 it("does not start AI on a mode switch or erase manual text",()=>{
-  start();click("同意");click("手動モード");
+  start();click("手動モード");
   fireEvent.change(screen.getByLabelText("所見のまとめ"),{target:{value:"確認中"}});
   click("全自動モード");
   const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
-  click("全自動で下書きを作る");
+  click("全自動で解析する");
   expect(screen.getByDisplayValue("確認中")).toBeTruthy();
   expect(api.analyzeImagePatterns).not.toHaveBeenCalled();
   confirm.mockRestore();
+});
+
+it("moves from five photos to recording and opens the result once",async()=>{
+  const go=vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}><SimpleNewScreen go={go}/></QueryClientProvider>);
+  click("対象を選択");click("同意");click("写真撮影へ進む");
+  click("5枚撮影");
+  expect(screen.queryByText("結果を確認する")).toBeNull();
+  click("10秒間録画する");
+  expect(screen.queryByText(/下書き/)).toBeNull();
+  expect(api.createObservation).not.toHaveBeenCalled();
+  click("結果を確認する");
+  await waitFor(()=>expect(go).toHaveBeenCalledWith({kind:"report",id:"new"}));
+  expect(api.createObservation).toHaveBeenCalledTimes(1);
+  expect(api.createObservation.mock.calls[0][0].images).toHaveLength(5);
+  expect(api.createObservation.mock.calls[0][0].video.durationSec).toBe(10);
+});
+it("keeps photos after a save failure and only retries on request",async()=>{
+  api.createObservation.mockRejectedValueOnce(new Error("offline"));
+  start(false);
+  click("手動モード");
+  click("結果を確認する");
+  await screen.findByText(/保存できませんでした/);
+  expect(api.createObservation).toHaveBeenCalledTimes(1);
+  click("結果を確認する");
+  await waitFor(()=>expect(api.createObservation).toHaveBeenCalledTimes(2));
+  expect(api.createObservation.mock.calls[1][0].images).toEqual(api.createObservation.mock.calls[0][0].images);
 });

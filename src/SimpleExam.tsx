@@ -27,6 +27,7 @@ import { CustomerPicker, usePreselectedCustomer } from "./CustomerPicker";
 import type { CustomerRecord } from "./customer";
 import {
   AI_CONSENT_NEEDED,
+  isConsentComplete,
   canUseAi,
   UNCONFIRMED_CONSENT,
   type ConsentState,
@@ -121,6 +122,11 @@ export function SimpleNewScreen({
   const [video, setVideo] = useState<CapturedVideo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
+  const [starting, setStarting] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const previousPhotos = useRef(0);
+  const previousVideo = useRef<string>();
   const cap = useCapturePanel({
     capillaryGuide: true,
     defaultAutoPhotos: true,
@@ -564,7 +570,7 @@ export function SimpleNewScreen({
   });
 
   const handleSave = () => {
-    if (cap.recording || cap.busy || create.isPending || create.isSuccess) return;
+    if (pending || step !== 3 || !mediaReady || !ready) return;
     if (changedSinceAnalysis && !manual) {
       setError("前の解析結果が残っています。再解析するか、手動モードで内容を確認してください。");
       return;
@@ -629,6 +635,36 @@ export function SimpleNewScreen({
   const locked = busy || create.isPending || create.isSuccess || cap.guide.running || cap.recording || cap.busy;
   const price = (["analysis", "report"] as const).reduce((total, step) =>
     total + (aiExam.paidFor(step) ? 0 : aiExam.priceOf(step)), 0);
+  const pending = locked || starting || still.busy;
+  const ready = !!customer && isConsentComplete(consent);
+  const capturing = step === 1 || step === 2;
+  const action = "w-full min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-3 py-2 text-lg font-bold text-white disabled:opacity-50";
+  const secondary = "min-h-12 rounded-[var(--radius)] border border-[var(--border-strong)] bg-white px-3 text-base font-bold disabled:opacity-50";
+  const openCamera = async () => {
+    setStarting(true);
+    try { await cap.startStream(cap.deviceId); }
+    finally { setStarting(false); }
+  };
+  useEffect(() => {
+    if (pending) return;
+    if (step === 3 && !mediaReady) {
+      setStep(1);
+    } else if (capturing && video && video.previewUrl !== previousVideo.current) {
+      setStep(3);
+    } else if (step === 1 && images.length === 5 && previousPhotos.current < 5) {
+      setStep(video ? 3 : 2);
+    }
+    previousPhotos.current = images.length;
+    previousVideo.current = video?.previewUrl;
+  }, [step, pending, images.length, video]);
+  useEffect(() => {
+    if (!capturing && cap.cameraOn && !cap.recording) cap.stopStream();
+  }, [capturing, cap.cameraOn, cap.recording, cap.stopStream]);
+  useEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+    if (step > 0 && window.scrollY > 0) window.scrollTo({top:0});
+    setError(null);
+  }, [step]);
   const missingCount=summarizeFields(images.map(i=>i.previewUrl),fieldCounts).meanDensity==null;
   const hasClinicalSelected = selectedPatterns.some(
     (code) => capillaryPatternByCode[code]?.clinical,
@@ -638,9 +674,9 @@ export function SimpleNewScreen({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-wide text-[var(--heading)]">
-          検査をはじめる
+          血管の測定
         </h1>
-        <CaptureToolbar cap={cap} />
+        {capturing && cap.cameraOn && <CaptureToolbar cap={cap} />}
         <MeasurementGuide/>
         <button
           type="button"
@@ -651,14 +687,18 @@ export function SimpleNewScreen({
         </button>
       </div>
 
-      {/* lg以上：左＝操作系（カラム内スクロール）、右＝画像画面（全面）。
-          lg未満：ラッパーを display:contents にして縦積み
-          （名前→説明→メディア（上部sticky）→操作→AI→保存）に戻す。
-          高さの差し引きは研究用の新しい観察（21.75rem）から、一般検査には
-          ないステップ表示とその分の gap を引いたもの。 */}
-      <div className="flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[352px_minmax(0,1fr)] lg:gap-4">
-        <div className="contents lg:order-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pr-1">
-          <section aria-label="対象者" className="order-1 flex flex-col gap-2">
+      <div className={step === 0 ? "mx-auto w-full max-w-2xl" : "flex flex-col gap-4 lg:grid lg:h-[calc(100dvh-9.25rem)] lg:min-h-[400px] lg:grid-cols-[352px_minmax(0,1fr)] lg:gap-4"}>
+        <div ref={panel} className="flex min-h-0 flex-col gap-4 lg:order-1 lg:overflow-y-auto lg:pr-1">
+          <div aria-live="polite" className="flex flex-col gap-2">
+            <ol className="grid grid-cols-4 gap-1 text-center text-base" aria-label="測定の手順">
+              {["お客様","写真","動画","確認"].map((title,i)=>
+                <li key={title} aria-current={step===i?"step":undefined}
+                  className={`border-t-4 pt-2 ${step===i?"border-[var(--accent)] font-bold text-[var(--accent)]":"border-[var(--border)] text-[var(--dim)]"}`}>{title}</li>)}
+            </ol>
+            <h2 className="font-bold">{step+1} / 4　{["お客様を選択","写真を撮影","動画を録画","測定内容を確認"][step]}</h2>
+            {step!==0 && <p className="break-words font-bold">{customer?.displayName} 様</p>}
+          </div>
+          {step === 0 && <section aria-label="対象者" className="order-1 flex flex-col gap-3">
             <CustomerPicker value={customer} onChange={c=>{if(c?.id!==customer?.id)setAdviceText("");setCustomer(c);}} />
             <ConsentFields
               value={consent}
@@ -668,15 +708,53 @@ export function SimpleNewScreen({
               compact
               customer={customer}
             />
-          </section>
-          <CaptureIntro support={cap.support} className="order-2" />
-          <div className="order-4 grid gap-2">
-            {conditions.panel}
-            {alignment.panel}
-          </div>
-          <CaptureControls cap={cap} className="order-4" />
+            {customer && !ready && <p role="status">「同意書を開く」から、お客様の回答を確認してください。</p>}
+            {ready && <button type="button" className={action} onClick={()=>setStep(1)}>写真撮影へ進む</button>}
+          </section>}
+          {capturing && <>
+            {step===1 && <div className="grid gap-2">
+              {conditions.panel}
+              {alignment.panel}
+            </div>}
+            {cap.support.kind !== "ok" && <CaptureIntro title="ファイルから測定" support={cap.support}/>}
+            <p role="status" className="text-lg leading-relaxed">
+              {step===1 ? <>写真 {images.length} / 5 枚　{images.length===5 ? "撮影済みです。" :
+                cap.guide.shot && cap.guide.guided ? cap.guide.shot.instruction : "爪の根元にピントを合わせます。"}</>
+                : cap.recording ? `録画中　${Math.floor(cap.recordElapsed)} / 10 秒` : "1倍で指とスコープを固定します。録画は10秒で自動停止します。"}
+            </p>
+            {cap.cameraError && <p role="alert" className="text-[var(--alert)]">{cap.cameraError}</p>}
+            {cap.support.kind==="ok" && (!cap.cameraOn ?
+              <button type="button" className={action} disabled={pending} onClick={()=>void openCamera()}>
+                {starting ? "カメラを起動中…" : "カメラを開始"}
+              </button>
+              : cap.recording ?
+              <button type="button" className={secondary} onClick={cap.stopRecording}>録画を止める</button>
+              : step===1 && images.length<5 ?
+              <button type="button" className={action} disabled={pending && !cap.guide.running} onClick={()=>void cap.handleCapture()}>
+                {cap.guide.mode==="auto"?cap.guide.label:"写真を撮る"}
+              </button>
+              : step===2 && (cap.recorderOk ?
+              <button type="button" className={action} disabled={pending} onClick={cap.startRecording}>10秒間録画する</button>
+              : <p>この端末では録画できません。動画を取り込んでください。</p>))}
+            {step===1 && images.length>0 && !video && !pending &&
+              <button type="button" className={secondary} onClick={()=>setStep(2)}>この写真で動画へ進む</button>}
+            <details key={step} open={cap.support.kind!=="ok" || undefined}>
+              <summary className="min-h-12 cursor-pointer py-3 font-bold text-[var(--accent)]">撮影設定・手動撮影・ファイル取り込み</summary>
+              <CaptureControls cap={cap} />
+            </details>
+            {mediaReady && !pending && (video || step===2) &&
+              <button type="button" className={secondary} onClick={()=>setStep(3)}>{video?"測定内容を確認する":"写真のみで進む（血流速度は未測定）"}</button>}
+            {step===2 && <button type="button" disabled={pending} className={secondary} onClick={()=>setStep(1)}>写真に戻る</button>}
+            {step===1 && !mediaReady && <button type="button" disabled={pending} className={secondary} onClick={()=>setStep(0)}>お客様の選択に戻る</button>}
+          </>}
+          {step===3 && <>
+          <button type="button" className={secondary} disabled={pending} onClick={()=>setStep(1)}>撮影に戻る</button>
+          {video && <details className="lg:hidden">
+            <summary className="min-h-12 py-3 font-bold">録画した動画を確認</summary>
+            <video controls playsInline className="w-full" src={video.previewUrl}/>
+          </details>}
           <section id="exam-shapes" aria-label="記録方法" className="order-5 flex flex-col gap-3">
-            <h2 className="text-xl font-bold text-[var(--text)]">2. 記録方法</h2>
+            <h2 className="text-xl font-bold text-[var(--text)]">記録方法</h2>
             <div role="group" aria-label="記録モード" className="grid grid-cols-2 gap-2">
               {[false, true].map(value => (
                 <button key={String(value)} type="button" aria-pressed={manual === value}
@@ -689,7 +767,7 @@ export function SimpleNewScreen({
               ))}
             </div>
             {manual ? <p>形を選び、写真に印を付けて本数を記録します。所見も入力できます。</p> : <>
-              <p>写真から本数の候補を表示します。AIで形の判定と所見の下書きをまとめて作成します。</p>
+              <p>写真から本数の候補を表示します。AIで形を判定し、所見を作成します。</p>
               {mediaReady && <>
                 <AiTierSelector exam={aiExam} disabled={locked} />
                 {!customer ? <p>お客様を選んでください。</p> :
@@ -700,7 +778,7 @@ export function SimpleNewScreen({
                       className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white disabled:opacity-50">
                       {writing ? "所見を作成中…" : aiPhase === "working"
                         ? aiProgress ? `解析中…（${aiProgress.done}／${aiProgress.total}枚）` : "解析を準備中…"
-                        : aiPhase === "done" ? "全自動で作り直す" : "全自動で下書きを作る"}
+                        : aiPhase === "done" ? "全自動で作り直す" : "全自動で解析する"}
                     </button>
                   </>}
               </>}
@@ -905,7 +983,7 @@ export function SimpleNewScreen({
             </div>
           </section>
           {(manual || images.length > 0) && <section id="exam-counts" aria-label="本数" className="order-5 flex flex-col gap-3">
-            <h2 className="text-xl font-bold text-[var(--text)]">3. {manual ? "本数を記録する" : "本数の候補を確認"}</h2>
+            <h2 className="text-xl font-bold text-[var(--text)]">{manual ? "本数を記録する" : "本数の候補を確認"}</h2>
             <p className="text-base">「数える」で先端の印を確認し、必要に応じて追加・削除します。確認した本数だけを評価に使います。</p>
             <DensityFieldsPanel
               images={images.map((img, i) => ({
@@ -921,12 +999,12 @@ export function SimpleNewScreen({
             />
             <p className="text-base">{video
               ? "録画済みです。保存後に「血流速度を測る」で血管に沿って2点を選びます。"
-              : "写真の次は動画です。指を固定し、1倍で10秒間録画してください。"}</p>
+              : "動画がないため血流速度は未測定です。"}</p>
           </section>}
           {(manual || summaryText || writeError || writing || aiPhase === "done") &&
           <section aria-label="レポートの文章" data-testid="report-text" className="order-5 flex flex-col gap-3">
             <h2 className="text-xl font-bold text-[var(--text)]">所見と生活のヒント</h2>
-            {summaryText && !manual && <p>下書きの内容をご確認ください。手動モードで修正できます。</p>}
+            {summaryText && !manual && <p>所見をご確認ください。手動モードで修正できます。</p>}
             {!manual && writeError && selectedPatterns.length > 0 && canUseAi(consent) && aiExam.available && !changedSinceAnalysis &&
               <button type="button" disabled={locked} onClick={() => void writeReport()}
                 className="min-h-14 rounded-[var(--radius)] bg-[var(--accent)] px-5 text-lg font-bold text-white">
@@ -959,14 +1037,9 @@ export function SimpleNewScreen({
               patterns:selectedPatterns,flagged:hasClinicalSelected
             }} value={adviceText} onChange={setAdviceText}/>
           </section>}
-          {error && (
-            <p role="alert" className="order-6 text-lg font-medium text-[var(--alert)]">
-              {error}
-            </p>
-          )}
           <div className="sticky bottom-0 z-20 order-7 -mx-4 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(11,37,69,0.35)] backdrop-blur max-lg:shrink-0 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 lg:pb-1">
-          {images.length>0 && !video && !cap.guide.running && !cap.recording && !cap.busy &&
-            <p role="status" className="mb-1 text-base font-bold">次は1倍で10秒間、指を固定して録画してください。</p>}
+          {error ? <p role="alert" className="text-base font-bold text-[var(--alert)]">{error}</p>
+            : <p className="text-base">結果を開くと、測定記録がカルテに保存されます。</p>}
           {!busy && images.length>0 && (missingCount || !selectedPatterns.length) && <div className="mb-2 flex flex-wrap items-baseline gap-x-3 text-base">
             <strong>写真の確認</strong>
             {!selectedPatterns.length && <button type="button" className="min-h-10 text-[var(--accent)] underline" onClick={()=>document.getElementById("exam-shapes")?.scrollIntoView({block:"start"})}>{manual ? "形を選ぶ" : "記録方法を開く"}</button>}
@@ -974,19 +1047,20 @@ export function SimpleNewScreen({
           </div>}
             <button
               type="button"
-              disabled={cap.guide.running || cap.recording || cap.busy || create.isPending || create.isSuccess || aiPhase === "working" || writing}
+              disabled={pending || !mediaReady || !ready}
               onClick={handleSave}
               className="min-h-14 w-full rounded-[var(--radius)] bg-[var(--accent)] px-6 text-xl font-bold text-white disabled:opacity-40"
             >
-              {busy ? (writing ? "所見を作成中…" : "形を解析中…") : cap.recording ? "録画中です…" : create.isPending ? "下書きを保存しています…" : "下書き保存して確認する"}
+              {busy ? (writing ? "所見を作成中…" : "形を解析中…") : cap.recording ? "録画中です…" : create.isPending ? "結果を準備しています…" : "結果を確認する"}
             </button>
           </div>
+          </>}
         </div>
-        <div className="contents lg:order-2 lg:block lg:min-h-0">
+        {step!==0 && <div className="contents lg:order-2 lg:block lg:min-h-0">
           <CaptureMediaDisplay
             alignment={alignment.overlay}
-            cap={cap}
-            className="order-3 lg:h-full"
+            cap={busy || create.isPending ? {...cap, busy:true} : cap}
+            className="-order-1 lg:h-full"
             afterImages={!cap.guide.running && <VideoStillNote still={still} className="lg:shrink-0" />}
             stageNode={
               aiPhase === "done" && !changedSinceAnalysis && representativeUrl && annotationItems.length > 0 ? (
@@ -1006,7 +1080,7 @@ export function SimpleNewScreen({
               ) : undefined
             }
           />
-        </div>
+        </div>}
       </div>
     </div>
   );
