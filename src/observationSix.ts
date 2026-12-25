@@ -23,18 +23,18 @@ export const itemNumber: Record<ItemId,string> = {
 // 幅は血管内の通り道の太さとは別。間隔も密なほど良いという尺度ではない。
 // Lim ほか Fig.2 (PMC9815820)、Ingegnoli ほか (PMID 23880032)。集団の中央値を判定に転用しない。
 export const shapeAnswers={
-  width:"Ｕ字の幅が広いだけで、血流が悪いわけではありません。",
-  spacing:"隣の血管との間隔は、狭いほど良いわけではありません。",
+  width:"Ｕ字の幅が広くても、減点しません。",
+  spacing:"隣の血管との間隔が全体に広いと、1mmに見える本数は少なくなる傾向があります。",
 };
 export const shapeReasons={
-  width:"血管の太さが同じでも、Ｕ字の開き方で幅は変わります。",
-  spacing:"全体に間隔が狭いと、同じ幅に多くの血管が並びます。",
+  width:"血管の太さが同じでも、行きと戻りの部分が離れると、Ｕ字の幅は広く写ります。",
+  spacing:"①の評価は、1mmあたりの本数で決まります。間隔による減点はありません。",
 };
 export const itemMeaning:Record<ItemId,string>={
   count:countDirection,
   shape:"写真の形を28種類の図と見比べます。次回も確認したい形の種類数や、詳しい確認が必要な所見の有無で評価します。",
-  width:"1本の血管がＵ字に折り返す部分の、外側から外側までの幅です。"+shapeAnswers.width,
-  spacing:"隣り合う血管の先端から先端までの距離です。"+shapeAnswers.spacing,
+  width:shapeAnswers.width+"矢印はＵ字の外側から外側までの幅です。"+shapeReasons.width+"血流の速さは⑤で確認します。",
+  spacing:"矢印は隣り合う血管の先端どうしの距離です。"+shapeAnswers.spacing+shapeReasons.spacing,
   speed:"血液が1秒間に進む距離です。大きいほど速く流れています。",
   stability:"動画の前半・中盤・後半で速さを比べます。ばらつきが0％に近いほど、速さは一定です。",
 };

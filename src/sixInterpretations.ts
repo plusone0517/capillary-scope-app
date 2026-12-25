@@ -97,16 +97,14 @@ export function interpretItem(id:ItemId,result:Value,obs:Visit,density:ReturnTyp
     case "shape":return shapeText(result,obs,short);
     case "width":return {
       answer:shapeAnswers.width,meaning:short?"":result.note,
-      why:short?"行きと戻りの線が横に並ぶと広く写ります。":
-        "太さが同じでも、行きと戻りの線が離れると広く、重なると狭く写ります。",
+      why:short?"行きと戻りの部分が離れると広く写ります。":shapeReasons.width,
       next:obs.flagGiant || obs.patterns.includes("giant")?"特に太い部分の写真を医師に見せましょう。":
-        short?"幅を狭める必要はありません。":
-        "幅を狭くする必要はありません。"+(hasMeasuredSpeed(obs)?
-          "広がり続けたら血流の速さも比べましょう。":"広がる場所が増えるかを見ましょう。")};
+        short?"同じ場所の幅を前回と比べましょう。":
+        "次回も同じ位置で幅を比べましょう。"+(hasMeasuredSpeed(obs)?
+          "血流の速さは⑤で確認できます。":"血流の速さを調べるには動画を撮ります。")};
     case "spacing":return {
-      answer:shapeAnswers.spacing,meaning:short?"":result.note+"血管の中の狭さを示す値ではありません。",
-      why:(short?"間隔が狭いと同じ幅に多く並びます。":shapeReasons.spacing)+
-        (short?"":"血液の流れが途切れると、すき間にも見えます。"),
+      answer:short?"隣の血管までの距離を測ります。":shapeAnswers.spacing,meaning:short?"":result.note,
+      why:short?"間隔が狭いと同じ幅に多く並びます。間隔では減点しません。":shapeReasons.spacing,
       next:obs.flagLoss || obs.patterns.includes("capillary_loss")?"本数とすき間の写真を医師に見せましょう。":
         short?"すき間と本数を一緒に比べましょう。":"本数が同じなら、並び方にも注目しましょう。減り続けたら写真を持って相談しましょう。"};
     // 指先の冷却と血流は PMID 1950141、安静時の自然な変動は PMID 888975。

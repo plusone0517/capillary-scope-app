@@ -21,6 +21,10 @@ it.each([null,7])("未確認の項目があっても番号を固定し写真と�
     "① 血管の本数","② 血管の形","③ 折り返しの幅","④ 血管の間隔","⑤ 血流の速さ","⑥ 流れの安定性"]);
   expect(container.querySelector("dd")?.textContent).toContain(densityPerMm?"1mmに7本　評価 B":"未確認");
   expect(container.querySelector("dd")?.textContent).toContain("8本以上はすべてA");
+  const entries=container.querySelectorAll("dd");
+  expect(entries[2].textContent).toContain("Ｕ字の幅が広くても、減点しません");
+  expect(entries[2].textContent).toContain("太さが同じでも");
+  expect(entries[3].textContent).toContain("間隔による減点はありません");
   expect(screen.getByRole("status").textContent).toContain(densityPerMm?"1 / 6":"0 / 6");
   fireEvent.click(screen.getByLabelText("動画から確認"));
   fireEvent.click(screen.getByText("動画を追加して評価する"));
