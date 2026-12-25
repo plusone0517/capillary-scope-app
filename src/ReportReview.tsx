@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ObservationRecord as Visit } from "./api";
 import { flowHints, readCheck } from "./flowSegments";
-import { itemMeaning, type Item } from "./observationSix";
+import { itemNumber, itemMeaning, type Item } from "./observationSix";
 import { ReadingExamples } from "./ReadingExamples";
 
 export type ReviewTarget = "photos" | "video";
@@ -38,7 +38,7 @@ export function ReportReview({obs, rows, onRetry, onSkip, onExit}:{
   const both=!!photos.length && !!video.length;
   const target=both ? choice : photos.length ? "photos" : "video";
   const needs=(id:Item["id"])=>photos.some(row=>row.id===id);
-  const names=(items:Item[])=>items.map(r=>r.label).join("・");
+  const names=(items:Item[])=>items.map(r=>itemNumber[r.id]+r.label).join("　");
   if(!missing.length)return null;
   const photoHint=obs.images.length===0 ? (obs.video ? "写真を追加するか、保存した動画から静止画を選びます。" : "撮影した写真を追加します。") :
     (needs("shape") ? "写真と図を見比べて形を選びます。" : "")+
@@ -52,15 +52,23 @@ export function ReportReview({obs, rows, onRetry, onSkip, onExit}:{
       <span><b>{title}　{names(items)}</b><span>{hint}</span></span>
     </label>);
   return <section className="no-print rv-page" data-testid="report-review" aria-labelledby="rv-heading">
-    <div className="rv-top"><strong>下書き保存済み</strong>
+    <div className="rv-top"><strong>測定記録を保存済み</strong>
       <button type="button" onClick={onExit}>検査履歴に戻る</button></div>
     <h1 id="rv-heading">レポート作成前の確認</h1>
-    <p role="status">6項目のうち、{missing.length}項目はまだ評価できていません。</p>
+    <p role="status">確認済み {recorded.length} / 6項目　未確認 {missing.length}項目</p>
     {recorded.length>0 && <p className="rv-recorded">確認済み　{names(recorded)}</p>}
     <details className="rv-meaning">
       <summary>6項目の見方を確認する</summary>
-      <dl>{rows.map(({id,label})=><div key={id}>
-        <dt>{label}</dt><dd>{itemMeaning[id]}<ReadingExamples id={id}/></dd>
+      <p>①・②はA〜Fで評価します。③〜⑥は測定値を表示し、点数は付けません。</p>
+      <dl>{rows.map(({id,label,result})=><div key={id}>
+        <dt>{itemNumber[id]} {label}</dt>
+        <dd>
+          <div className="font-bold text-[var(--accent-strong)]">{result
+            ? result.text+(result.grade ? "　評価 "+result.grade : "") : "未確認"}</div>
+          {itemMeaning[id]}
+          {id==="count" && <div>例　6本でC、7本でB、8本以上でA</div>}
+          <ReadingExamples id={id}/>
+        </dd>
       </div>)}</dl>
     </details>
     <fieldset>

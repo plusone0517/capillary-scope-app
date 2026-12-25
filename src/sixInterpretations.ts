@@ -68,7 +68,7 @@ function countText(d:NonNullable<ReturnType<typeof countOutlook>>,short:boolean)
   const {value:n,direction,reason,change,neighbor,consult}=d;
   // C以下では血圧の実測を案内する。区分を高血圧の判定に使わない。
   const less=d.letter!=="A" && d.letter!=="B";
-  const meaning=reason+(short?"":neighbor)+"本数が多いほど高評価です。"+(short?"":change);
+  const meaning=reason+(short?"":neighbor)+"本数が多いほど評価はAに近づき、8本以上はAです。"+(short?"":change);
   const visibility="血液の流れが途切れると、写る本数が減ります。";
   if(consult || n===0)return {meaning,why:visibility,
     next:consult?(short?"写真を医師に見せましょう。":d.outlook):"別の指でも血液が流れる様子を確認してもらいましょう。"};

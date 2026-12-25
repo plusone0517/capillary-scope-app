@@ -7,7 +7,7 @@ import { scoreLetter } from "./examItems";
 // 写真での区分。一般の人の予後を推定する境界ではない（PMC9595142）。
 // 多い・少ないとどうなるかは、実際に血液が流れる血管の生理についてのみ述べる。
 // NCBI Bookshelf NBK53375 ch.5, PMC9788271。写真から皮膚の酸素量を推定しない。
-export const countDirection="本数が多いほど、アプリの評価は上がります。";
+export const countDirection="1mmあたりの本数が多いほど評価はAに近づき、8本以上はすべてAです。";
 export const countFunction={
   maintained:"血液の通う毛細血管が多いと、皮膚の細胞の近くまで酸素を運べます。",
   reduced:"血液が流れる毛細血管が減ると、酸素が届きにくい所ができることがあります。",

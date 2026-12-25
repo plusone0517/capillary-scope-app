@@ -4,7 +4,7 @@ import { fingerLabel } from "./compare";
 import { comparison, geometry } from "./fieldReview";
 import { CountedImage } from "./CountedImage";
 import { ObservationResults } from "./ObservationResults";
-import { type Item, sixItems, loopMm } from "./observationSix";
+import { itemNumber, type Item, sixItems, loopMm } from "./observationSix";
 import { IssuerMark, IssuerText } from "./ReportIssuer";
 import type { ReportGuide } from "./reportGuide";
 import { reportPriorities, shapeName } from "./reportPriorities";
@@ -161,13 +161,13 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
     <section className={"digest-page tp-sheet tp-top"+(available.length<3?" tp-brief":"")}>
       {mast(1,consult?"医師に相談したいこと":hasValue?"今回の結果":"撮影記録")}
       {graded.map(r=><div key={r.id} className="tp-grade">
-        <div><b>{r.label}</b><strong>{r.result!.grade}</strong></div>
+        <div><b>{itemNumber[r.id]}{r.label}</b><strong>{r.result!.grade}</strong></div>
         <div><b>{r.result!.text}{r.id==="shape" && shapes[0] && "　"+shapeName(shapes[0].code)+(shapes.length>1?" ほか":"")}</b>
           <p>{r.id==="count" && count ? (reason===count.reason+count.neighbor?"本数が多く写るほど、評価が上がります。":count.reason+count.neighbor):shapeWhy}</p>
         </div>
       </div>)}
       {graded.length>0 && <p className="tp-muted">Ａ〜Ｆは写真に写った本数や形を比べるためのアプリ独自の区分です。</p>}
-      {measured.length>0 && <div className="tp-values">{measured.map(r=><div key={r.id}><b>{r.label}</b><span>{r.current}</span></div>)}</div>}
+      {measured.length>0 && <div className="tp-values">{measured.map(r=><div key={r.id}><b>{itemNumber[r.id]}{r.label}</b><span>{r.current}</span></div>)}</div>}
       <div className="tp-action">{qr && <img src={qr} alt={screen?"受け取りQRコード":"詳細版のQRコード"}/>}
         <div><b>{consult?"医師に伝えること":hasValue?"今日から、まず一つ":"記録の使い方"}</b>
           <p>{next}</p>{why&&<p>{why}</p>}
@@ -196,7 +196,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
           "隣の血管までの距離です。すき間が広いときは、本数と並びを一緒に見ます。",
           "血液が１秒間に進む距離です。指先が冷えると一時的に遅くなることがあります。",
           "同じ動画の中での速さの変化です。ばらつきが小さいほど一定の速さで流れています。"].map((s,i)=>
-          <div key={rows[i].id}><p><b>{rows[i].label}</b>{s}</p>
+          <div key={rows[i].id}><p><b>{itemNumber[rows[i].id]}{rows[i].label}</b>{s}</p>
             {(i===2||i===3)&&<ReadingExamples id={i===2?"width":"spacing"}/>}</div>)}
       </div>}
       {available.length<=3 && !!shapes.length && <div className="tp-close">
@@ -234,7 +234,7 @@ export function ThreePageReport({obs,prev:provided,guide,qr,firstVisit,screen=fa
         <div className="tp-photo"><b>次回　　　　年　　　月　　　日</b><div className="tp-placeholder">次回の写真を貼る欄</div></div>}
       </div>
       <table className={prev?"tp-repeat":"tp-first"} aria-label="6項目の変化"><thead><tr><th>項目</th><th>{prev?"前回":first}の結果</th><th>{prev?"今回":"次回"}の結果</th><th>{prev?"変化":"次回の見どころ"}</th></tr></thead>
-        <tbody>{rows.map((r,i)=><tr key={r.id}><th>{r.label}</th>
+        <tbody>{rows.map((r,i)=><tr key={r.id}><th>{itemNumber[r.id]}{r.label}</th>
           <td data-col={prev?"前回":first}>{r.previous??r.current}</td>
           <td data-col={prev?"今回":"次回"}>{prev?r.current:<span className="tp-write">{["本/mm","型番号","mm","mm","mm/秒","％"][i]}</span>}</td>
           <td data-col={prev?"変化":"注目点"}>{prev?r.change:

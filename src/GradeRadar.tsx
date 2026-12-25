@@ -1,3 +1,5 @@
+import { itemNumber } from "./observationSix";
+
 type Axis = {id:string; result:{grade?:string}|null};
 const axes = [
   ["count","本数"], ["shape","形"], ["width","折り返し幅"],
@@ -47,7 +49,7 @@ export function GradeRadar({rows}:{rows:Axis[]}) {
           {level>0&&<><line x1="180" y1="134" x2={x} y2={y} stroke="#00796e" strokeWidth="3"/>
             <circle cx={x} cy={y} r="5" fill="#00796e" stroke="white" strokeWidth="1.5"/></>}
           <g transform={"translate("+[180,308,308,180,52,52][i]+" "+[15,84,174,245,174,84][i]+")"} textAnchor="middle">
-            <text fontSize="15" fill="#183d55">{label}</text>
+            <text fontSize="15" fill="#183d55">{itemNumber[axes[i][0]]}{label}</text>
             <text y="18" fontSize="15" fontWeight={level?700:400} fill={level?"#00665e":"#536575"}>{status}</text>
           </g>
         </g>;

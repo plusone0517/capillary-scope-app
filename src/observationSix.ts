@@ -13,6 +13,10 @@ export const items = [
   ["speed", "血流の速さ", 15], ["stability", "流れの安定性", 15],
 ] as const;
 export type ItemId = typeof items[number][0];
+// 一部の項目が欠けても、写真・動画・比較表で同じ番号を使う。
+export const itemNumber: Record<ItemId,string> = {
+  count:"①", shape:"②", width:"③", spacing:"④", speed:"⑤", stability:"⑥",
+};
 // 5ページ版では要点だけを載せる。画面・7ページ版・全文では、実際の測定内容も添える。
 // 幅は折り返し全体の外幅。血管径の基準値は使わない（PMC9815820, Fig.2）。
 // 指先の冷却と血流速度は PMID 1950141 を参照。今回の原因は推定しない。
@@ -28,11 +32,11 @@ export const shapeReasons={
 };
 export const itemMeaning:Record<ItemId,string>={
   count:countDirection,
-  shape:"次回も確認したい形の種類や、詳しく調べたい所見の有無で評価が決まります。",
-  width:shapeAnswers.width+shapeReasons.width,
-  spacing:shapeAnswers.spacing+shapeReasons.spacing+"血管の中の狭さを示す値ではありません。",
+  shape:"写真の形を28種類の図と見比べます。次回も確認したい形の種類数や、詳しい確認が必要な所見の有無で評価します。",
+  width:"1本の血管がＵ字に折り返す部分の、外側から外側までの幅です。"+shapeAnswers.width,
+  spacing:"隣り合う血管の先端から先端までの距離です。"+shapeAnswers.spacing,
   speed:"血液が1秒間に進む距離です。大きいほど速く流れています。",
-  stability:"ばらつきが小さいほど速さは一定です。大きいほど変化が目立ちます。",
+  stability:"動画の前半・中盤・後半で速さを比べます。ばらつきが0％に近いほど、速さは一定です。",
 };
 
 type Value = { value: number; text: string; grade?: string; note: string };
