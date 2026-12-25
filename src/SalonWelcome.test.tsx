@@ -21,12 +21,13 @@ it.each(["staff","manager"])("welcomes %s before mounting any staff screens",asy
   mocks.access.mockResolvedValue({role,salonId:"s",salonName:"テスト店"});
   vi.spyOn(window,"scrollTo").mockImplementation(()=>{});
   render(<HomePage/>);
-  expect(await screen.findByText("テスト店")).toBeTruthy();
+  expect(await screen.findByText("こちらはテスト店専用の測定ソフトです。")).toBeTruthy();
+  expect(screen.getByRole("heading").textContent).toBe("テスト店様、こんにちは。");
   expect(screen.queryByRole("navigation")).toBeNull();
   fireEvent.click(screen.getByText("測定開始"));
-  expect(screen.queryByText("ようこそ")).toBeNull();
+  expect(screen.queryByRole("heading")).toBeNull();
   fireEvent.click(screen.getByText("new"));
-  expect(screen.getByText("ようこそ")).toBeTruthy();
+  expect(screen.getByRole("heading").textContent).toBe("テスト店様、こんにちは。");
   expect(screen.queryByRole("navigation")).toBeNull();
 });
 it("keeps the admin list and ignores any assigned salon",()=>{
@@ -39,6 +40,7 @@ it("allows immediate start while the name is pending",()=>{
   mocks.role="staff";
   mocks.access.mockReturnValue(new Promise(()=>{}));
   render(<HomePage/>);
+  expect(screen.getByRole("heading").textContent).toBe("こんにちは。");
   fireEvent.click(screen.getByText("測定開始"));
   expect(screen.getByText("new")).toBeTruthy();
 });

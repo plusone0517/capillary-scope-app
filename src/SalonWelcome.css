@@ -30,18 +30,20 @@
   overflow-wrap:anywhere;
 }
 .salon-welcome section p {
-  min-height:1.6em;
+  margin:0 auto;
+  text-wrap:balance;
   line-height:1.6;
-  color:#765926;
-  letter-spacing:.08em;
-  font-weight:600;
+  color:#334d5b;
+  letter-spacing:.03em;
 }
 .salon-welcome #salon-greeting {
-  font:500 clamp(46px,6vw,80px)/1.5 "Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif;
-  letter-spacing:.14em;
-  text-indent:.14em;
+  font:500 clamp(32px,4.6vw,62px)/1.5 "Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif;
+  letter-spacing:.04em;
+  text-wrap:balance;
   margin:12px auto 16px;
 }
+.salon-welcome #salon-greeting span {display:inline-block;max-width:100%}
+.salon-welcome #salon-greeting span:first-child:not(:only-child) {color:#765926}
 .salon-welcome section button {
   position:relative;
   display:block;

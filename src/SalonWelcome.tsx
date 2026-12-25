@@ -4,6 +4,7 @@ import "./SalonWelcome.css";
 type Props = { name?: string; onStart: () => void; onLogout: () => void };
 
 export function SalonWelcome({ name, onStart, onLogout }: Props) {
+  const salon = name?.trim().replace(/様$/, "").trim();
   return (
     <main className="salon-welcome">
       <header>
@@ -16,9 +17,10 @@ export function SalonWelcome({ name, onStart, onLogout }: Props) {
         ))}
       </svg>
       <section>
-        <p>{name}</p>
-        <h1 id="salon-greeting">ようこそ</h1>
-        <div>血管・肌・頭皮の状態を観察します</div>
+        <h1 id="salon-greeting">
+          {salon && <span>{salon}様、</span>}<span>こんにちは。</span>
+        </h1>
+        <p>{salon ? `こちらは${salon}専用の測定ソフトです。` : "血管・肌・頭皮の状態を観察します。"}</p>
         <button type="button" onClick={onStart}>
           測定開始
           <svg aria-hidden="true" width="28" height="24" fill="none" stroke="currentColor" strokeWidth="1.7">
